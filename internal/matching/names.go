@@ -22,73 +22,11 @@ type candidateMatch struct {
 	fullNameMatch bool // true if matched via full name comparison (handles compound names)
 }
 
-// candidatesByName is step 1: the Yahoo players whose normalized full name
-// equals the NHL player's, or whose first name is a nickname alias of the
-// NHL first name with the same last name. Only when no Yahoo player matches
-// that way does the loose comparison (looseCandidates) run, so a player an
-// exact name finds keeps exactly the candidates it had.
+// candidatesByName is step 1 over an unindexed pool: NewNameIndex(pool)
+// then NameIndex.Candidates. A caller matching several players against one
+// pool builds the index once instead.
 func candidatesByName(landing *nhl.PlayerLanding, pool map[store.YahooPlayerID]*store.YahooPlayer) []candidateMatch {
-	nhlName := newPlayerName(landing.FirstName.Default, landing.LastName.Default)
-	if candidates := exactCandidates(nhlName, pool); len(candidates) > 0 {
-		return candidates
-	}
-	return looseCandidates(nhlName, pool)
-}
-
-// exactCandidates returns the Yahoo players whose normalized full name
-// equals nhlName's, or whose first name is a nickname alias of its first
-// name with the same last name.
-func exactCandidates(nhlName playerName, pool map[store.YahooPlayerID]*store.YahooPlayer) []candidateMatch {
-	aliases := nicknameAliases[nhlName.first]
-	var candidates []candidateMatch
-	for _, yahoo := range pool {
-		yahooName := newPlayerName(yahoo.FirstName, yahoo.LastName)
-
-		// Check full name match first (handles compound first names like "Charles Alexis Legault")
-		// NHL might have FirstName="Charles Alexis", LastName="Legault"
-		// Yahoo might have FirstName="Charles", LastName="Alexis Legault"
-		// But both produce the same full name: "charles alexis legault"
-		if yahooName.full() == nhlName.full() {
-			splitDiffers := yahooName.first != nhlName.first || yahooName.last != nhlName.last
-			candidates = append(candidates, candidateMatch{
-				player:        yahoo,
-				fuzzyMatched:  splitDiffers || yahooName.normalized || nhlName.normalized,
-				fullNameMatch: splitDiffers,
-			})
-			continue
-		}
-
-		// A nickname alias needs the same last name
-		if yahooName.last == nhlName.last && slices.Contains(aliases, yahooName.first) {
-			candidates = append(candidates, candidateMatch{player: yahoo, fuzzyMatched: true})
-		}
-	}
-	return candidates
-}
-
-// looseCandidates returns the Yahoo players whose name matches nhlName's
-// with hyphens, dots and spaces read as the same separator ("Antti Jussi"
-// = "Antti-Jussi"): the same full name, or the same last name with a
-// nickname alias ("Max" = "Maxim") or initials ("P.O" = "Pierre-Olivier")
-// for a first name. Every such match is fuzzy.
-func looseCandidates(nhlName playerName, pool map[store.YahooPlayerID]*store.YahooPlayer) []candidateMatch {
-	nhlLoose := newLooseName(nhlName)
-	var candidates []candidateMatch
-	for _, yahoo := range pool {
-		yahooLoose := newLooseName(newPlayerName(yahoo.FirstName, yahoo.LastName))
-		if slices.Equal(yahooLoose.full(), nhlLoose.full()) {
-			candidates = append(candidates, candidateMatch{
-				player:        yahoo,
-				fuzzyMatched:  true,
-				fullNameMatch: !slices.Equal(yahooLoose.first, nhlLoose.first),
-			})
-			continue
-		}
-		if slices.Equal(yahooLoose.last, nhlLoose.last) && looseFirstNamesMatch(nhlLoose.first, yahooLoose.first) {
-			candidates = append(candidates, candidateMatch{player: yahoo, fuzzyMatched: true})
-		}
-	}
-	return candidates
+	return NewNameIndex(pool).Candidates(landing).matches
 }
 
 // looseFirstNamesMatch reports whether two first names, as loose words,

@@ -131,6 +131,7 @@ func (a *Activities) processPlayerBatch(ctx context.Context, players []store.Box
 		return out, err
 	}
 
+	names := matching.NewNameIndex(pool)
 	var matchedYahooIDs []store.YahooPlayerID
 
 	for _, p := range players {
@@ -155,7 +156,7 @@ func (a *Activities) processPlayerBatch(ctx context.Context, players []store.Box
 			// File exists in storage — will be read via GobCache below
 		}
 
-		yahooID, matched, err := a.importPlayerLanding(ctx, p, downloadStatus, pool, &out)
+		yahooID, matched, err := a.importPlayerLanding(ctx, p, downloadStatus, pool, names, &out)
 		if err != nil {
 			return out, err
 		}
@@ -212,7 +213,8 @@ func logProcessPlayerBatch(batchSize int, out batchOutcome) {
 }
 
 // importPlayerLanding reads p's stored landing, matches it to a Yahoo ID from
-// yahooPool and upserts the player with its career data, recording the
+// yahooPool (indexed by names, so its name candidates are computed once for
+// the birth dates and the match) and upserts the player with its career data, recording the
 // outcome in out. It returns the matched Yahoo ID, if any, so the caller
 // can remove it from the pool once the batch is done, and an error only
 // when ctx is done while the Yahoo birth dates are fetched.
@@ -221,6 +223,7 @@ func (a *Activities) importPlayerLanding(
 	p store.BoxscorePlayer,
 	downloadStatus playerLandingStatus,
 	yahooPool map[store.YahooPlayerID]*store.YahooPlayer,
+	names *matching.NameIndex,
 	out *batchOutcome,
 ) (store.YahooPlayerID, bool, error) {
 	result := &out.result
@@ -234,10 +237,11 @@ func (a *Activities) importPlayerLanding(
 		result.Origins.Record(origin)
 	}
 
-	if err := a.addYahooBirthDates(ctx, landing, landingBirthDate(landing), yahooPool, out); err != nil {
+	candidates := names.Candidates(landing)
+	if err := a.addYahooBirthDates(ctx, landing, landingBirthDate(landing), candidates, yahooPool, out); err != nil {
 		return 0, false, err
 	}
-	matchResult := matchLandingYahooID(landing, yahooPool, a.namesakeSeasons(ctx, landing))
+	matchResult := matchLandingYahooID(landing, candidates, a.namesakeSeasons(ctx, landing))
 	if err := a.upsertLandingPlayer(ctx, p.ID, landing, matchResult); err != nil {
 		errMsg := fmt.Sprintf("player %d (%s %s): upsert error: %v",
 			p.ID, landing.FirstName.Default, landing.LastName.Default, err)
@@ -297,19 +301,19 @@ func (a *Activities) upsertLandingPlayer(
 	return a.Queries.UpsertPlayer(ctx, buildProcessUpsertParams(landing, matchResult))
 }
 
-// matchLandingYahooID matches a landing to a Yahoo ID from yahooPool by name,
-// jersey, birth date, seasons (when namesakes is not nil) and current team.
-// A matching warning is logged, not returned.
+// matchLandingYahooID matches a landing to a Yahoo ID among its name
+// candidates by jersey, birth date, seasons (when namesakes is not nil) and
+// current team. A matching warning is logged, not returned.
 func matchLandingYahooID(
 	landing *nhl.PlayerLanding,
-	yahooPool map[store.YahooPlayerID]*store.YahooPlayer,
+	candidates matching.Candidates,
 	namesakes matching.NamesakeSeasons,
 ) matching.YahooIDMatchResult {
 	var teamAbbrev string
 	if landing.CurrentTeamAbbrev != nil {
 		teamAbbrev = *landing.CurrentTeamAbbrev
 	}
-	matchResult, err := matching.MatchYahooIDBySeasons(landing, teamAbbrev, landingBirthDate(landing), namesakes, yahooPool)
+	matchResult, err := candidates.Match(landing, teamAbbrev, landingBirthDate(landing), namesakes)
 	if err != nil {
 		log.Debug().
 			Err(err).
