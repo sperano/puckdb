@@ -22,7 +22,8 @@ var errNoYahooPlayerPages = errors.New("no Yahoo player page downloader")
 
 // addYahooBirthDates gives the Yahoo pool entries the birth date matching
 // needs for landing: the game player lists carry none, so for each name
-// match the jersey step leaves tied (matching.BirthDatesNeeded) the player's
+// candidate the jersey step leaves tied (matching.Candidates.BirthDatesNeeded,
+// candidates being landing's name candidates in pool) the player's
 // Yahoo Sports page is read, from storage or Valkey when stored, downloaded
 // otherwise, and its birth date set on the batch's pool entry. A page whose
 // 404 was recorded recently (resource.MissingYahooPlayer) is not asked for
@@ -36,11 +37,12 @@ func (a *Activities) addYahooBirthDates(
 	ctx context.Context,
 	landing *nhl.PlayerLanding,
 	nhlBirthDate time.Time,
+	candidates matching.Candidates,
 	pool map[store.YahooPlayerID]*store.YahooPlayer,
 	out *batchOutcome,
 ) error {
 	result := &out.result
-	for _, id := range matching.BirthDatesNeeded(landing, nhlBirthDate, pool) {
+	for _, id := range candidates.BirthDatesNeeded(landing, nhlBirthDate) {
 		if _, failed := out.unavailableBirthDates[id]; failed {
 			continue
 		}

@@ -39,7 +39,7 @@ func MatchYahooIDBySeasons(
 	namesakes NamesakeSeasons,
 	pool map[store.YahooPlayerID]*store.YahooPlayer,
 ) (YahooIDMatchResult, error) {
-	return matchYahooID(landing, nhlTeamAbbrev, nhlBirthDate, namesakes, pool)
+	return matchYahooID(landing, nhlTeamAbbrev, nhlBirthDate, namesakes, candidatesByName(landing, pool))
 }
 
 // NHLSeasonsPlayed returns, sorted and without duplicates, the start years

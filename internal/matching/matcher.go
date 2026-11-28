@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 	"github.com/sperano/nhl-api-go/nhl"
@@ -99,8 +100,14 @@ type YahooIDMatchResult struct {
 // or through a nickname alias (candidatesByName); apostrophes always count.
 // Player news, which finds names inside prose, splits this result into
 // words (news.Words: "sean o reilly").
+//
+// An ASCII name without '&' has no entity and no accent, so it is only
+// lowercased, without the Unicode transform.
 func NormalizeName(name string) string {
 	name = strings.TrimSpace(name)
+	if isPlainASCII(name) {
+		return strings.ToLower(name)
+	}
 
 	// Decode HTML entities (e.g., &#x27; -> ')
 	name = html.UnescapeString(name)
@@ -112,6 +119,17 @@ func NormalizeName(name string) string {
 	result, _, _ := transform.String(t, name)
 
 	return strings.ToLower(result)
+}
+
+// isPlainASCII reports whether s holds only ASCII bytes and no '&', the
+// only byte html.UnescapeString acts on.
+func isPlainASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf || s[i] == '&' {
+			return false
+		}
+	}
+	return true
 }
 
 // MatchYahooID attempts to find a matching Yahoo player ID for an NHL player.
@@ -137,19 +155,31 @@ func MatchYahooID(
 	nhlBirthDate time.Time,
 	pool map[store.YahooPlayerID]*store.YahooPlayer,
 ) (YahooIDMatchResult, error) {
-	return matchYahooID(landing, nhlTeamAbbrev, nhlBirthDate, nil, pool)
+	return matchYahooID(landing, nhlTeamAbbrev, nhlBirthDate, nil, candidatesByName(landing, pool))
 }
 
-// matchYahooID is MatchYahooID with the seasons step run between the birth
-// date and team steps when namesakes is not nil.
+// Match is MatchYahooIDBySeasons over these name candidates, computed by
+// NameIndex.Candidates for the same landing; a nil namesakes skips the
+// seasons step, as in MatchYahooID.
+func (c Candidates) Match(
+	landing *nhl.PlayerLanding,
+	nhlTeamAbbrev string,
+	nhlBirthDate time.Time,
+	namesakes NamesakeSeasons,
+) (YahooIDMatchResult, error) {
+	return matchYahooID(landing, nhlTeamAbbrev, nhlBirthDate, namesakes, c.matches)
+}
+
+// matchYahooID runs steps 2 to 5 on the name candidates of step 1, with the
+// seasons step run between the birth date and team steps when namesakes is
+// not nil.
 func matchYahooID(
 	landing *nhl.PlayerLanding,
 	nhlTeamAbbrev string,
 	nhlBirthDate time.Time,
 	namesakes NamesakeSeasons,
-	pool map[store.YahooPlayerID]*store.YahooPlayer,
+	candidates []candidateMatch,
 ) (YahooIDMatchResult, error) {
-	candidates := candidatesByName(landing, pool)
 	if len(candidates) == 0 {
 		return YahooIDMatchResult{Matched: false, Reason: MatchReasonNoMatch}, nil
 	}
@@ -208,7 +238,21 @@ func BirthDatesNeeded(
 	if nhlBirthDate.IsZero() {
 		return nil
 	}
-	candidates := candidatesByName(landing, pool)
+	return birthDatesNeeded(landing, candidatesByName(landing, pool))
+}
+
+// BirthDatesNeeded is the package-level BirthDatesNeeded over these name
+// candidates, computed by NameIndex.Candidates for the same landing.
+func (c Candidates) BirthDatesNeeded(landing *nhl.PlayerLanding, nhlBirthDate time.Time) []store.YahooPlayerID {
+	if nhlBirthDate.IsZero() {
+		return nil
+	}
+	return birthDatesNeeded(landing, c.matches)
+}
+
+// birthDatesNeeded returns, sorted, the candidates without a birth date that
+// the jersey step leaves tied.
+func birthDatesNeeded(landing *nhl.PlayerLanding, candidates []candidateMatch) []store.YahooPlayerID {
 	kept := filterByJersey(candidates, landing.SweaterNumber)
 	if len(kept) == 1 {
 		return nil

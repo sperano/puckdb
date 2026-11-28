@@ -119,8 +119,9 @@ func matchElias(t *testing.T, a *Activities, pool map[store.YahooPlayerID]*store
 	t.Helper()
 	var out batchOutcome
 	landing := eliasLanding()
-	require.NoError(t, a.addYahooBirthDates(context.Background(), landing, landingBirthDate(landing), pool, &out))
-	return matchLandingYahooID(landing, pool, nil), out.result
+	candidates := matching.NewNameIndex(pool).Candidates(landing)
+	require.NoError(t, a.addYahooBirthDates(context.Background(), landing, landingBirthDate(landing), candidates, pool, &out))
+	return matchLandingYahooID(landing, candidates, nil), out.result
 }
 
 func TestAddYahooBirthDates_DownloadsAndStoresTiedCandidatesPages(t *testing.T) {
@@ -273,7 +274,8 @@ func TestAddYahooBirthDates_DoesNotRetryAFailedPageInTheSameBatch(t *testing.T) 
 
 	for range 2 {
 		landing := eliasLanding()
-		require.NoError(t, a.addYahooBirthDates(context.Background(), landing, landingBirthDate(landing), pool, &out))
+		candidates := matching.NewNameIndex(pool).Candidates(landing)
+		require.NoError(t, a.addYahooBirthDates(context.Background(), landing, landingBirthDate(landing), candidates, pool, &out))
 	}
 
 	assert.Equal(t, []string{pageURL(eliasForwardID), pageURL(eliasDefenceID)}, server.requested)
