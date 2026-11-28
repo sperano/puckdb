@@ -82,8 +82,8 @@ func (ix *NameIndex) Candidates(landing *nhl.PlayerLanding) Candidates {
 	return Candidates{matches: ix.looseCandidates(nhlName)}
 }
 
-// exactCandidates is exactCandidates of names.go over the index: the full
-// name matches, then the same-last-name entries whose first name is an
+// exactCandidates returns the strict matches from the index: the full name
+// matches, then the same-last-name entries whose first name is a nickname
 // alias. An entry with the same full name is never also an alias match.
 func (ix *NameIndex) exactCandidates(nhlName playerName) []candidateMatch {
 	var matches []candidateMatch
