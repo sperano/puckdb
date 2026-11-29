@@ -47,7 +47,7 @@ type ImportNHLSeasonOptions struct {
 // The result counts one origin per daily schedule, game and Yahoo file read of
 // each day and per playoff game's boxscore; NHL standings, club schedules,
 // season rosters and club stats reads are not counted.
-// Player game log imports are handled separately by ImportSeasonPlayerLogsWorkflow.
+// Player game log imports are handled separately by ImportSeasonPlayerLogsV2Workflow.
 func ImportNHLSeasonWorkflow(ctx workflow.Context, season nhl.SeasonInfo, opts ImportNHLSeasonOptions) (core.OriginCounts, error) {
 	return runSeasonDays(ctx, season, importSeasonDaysMode(opts))
 }

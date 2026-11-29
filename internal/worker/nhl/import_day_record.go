@@ -74,7 +74,7 @@ type dayFingerprint struct {
 	Files int
 }
 
-// ImportDayIfChanged runs ImportDay unless the day's cached files and
+// ImportDayIfChanged runs importDay unless the day's cached files and
 // DayImporterVersion are unchanged since its last successful import, then
 // records what it imported. The fingerprint is taken before the import reads
 // anything, so a file rewritten during the import leaves the older

@@ -20,8 +20,7 @@ const (
 	// yahooLeagueResourceUnits is the transactions and draft results
 	// downloads.
 	yahooLeagueResourceUnits = 2
-	// yahooStandingsCaptureUnits is the day's standings capture, which a
-	// history recorded before yahooLeagueStandingsChangeID skips.
+	// yahooStandingsCaptureUnits is the day's standings capture.
 	yahooStandingsCaptureUnits = 1
 	// yahooMatchupEndProbeUnits is the request past the league's last week,
 	// which Yahoo rejects and which ends the matchup loop.

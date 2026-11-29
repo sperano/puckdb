@@ -114,7 +114,7 @@ func registerTasksActivities(w worker.Worker, pool *pgxpool.Pool, redisClient *r
 }
 
 // registerTaskQueueActivities registers every activity of the tasks queue.
-// TestRegisteredActivitiesAreScheduledOrRecorded calls it with zero deps, so
+// TestRegisteredActivitiesAreScheduled calls it with zero deps, so
 // it must only register, never use, the dependencies.
 func registerTaskQueueActivities(w worker.Worker, d taskActivityDeps) {
 	registerSimulationActivities(w, d.pool, d.queries)
