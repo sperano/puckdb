@@ -907,31 +907,31 @@ func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithPPP_UpdatesCalled() {
 }
 
 // =============================================================================
-// CollectSeasonPlayerIDs tests
+// CollectSeasonSkaters tests
 // =============================================================================
 
-type CollectSeasonPlayerIDsSuite struct {
+type CollectSeasonSkatersSuite struct {
 	suite.Suite
 	testsuite.WorkflowTestSuite
 	env *testsuite.TestActivityEnvironment
 }
 
-func (s *CollectSeasonPlayerIDsSuite) SetupTest() {
+func (s *CollectSeasonSkatersSuite) SetupTest() {
 	s.env = s.NewTestActivityEnvironment()
 }
 
-func TestCollectSeasonPlayerIDsSuite(t *testing.T) {
-	suite.Run(t, new(CollectSeasonPlayerIDsSuite))
+func TestCollectSeasonSkatersSuite(t *testing.T) {
+	suite.Run(t, new(CollectSeasonSkatersSuite))
 }
 
-func (s *CollectSeasonPlayerIDsSuite) TestEmptyDateRange_ReturnsEmpty() {
+func (s *CollectSeasonSkatersSuite) TestEmptyDateRange_ReturnsEmpty() {
 	mem := store.NewMemStorage()
 	act := &ImportActivities{Storage: mem, GobCache: newImportTestGobCache()}
-	s.env.RegisterActivity(act.CollectSeasonPlayerIDs)
+	s.env.RegisterActivity(act.CollectSeasonSkaters)
 
 	// End before start — no iteration.
 	endDate := time.Date(2024, 1, 5, 0, 0, 0, 0, time.UTC)
-	input := CollectSeasonPlayerIDsInput{
+	input := CollectSeasonSkatersInput{
 		Season: nhlapi.SeasonInfo{
 			ID:             nhlapi.NewSeason(2023),
 			StandingsStart: nhlapi.DateFromTime(time.Date(2024, 1, 10, 0, 0, 0, 0, time.UTC)),
@@ -939,15 +939,15 @@ func (s *CollectSeasonPlayerIDsSuite) TestEmptyDateRange_ReturnsEmpty() {
 		},
 		EndDate: endDate,
 	}
-	future, err := s.env.ExecuteActivity(act.CollectSeasonPlayerIDs, input)
+	future, err := s.env.ExecuteActivity(act.CollectSeasonSkaters, input)
 	s.Require().NoError(err)
 
-	var ids []int64
-	s.Require().NoError(future.Get(&ids))
-	s.Empty(ids)
+	var manifest SeasonSkaterManifest
+	s.Require().NoError(future.Get(&manifest))
+	s.Empty(manifest.PlayerIDs)
 }
 
-func (s *CollectSeasonPlayerIDsSuite) TestSingleDayWithPlayers_CollectsIDs() {
+func (s *CollectSeasonSkatersSuite) TestSingleDayWithPlayers_CollectsIDs() {
 	mem := store.NewMemStorage()
 	day := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
 	gameID := nhlapi.GameID(2024020001)
@@ -958,9 +958,9 @@ func (s *CollectSeasonPlayerIDsSuite) TestSingleDayWithPlayers_CollectsIDs() {
 	})
 
 	act := &ImportActivities{Storage: mem, GobCache: newImportTestGobCache()}
-	s.env.RegisterActivity(act.CollectSeasonPlayerIDs)
+	s.env.RegisterActivity(act.CollectSeasonSkaters)
 
-	input := CollectSeasonPlayerIDsInput{
+	input := CollectSeasonSkatersInput{
 		Season: nhlapi.SeasonInfo{
 			ID:             nhlapi.NewSeason(2023),
 			StandingsStart: nhlapi.DateFromTime(day),
@@ -968,12 +968,12 @@ func (s *CollectSeasonPlayerIDsSuite) TestSingleDayWithPlayers_CollectsIDs() {
 		},
 		EndDate: day,
 	}
-	future, err := s.env.ExecuteActivity(act.CollectSeasonPlayerIDs, input)
+	future, err := s.env.ExecuteActivity(act.CollectSeasonSkaters, input)
 	s.Require().NoError(err)
 
-	var ids []int64
-	s.Require().NoError(future.Get(&ids))
-	s.Len(ids, 2)
+	var manifest SeasonSkaterManifest
+	s.Require().NoError(future.Get(&manifest))
+	s.Equal([]int64{8477934, 8478402}, manifest.PlayerIDs, "unique skaters, ascending")
 }
 
 // =============================================================================
@@ -1446,18 +1446,15 @@ func (s *FetchClubStatsSuite) TestAPINotFound_IsSkipped() {
 }
 
 // =============================================================================
-// ImportDay tests
+// importDay tests
 // =============================================================================
 
 type ImportDaySuite struct {
 	suite.Suite
-	testsuite.WorkflowTestSuite
-	env *testsuite.TestActivityEnvironment
 	day time.Time
 }
 
 func (s *ImportDaySuite) SetupTest() {
-	s.env = s.NewTestActivityEnvironment()
 	s.day = time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
 }
 
@@ -1473,7 +1470,7 @@ func (s *ImportDaySuite) newActivities(mem *store.MemStorage, q ImportQueries) *
 	}
 }
 
-// seedAllImportData seeds all cache files required by ImportDay with a single
+// seedAllImportData seeds all cache files required by importDay with a single
 // regular-season final game that has no players, goals, or officials.
 // Season series is intentionally omitted so processSeasonSeries returns early
 // (no file → no GetGameTeamIDs call needed).
@@ -1493,20 +1490,16 @@ func (s *ImportDaySuite) TestNoFiles_ReturnsEmptyCounts() {
 	// All sub-methods are no-ops when no schedule file exists.
 
 	act := s.newActivities(mem, q)
-	s.env.RegisterActivity(act.ImportDay)
-
 	input := ImportDayInput{
 		Date:     s.day,
 		Season:   2023,
 		SeasonID: 20232024,
 		TeamIDs:  nil,
 	}
-	future, err := s.env.ExecuteActivity(act.ImportDay, input)
-	s.Require().NoError(err)
+	probe, _ := runImportDayWith(s.T(), act, input)
 
-	var counts core.OriginCounts
-	s.Require().NoError(future.Get(&counts))
-	s.NotNil(counts)
+	s.Empty(probe.Err)
+	s.Equal(core.OriginCounts{}, probe.Result.Origins)
 }
 
 func (s *ImportDaySuite) TestWithCachedGame_ProcessesAllStages() {
@@ -1522,19 +1515,15 @@ func (s *ImportDaySuite) TestWithCachedGame_ProcessesAllStages() {
 	q.On("UpsertGame", mock.Anything, mock.AnythingOfType("sqlcdb.UpsertGameParams")).Return(nil)
 
 	act := s.newActivities(mem, q)
-	s.env.RegisterActivity(act.ImportDay)
-
 	input := ImportDayInput{
 		Date:     s.day,
 		Season:   2023,
 		SeasonID: 20232024,
 		TeamIDs:  nil,
 	}
-	future, err := s.env.ExecuteActivity(act.ImportDay, input)
-	s.Require().NoError(err)
+	probe, _ := runImportDayWith(s.T(), act, input)
 
-	var counts core.OriginCounts
-	s.Require().NoError(future.Get(&counts))
+	s.Empty(probe.Err)
 	q.AssertExpectations(s.T())
 }
 
@@ -1549,14 +1538,13 @@ func (s *ImportDaySuite) TestBoxscoreImportError_PropagatesError() {
 		Return(errors.New("db failure"))
 
 	act := s.newActivities(mem, q)
-	s.env.RegisterActivity(act.ImportDay)
-
 	input := ImportDayInput{
 		Date:     s.day,
 		Season:   2023,
 		SeasonID: 20232024,
 	}
-	_, err := s.env.ExecuteActivity(act.ImportDay, input)
-	s.Require().Error(err)
-	s.Contains(err.Error(), "import boxscores")
+	probe, _ := runImportDayWith(s.T(), act, input)
+
+	s.Contains(probe.Err, "import boxscores")
+	s.Require().ErrorContains(probe.Cause, "db failure")
 }

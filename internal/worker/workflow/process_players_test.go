@@ -8,9 +8,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/sperano/puckdb/internal/config"
-	"github.com/sperano/puckdb/internal/store"
 	workplayer "github.com/sperano/puckdb/internal/worker/player"
-	"github.com/sperano/puckdb/internal/worker/shared"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -99,36 +97,4 @@ func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase1_Buil
 	s.Require().Error(s.env.GetWorkflowError())
 	s.Contains(s.env.GetWorkflowError().Error(), "build yahoo id pool")
 	s.Contains(s.env.GetWorkflowError().Error(), "storage down")
-}
-
-// Phase 3 grows the Unmatched bar from one step to one per unmatched player;
-// the saved report's Total must follow, so Completed never exceeds it.
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase3_SavedTotalMatchesBars() {
-	input := &processPlayersInternalInput{
-		Phase:   phaseVerifyUnmatched,
-		Players: []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-	}
-	unmatched := []workplayer.UnmatchedYahooPlayer{
-		{YahooID: 123, FirstName: "Unknown", LastName: "One"},
-		{YahooID: 124, FirstName: "Unknown", LastName: "Two"},
-		{YahooID: 125, FirstName: "Unknown", LastName: "Three"},
-	}
-
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-	lastSaved := recordLastSavedReport(s.env)
-
-	var playerAct *workplayer.Activities
-	s.env.OnActivity(playerAct.LoadUnmatchedYahooPlayers, mock.Anything, mock.Anything).Return(unmatched, nil)
-	s.env.OnActivity(playerAct.VerifyUnmatchedBatch, mock.Anything, mock.Anything).Return(
-		&workplayer.VerifyUnmatchedResult{VerifiedNonNHL: []store.YahooPlayerID{123, 124, 125}}, nil)
-	s.env.OnActivity(playerAct.CleanupYahooIDPoolData, mock.Anything).Return(nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.Require().NoError(s.env.GetWorkflowError())
-	report := lastSaved()
-	requireTotalIsBarSum(s.T(), report, processPlayersYahooEstimate+len(input.Players)+len(unmatched))
-	s.LessOrEqual(report.Completed, report.Total)
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/core"
-	"github.com/sperano/puckdb/internal/metrics"
 	"github.com/sperano/puckdb/internal/worker/shared"
 	"github.com/sperano/puckdb/internal/worker/yahoo"
 	"go.temporal.io/sdk/activity"
@@ -22,16 +21,6 @@ type ImportDayInput struct {
 	TotalDays int              `json:"totalDays"` // total days in season for progress tracking
 }
 
-// ImportDay chains per-day import operations in order: boxscores, game
-// stories, play-by-play, shift charts, season series, standings, and Yahoo
-// data (when the day has Yahoo teams configured). Player game logs are
-// handled separately as a per-season batched activity.
-func (a *ImportActivities) ImportDay(ctx context.Context, input ImportDayInput) (core.OriginCounts, error) {
-	defer metrics.TrackActivityDuration("ImportDay")()
-	result, err := a.importDay(ctx, input)
-	return result.Origins, err
-}
-
 // dayImportResult is what one importDay run did.
 type dayImportResult struct {
 	Origins core.OriginCounts
@@ -43,9 +32,12 @@ type dayImportResult struct {
 	SkippedRows int
 }
 
-// importDay is ImportDay without its activity metric, shared with
-// ImportDayIfChanged. It runs dayImportSteps in order and stops at the first
-// failure; the result then holds what the steps before it imported.
+// importDay chains the per-day import operations for ImportDayIfChanged, in
+// order: boxscores, game stories, play-by-play, shift charts, season series,
+// standings, and Yahoo data (when the day has Yahoo teams configured). Player
+// game logs are handled separately as a per-season batched activity. It runs
+// dayImportSteps in order and stops at the first failure; the result then
+// holds what the steps before it imported.
 func (a *ImportActivities) importDay(ctx context.Context, input ImportDayInput) (dayImportResult, error) {
 	result := dayImportResult{Origins: core.OriginCounts{}}
 	for _, step := range a.dayImportSteps(input) {

@@ -216,7 +216,7 @@ func TestImportPlayerLogsSizesEachSeasonFromItsManifest(t *testing.T) {
 	recordSavedReports(env)
 	var ia *worknhl.ImportActivities
 	env.OnActivity(ia.CollectSeasonSkaters, mock.Anything, mock.Anything).
-		Return(func(_ context.Context, in worknhl.CollectSeasonPlayerIDsInput) (worknhl.SeasonSkaterManifest, error) {
+		Return(func(_ context.Context, in worknhl.CollectSeasonSkatersInput) (worknhl.SeasonSkaterManifest, error) {
 			return worknhl.SeasonSkaterManifest{PlayerIDs: manifests[in.Season.ID]}, nil
 		})
 	for _, s := range seasons {
@@ -258,7 +258,7 @@ func newImportPlayerLogsParent(t *testing.T, seasons []nhl.SeasonInfo) *fanOutPa
 	for i, s := range seasons {
 		year := s.ID.StartYear()
 		call := p.env.OnActivity(ia.CollectSeasonSkaters, mock.Anything, mock.MatchedBy(
-			func(in worknhl.CollectSeasonPlayerIDsInput) bool { return in.Season.ID == s.ID })).
+			func(in worknhl.CollectSeasonSkatersInput) bool { return in.Season.ID == s.ID })).
 			Return(worknhl.SeasonSkaterManifest{
 				PlayerIDs: importLogsTestSkaters[year], MissingBoxscores: importLogsTestMissing[year],
 			}, nil).Once()

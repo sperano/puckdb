@@ -22,19 +22,17 @@ const (
 
 // seasonDaysMode is everything FetchNHLSeasonWorkflow and
 // ImportNHLSeasonWorkflow differ in; runSeasonDays runs the sequence they
-// share. Every field keeps the command sequence its histories recorded.
+// share.
 type seasonDaysMode struct {
 	sync seasonSyncMode
-	// startDaysFirst starts the day group before the season activities, as
-	// fetch histories recorded it; import starts it after them. The Save
-	// local activity it runs is part of the history, so moving it fails
-	// replay.
+	// startDaysFirst starts the day group before the season activities (the
+	// fetch); the import starts it after them.
 	startDaysFirst bool
 	report         func(workflow.Context, nhl.SeasonInfo) *shared.ProgressReport
 	season         seasonActivities
 	// planDays is called once, after the day group started and the day
 	// count was computed (from workflow.Now, so after the season
-	// activities); it may call GetVersion and fills result from its handler.
+	// activities); it fills result from its handler.
 	planDays func(ctx workflow.Context, plan seasonDaysPlan, result *seasonDaysResult) dayLoop
 	playoff  playoffMode
 }
@@ -176,7 +174,7 @@ func runDayLoop(ctx workflow.Context, tracker *shared.ReportTracker, season nhl.
 	result := seasonDaysResult{origins: core.OriginCounts{}}
 	loop := mode.planDays(ctx, plan, &result)
 	err := tracker.RunWorkerPool(ctx, shared.PoolOptions{
-		Total: plan.numDays, Concurrency: cfg.DayConcurrency, SaveEvery: dayLoopProgressSaveEvery(ctx),
+		Total: plan.numDays, Concurrency: cfg.DayConcurrency, SaveEvery: config.DefaultDayLoopProgressSaveEvery,
 		Progress: shared.SingleBar{Bar: shared.BarRef{Group: groupSeasonDays}},
 		Start:    loop.start,
 		Handle:   loop.handle,

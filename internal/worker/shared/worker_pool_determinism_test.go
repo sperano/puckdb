@@ -2,7 +2,7 @@ package shared
 
 // Determinism-focused worker pool tests and the bookkeeping benchmark. The
 // behavioral tests live in worker_pool_test.go; this file pins the properties
-// replay compatibility depends on: lowest-index tie-breaking at a decision
+// replay determinism depends on: lowest-index tie-breaking at a decision
 // point and the exact hook/dispatch command ordering.
 
 import (
@@ -156,7 +156,7 @@ func (s *WorkerPoolTestSuite) TestRunWorkerPoolMultiBar_FirstErrorIsLowestIndex(
 
 // TestRunWorkerPool_CommandOrdering pins the scheduler's exact command
 // sequence — onStart before dispatch, completions in ascending index order,
-// refill after each completion — which replay-compatible histories depend on.
+// refill after each completion — which replaying a run depends on.
 // A change that reorders hooks relative to dispatch, or breaks the
 // ascending-index registration, fails this test.
 func TestRunWorkerPool_CommandOrdering(t *testing.T) {

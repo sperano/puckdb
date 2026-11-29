@@ -193,21 +193,7 @@ func TestFetchSeasonsWorkflow_ConcurrentBothFailReportsBoth(t *testing.T) {
 	env.AssertExpectations(t)
 }
 
-// A history recorded before the change (no version marker) keeps the serial
-// order: the NHL fetch starts only after the Yahoo fetch completed.
-func TestFetchSeasonsWorkflow_DefaultVersionRunsGroupsSerially(t *testing.T) {
-	env, tl := newGroupsTestEnv(t, seasonSyncFetch, nil, nil)
-	env.OnGetVersion(seasonSyncConcurrentGroupsChange, workflow.DefaultVersion, seasonSyncConcurrentGroupsVersion).
-		Return(workflow.DefaultVersion)
-
-	executeSeasonSyncParent(env, seasonSyncFetch)
-
-	require.NoError(t, env.GetWorkflowError())
-	assertGroupsSerial(t, tl, WorkflowIDFetchYahooSeason(preseasonTestYear), WorkflowIDFetchNHLSeason(preseasonTestYear))
-	env.AssertExpectations(t)
-}
-
-// The import keeps the serial order: ImportDay writes Yahoo roster rows whose
+// The import keeps the serial order: ImportDayIfChanged writes Yahoo roster rows whose
 // foreign keys need the teams the Yahoo import writes.
 func TestImportSeasonsWorkflow_RunsGroupsSerially(t *testing.T) {
 	env, tl := newGroupsTestEnv(t, seasonSyncImport, nil, nil)

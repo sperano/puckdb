@@ -349,66 +349,6 @@ func TestLoadAllBoxscorePlayers_RedisError(t *testing.T) {
 }
 
 // ////////////////////////////////////////////////////////////////////////////
-// CountPlayersForAllSeasons
-// ////////////////////////////////////////////////////////////////////////////
-
-func TestCountPlayersForAllSeasons_Success(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	redisClient, mockRedis := redismock.NewClientMock()
-	mockRedis.MatchExpectationsInOrder(false)
-
-	season2023 := nhl.NewSeason(2023)
-	season2024 := nhl.NewSeason(2024)
-
-	players2023 := []store.BoxscorePlayer{{ID: 1}, {ID: 2}, {ID: 3}}
-	players2024 := []store.BoxscorePlayer{{ID: 4}, {ID: 5}}
-
-	mockRedis.ExpectGet(cache.BoxscorePlayersKey(season2023)).SetVal(string(gobEncodeBoxscorePlayers(t, players2023)))
-	mockRedis.ExpectGet(cache.BoxscorePlayersKey(season2024)).SetVal(string(gobEncodeBoxscorePlayers(t, players2024)))
-
-	a := &Activities{RedisClient: redisClient}
-	counts, err := a.CountPlayersForAllSeasons(ctx, []int{2023, 2024})
-
-	require.NoError(t, err)
-	assert.Equal(t, 3, counts[2023])
-	assert.Equal(t, 2, counts[2024])
-	assert.NoError(t, mockRedis.ExpectationsWereMet())
-}
-
-func TestCountPlayersForAllSeasons_Empty(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	redisClient, _ := redismock.NewClientMock()
-
-	a := &Activities{RedisClient: redisClient}
-	counts, err := a.CountPlayersForAllSeasons(ctx, []int{})
-
-	require.NoError(t, err)
-	assert.Empty(t, counts)
-}
-
-func TestCountPlayersForAllSeasons_RedisError(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	redisClient, mockRedis := redismock.NewClientMock()
-
-	season2023 := nhl.NewSeason(2023)
-	mockRedis.ExpectGet(cache.BoxscorePlayersKey(season2023)).SetErr(errors.New("redis timeout"))
-
-	a := &Activities{RedisClient: redisClient}
-	counts, err := a.CountPlayersForAllSeasons(ctx, []int{2023})
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "load boxscore players for 20232024")
-	assert.Nil(t, counts)
-	assert.NoError(t, mockRedis.ExpectationsWereMet())
-}
-
-// ////////////////////////////////////////////////////////////////////////////
 // ensurePlayerLandingCached — Write failure path
 // ////////////////////////////////////////////////////////////////////////////
 

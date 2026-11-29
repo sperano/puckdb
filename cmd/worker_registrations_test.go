@@ -26,20 +26,6 @@ const workerSourceRoot = "../internal/worker"
 // workflowSDKImport marks a file as workflow code for the scheduled-name scan.
 const workflowSDKImport = `"go.temporal.io/sdk/workflow"`
 
-// historyOnlyActivities are registered although no current workflow code
-// schedules them: histories of a still-registered workflow type recorded
-// their names. Each entry says which workflow did.
-var historyOnlyActivities = map[string]string{
-	"FetchYahooPlayerBatch":         "FetchYahooPlayersWorkflow before game player lists",
-	"ListYahooPlayerFiles":          "ProcessPlayersWorkflow before game player lists",
-	"ParseYahooPlayerBatch":         "ProcessPlayersWorkflow before game player lists",
-	"SaveYahooPlayersToRedis":       "ProcessPlayersWorkflow before game player lists",
-	"ImportEdgeSkaters":             "ImportEdgeWorkflow before the per-team Edge imports",
-	"ImportEdgeGoalies":             "ImportEdgeWorkflow before the per-team Edge imports",
-	"ImportEdgeTeams":               "ImportEdgeWorkflow before the per-team Edge imports",
-	"ImportEdgeTeamZoneTimeDetails": "ImportEdgeWorkflow before the per-team Edge imports",
-}
-
 // recordingWorker records the activity names registration helpers register.
 // Every other worker.Worker method panics (the embedded nil interface).
 type recordingWorker struct {
@@ -143,28 +129,20 @@ func collectReferencedNames(file *ast.File, names map[string]bool) {
 	})
 }
 
-// TestRegisteredActivitiesAreScheduledOrRecorded keeps registrations tied to
-// what a workflow can run: an activity that only runs in-process inside
-// another one (ImportDay's per-file imports) is not registered, and one kept
-// for histories is listed in historyOnlyActivities with the workflow that
-// recorded it.
-func TestRegisteredActivitiesAreScheduledOrRecorded(t *testing.T) {
+// TestRegisteredActivitiesAreScheduled keeps registrations tied to what a
+// workflow can run: every registered activity is scheduled by workflow code,
+// and one that only runs in-process inside another one (ImportDayIfChanged's
+// per-file imports) is not registered.
+func TestRegisteredActivitiesAreScheduled(t *testing.T) {
 	scheduled := scheduledActivityNames(t)
-	seen := make(map[string]bool)
 	for queue, registered := range registeredWorkerActivities() {
 		require.NotEmpty(t, registered, queue)
 		onQueue := make(map[string]bool, len(registered))
 		for _, name := range registered {
 			assert.False(t, onQueue[name], "%s registered twice on %s", name, queue)
 			onQueue[name] = true
-			seen[name] = true
-			_, historyOnly := historyOnlyActivities[name]
-			assert.True(t, scheduled[name] || historyOnly,
-				"%s is registered on %s but no workflow schedules it: unregister it, or list the workflow whose histories recorded it in historyOnlyActivities", name, queue)
+			assert.True(t, scheduled[name],
+				"%s is registered on %s but no workflow schedules it: unregister it", name, queue)
 		}
-	}
-	for name, reason := range historyOnlyActivities {
-		assert.True(t, seen[name], "historyOnlyActivities lists %s (%s), which is not registered", name, reason)
-		assert.False(t, scheduled[name], "historyOnlyActivities lists %s, which workflow code schedules again", name)
 	}
 }

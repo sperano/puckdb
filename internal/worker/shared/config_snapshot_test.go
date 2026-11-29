@@ -67,9 +67,8 @@ const (
 	liveReadProbeWorkflowName = "liveReadProbe"
 	valueOnlyProbeWorkflow    = "snapshotValueOnlyProbe"
 
-	// Marker names the Go SDK records for GetVersion and SideEffect
+	// Marker name the Go SDK records for SideEffect
 	// (internal/internal_command_state_machine.go).
-	versionMarkerName    = "Version"
 	sideEffectMarkerName = "SideEffect"
 )
 
@@ -96,7 +95,7 @@ func snapshotProbeWorkflow(ctx workflow.Context) (int, error) {
 	return n, runProbeActivities(ctx, n)
 }
 
-// liveReadProbeWorkflow is the pre-snapshot bug: it reads the setting live on
+// liveReadProbeWorkflow is the control: it reads the setting live on
 // every execution, including replays.
 func liveReadProbeWorkflow(ctx workflow.Context) (int, error) {
 	n := loadProbeSetting()
@@ -145,21 +144,10 @@ func TestSnapshotConfigReplaysUnderChangedSetting(t *testing.T) {
 	snapshotHist := runProbeWorkflow(t, c, taskQueue, snapshotProbeWorkflowName)
 	liveHist := runProbeWorkflow(t, c, taskQueue, liveReadProbeWorkflowName)
 
-	// The snapshot is recorded exactly once, behind exactly one version gate.
-	requireMarkerCount(t, snapshotHist, versionMarkerName, 1)
+	// The snapshot is recorded exactly once.
 	requireMarkerCount(t, snapshotHist, sideEffectMarkerName, 1)
 	requireScheduledCount(t, snapshotHist, probeActivityName, probeRecordedSetting)
 	requireScheduledCount(t, liveHist, probeActivityName, probeRecordedSetting)
-
-	// A history recorded before snapshotting existed carries no version marker
-	// — exactly the live twin's history. The snapshotting code must take the
-	// DefaultVersion branch for it and reproduce the live read it was recorded
-	// with; this is what keeps in-flight executions replayable across the deploy.
-	requireMarkerCount(t, liveHist, versionMarkerName, 0)
-	legacyReplayer := worker.NewWorkflowReplayer()
-	legacyReplayer.RegisterWorkflowWithOptions(snapshotProbeWorkflow, workflow.RegisterOptions{Name: liveReadProbeWorkflowName})
-	require.NoError(t, legacyReplayer.ReplayWorkflowHistory(nil, liveHist),
-		"a pre-snapshot history must replay through the DefaultVersion fallback")
 
 	// Everything below replays against the NEW setting.
 	probeSetting.Store(probeChangedSetting)

@@ -76,7 +76,7 @@ func executeSeasonSync(ctx workflow.Context, tracker *shared.ReportTracker, inpu
 		importOpts: ImportNHLSeasonOptions{ReimportDays: input.ReimportDays != nil && *input.ReimportDays},
 	}
 	runGroups := groups.runSerially
-	if seasonGroupsRunConcurrently(ctx, mode) {
+	if mode == seasonSyncFetch {
 		runGroups = groups.runConcurrently
 	}
 	nhlCount, err := runGroups(ctx)

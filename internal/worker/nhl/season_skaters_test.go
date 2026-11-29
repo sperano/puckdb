@@ -43,7 +43,7 @@ func collectSkaters(t *testing.T, mem *store.MemStorage, first, last time.Time) 
 	env := ts.NewTestActivityEnvironment()
 	act := &ImportActivities{Storage: mem, GobCache: cache.NewGobCache(nil)}
 	env.RegisterActivity(act.CollectSeasonSkaters)
-	future, err := env.ExecuteActivity(act.CollectSeasonSkaters, CollectSeasonPlayerIDsInput{
+	future, err := env.ExecuteActivity(act.CollectSeasonSkaters, CollectSeasonSkatersInput{
 		Season: nhlapi.SeasonInfo{
 			ID:             nhlapi.NewSeason(2023),
 			StandingsStart: nhlapi.DateFromTime(first),

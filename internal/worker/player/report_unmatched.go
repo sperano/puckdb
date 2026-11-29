@@ -56,7 +56,7 @@ type UnmatchedReport struct {
 type LoadUnmatchedInput struct {
 	// Seasons are the start years of the seasons the run covers: only the
 	// Yahoo IDs a game player list of one of them names are loaded. Nil
-	// (unknown: a legacy chain, or a manifest created without seasons) loads
+	// (unknown: a manifest created without seasons) loads
 	// every unmatched Yahoo ID.
 	Seasons []int
 }

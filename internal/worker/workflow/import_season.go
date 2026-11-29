@@ -16,14 +16,6 @@ const (
 	GroupImportPlayoff = groupSeasonPlayoff
 )
 
-// importDaySkipChangeID gates scheduling ImportDayIfChanged instead of
-// ImportDay for each day. Histories recorded before it carry no marker and
-// replay the unconditional ImportDay.
-const (
-	importDaySkipChangeID = "import-nhl-day-skip-unchanged"
-	importDaySkipVersion  = 1
-)
-
 // NewImportSeasonProgressReport creates the progress structure for a single season import.
 // The playoff bar starts with Total 0; it is sized to the season's team count
 // (one unit per club-schedule import) once ListSeasonTeams has run.
@@ -39,7 +31,6 @@ func NewImportSeasonProgressReport(ctx workflow.Context, season nhl.SeasonInfo) 
 }
 
 // ImportNHLSeasonOptions are the per-run choices of ImportNHLSeasonWorkflow.
-// Histories recorded before the options existed decode to the zero value.
 type ImportNHLSeasonOptions struct {
 	// ReimportDays imports every day, even days whose cached files and
 	// importer version are unchanged since their last import.
@@ -85,15 +76,10 @@ func importSeasonDaysMode(opts ImportNHLSeasonOptions) seasonDaysMode {
 	}
 }
 
-// planImportDays schedules ImportDayIfChanged per day, or the unconditional
-// ImportDay for histories recorded before the skip gate.
+// planImportDays schedules ImportDayIfChanged per day.
 func planImportDays(ctx workflow.Context, plan seasonDaysPlan, opts ImportNHLSeasonOptions,
 	result *seasonDaysResult) dayLoop {
-	skipUnchanged := workflow.GetVersion(ctx, importDaySkipChangeID, workflow.DefaultVersion,
-		importDaySkipVersion) >= importDaySkipVersion
-	workflow.GetLogger(ctx).Info("Importing NHL season days",
-		"reimport_days", opts.ReimportDays,
-		"skip_unchanged", skipUnchanged)
+	workflow.GetLogger(ctx).Info("Importing NHL season days", "reimport_days", opts.ReimportDays)
 
 	dayInput := func(i int) worknhl.ImportDayInput {
 		return worknhl.ImportDayInput{
@@ -105,14 +91,6 @@ func planImportDays(ctx workflow.Context, plan seasonDaysPlan, opts ImportNHLSea
 		}
 	}
 	var ia *worknhl.ImportActivities
-	if !skipUnchanged {
-		return dayLoop{
-			start: func(_ workflow.Context, i int) workflow.Future {
-				return workflow.ExecuteActivity(ctx, ia.ImportDay, dayInput(i))
-			},
-			handle: shared.AggregateInto[core.OriginCounts](result.origins),
-		}
-	}
 	return dayLoop{
 		start: func(_ workflow.Context, i int) workflow.Future {
 			input := worknhl.ImportDayIfChangedInput{ImportDayInput: dayInput(i), Force: opts.ReimportDays}

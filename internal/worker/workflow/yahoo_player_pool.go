@@ -10,23 +10,10 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// yahooPoolLeaguesChangeID gates fetching the leagues' player pools
-// concurrently. Histories recorded before it fetched them one after another
-// and carry no marker for it, so they replay the sequential loop.
-const (
-	yahooPoolLeaguesChangeID          = "yahoo-pool-concurrent-leagues"
-	yahooPoolLeaguesConcurrentVersion = 1
-)
-
 // fetchYahooPlayerPools downloads the draftable player pool of every league
 // that calls the Yahoo API (stand-in leagues make no Yahoo calls).
 func fetchYahooPlayerPools(ctx workflow.Context, startYear int, leagues []config.League,
 	progress yahooSeasonProgress) ([]string, error) {
-	version := workflow.GetVersion(ctx, yahooPoolLeaguesChangeID, workflow.DefaultVersion,
-		yahooPoolLeaguesConcurrentVersion)
-	if version == workflow.DefaultVersion {
-		return fetchYahooPlayerPoolsSequentially(ctx, startYear, leagues, progress)
-	}
 	concurrency, err := shared.SnapshotConfigInt(ctx, workflow.GetLogger(ctx), shared.YahooPoolLeagueConcurrencyParam, nil)
 	if err != nil {
 		return nil, err
@@ -85,28 +72,6 @@ func collectYahooPoolOutcomes(startYear int, leagues []config.League, outcomes [
 		}
 	}
 	return unavailable, errors.Join(errs...)
-}
-
-// fetchYahooPlayerPoolsSequentially is the loop executions recorded before
-// yahooPoolLeaguesChangeID replay: one league after another, stopping at the
-// first failure.
-func fetchYahooPlayerPoolsSequentially(ctx workflow.Context, startYear int, leagues []config.League,
-	progress yahooSeasonProgress) ([]string, error) {
-	var unavailable []string
-	for i, league := range leagues {
-		if league.UsesTemporaryMetadata() {
-			continue
-		}
-		bar := yahooLeagueBar{progress: progress, index: i}
-		missing, err := fetchYahooPlayerPool(ctx, startYear, league.LeagueID, bar)
-		if err != nil {
-			return unavailable, fmt.Errorf("fetch Yahoo player pool %d/%d: %w", startYear, league.LeagueID, err)
-		}
-		if missing {
-			unavailable = append(unavailable, fmt.Sprintf("league %d player pool", league.LeagueID))
-		}
-	}
-	return unavailable, nil
 }
 
 // fetchYahooPlayerPool downloads one page per activity (each is throttled

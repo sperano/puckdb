@@ -34,37 +34,6 @@ type EdgeStatsUpserter interface {
 	UpsertEdgeTeamShotLocation(ctx context.Context, arg sqlcdb.UpsertEdgeTeamShotLocationParams) error
 	UpsertEdgeTeamZoneTimeByStrength(ctx context.Context, arg sqlcdb.UpsertEdgeTeamZoneTimeByStrengthParams) error
 	UpsertEdgeTeamShotDifferential(ctx context.Context, arg sqlcdb.UpsertEdgeTeamShotDifferentialParams) error
-
-	// Shared
-	SeasonTeamAbbrevsLister
-}
-
-// ===== Season-wide import activities =====
-//
-// Current workflows dispatch the per-team activities below. These season-wide
-// entry points stay registered so histories that recorded their activity names
-// keep resolving; each one only walks the season's teams through the same
-// per-team implementation.
-
-// ImportEdgeSkaters reads cached Edge skater detail data and imports to the database.
-func (a *SeasonsActivities) ImportEdgeSkaters(ctx context.Context, input FetchEdgeInput) error {
-	return a.importEdgeSeason(ctx, input, edgeKindSkater, a.importEdgeTeamSkaters)
-}
-
-// ImportEdgeGoalies reads cached Edge goalie detail data and imports to the database.
-func (a *SeasonsActivities) ImportEdgeGoalies(ctx context.Context, input FetchEdgeInput) error {
-	return a.importEdgeSeason(ctx, input, edgeKindGoalie, a.importEdgeTeamGoalies)
-}
-
-// ImportEdgeTeams reads cached Edge team detail data and imports to the database.
-func (a *SeasonsActivities) ImportEdgeTeams(ctx context.Context, input FetchEdgeInput) error {
-	return a.importEdgeSeason(ctx, input, edgeKindTeam, a.importEdgeTeamStats)
-}
-
-// ImportEdgeTeamZoneTimeDetails reads cached Edge team zone time details and imports
-// zone-time-by-strength and shot-differential data to the database.
-func (a *SeasonsActivities) ImportEdgeTeamZoneTimeDetails(ctx context.Context, input FetchEdgeInput) error {
-	return a.importEdgeSeason(ctx, input, edgeKindTeamZoneTime, a.importEdgeTeamZoneTimeDetails)
 }
 
 // ===== Per-team import activities (for fine-grained progress tracking) =====

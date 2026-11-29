@@ -47,32 +47,6 @@ type edgeTeam struct {
 	abbrev string
 }
 
-// edgeTeamImporter imports one kind of Edge data for one team and reports
-// how many cached details it imported.
-type edgeTeamImporter func(ctx context.Context, scope edgeImportScope, team edgeTeam) (int, error)
-
-// importEdgeSeason runs a per-team importer over every team of the season.
-func (a *SeasonsActivities) importEdgeSeason(ctx context.Context, input FetchEdgeInput, kind string, importTeam edgeTeamImporter) error {
-	scope := newEdgeImportScope(input.Season, input.GameType)
-
-	teams, err := a.EdgeQueries.GetSeasonTeamAbbrevs(ctx, scope.seasonID)
-	if err != nil {
-		return fmt.Errorf("get season teams: %w", err)
-	}
-
-	var imported int
-	for _, row := range teams {
-		n, err := importTeam(ctx, scope, edgeTeam{id: nhlapi.TeamID(row.TeamID), abbrev: row.Abbrev})
-		if err != nil {
-			return err
-		}
-		imported += n
-	}
-
-	activity.GetLogger(ctx).Info("Imported edge stats", "kind", kind, "season", input.Season, "count", imported)
-	return nil
-}
-
 // importEdgeTeamSkaters imports the cached Edge detail of every skater on the team's roster.
 func (a *SeasonsActivities) importEdgeTeamSkaters(ctx context.Context, scope edgeImportScope, team edgeTeam) (int, error) {
 	roster, ok, err := a.edgeRoster(ctx, scope, team)

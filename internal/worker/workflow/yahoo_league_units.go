@@ -45,18 +45,9 @@ const (
 	yahooImportPoolUnits       = 1
 )
 
-// yahooLeagueUnits is the initial Total of a league's bar as the current
-// workflow version syncs it: the parent's estimate for its mirrored bars,
-// which the child's report corrects.
+// yahooLeagueUnits is the initial Total of a league's bar: the parent's
+// estimate for its mirrored bars, which the child's report corrects.
 func yahooLeagueUnits(league config.League, mode seasonSyncMode) int {
-	return yahooLeagueUnitsFor(league, mode, true)
-}
-
-// yahooLeagueUnitsFor is the initial Total of a league's bar for a sync
-// whose fetch captures the day's standings (standings) or not: a history
-// recorded before yahooLeagueStandingsChangeID replays without the capture,
-// and its bar must still end exactly complete.
-func yahooLeagueUnitsFor(league config.League, mode seasonSyncMode, standings bool) int {
 	if league.UsesTemporaryMetadata() {
 		return yahooLeagueMetadataUnits
 	}
@@ -69,10 +60,7 @@ func yahooLeagueUnitsFor(league config.League, mode seasonSyncMode, standings bo
 	}
 	units := yahooLeagueMetadataUnits + len(league.TeamIDs)*yahooTeamUnits + yahooLeagueResourceUnits +
 		yahooMatchupCalls(0) + yahooPoolUnits(true, yahooPoolPages(0))
-	if standings {
-		units += yahooStandingsCaptureUnits
-	}
-	return units
+	return units + yahooStandingsCaptureUnits
 }
 
 // yahooMatchupCalls is the number of matchup week requests for a league whose

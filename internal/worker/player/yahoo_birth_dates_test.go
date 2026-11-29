@@ -348,14 +348,14 @@ func TestProcessPlayerBatch_CancellationDuringBirthDateFetchStopsTheBatch(t *tes
 	server := &cancellingServer{}
 	a := newTestProcessActivities(mem, &MockNHLClient{}, redisClient, nil, upserter, nil)
 	a.YahooPlayerPages = server.download
-	var result ProcessPlayerBatchResult
+	var result batchOutcome
 	var batchErr error
 	// The activity derives the cancellable context itself: the test
 	// environment does not pass on a cancellation made while it runs.
 	run := func(ctx context.Context) error {
 		ctx, server.cancel = context.WithCancel(ctx)
 		defer server.cancel()
-		result, batchErr = a.ProcessPlayerBatch(ctx, []store.BoxscorePlayer{{ID: landing.PlayerID.Int64()}})
+		result, batchErr = a.processPlayerBatch(ctx, []store.BoxscorePlayer{{ID: landing.PlayerID.Int64()}}, EnsureYahooIDPoolInput{})
 		return batchErr
 	}
 	var ts testsuite.WorkflowTestSuite
@@ -365,8 +365,8 @@ func TestProcessPlayerBatch_CancellationDuringBirthDateFetchStopsTheBatch(t *tes
 
 	require.ErrorIs(t, batchErr, context.Canceled)
 	assert.Len(t, server.requested, 1, "no page is requested after the cancellation")
-	assert.Zero(t, result.BirthDatePagesFailed)
-	assert.Zero(t, result.Imported)
+	assert.Zero(t, result.result.BirthDatePagesFailed)
+	assert.Zero(t, result.result.Imported)
 	upserter.AssertNotCalled(t, "UpsertPlayer", mock.Anything, mock.Anything)
 }
 

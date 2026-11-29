@@ -148,7 +148,7 @@ func TestImportNHLSeasonWorkflow_CountsDayAndPlayoffOrigins(t *testing.T) {
 }
 
 // Fetch starts its day group before the season activities, import after
-// them, as their histories recorded it.
+// them.
 func TestNHLSeasonWorkflows_DayGroupStartPlacement(t *testing.T) {
 	seasonActivities := 2 * nhlSeasonTestActivityDuration
 	for _, tc := range []struct {

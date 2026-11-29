@@ -92,15 +92,15 @@ func (input ManifestBatchInput) yahooPool() EnsureYahooIDPoolInput {
 	}
 }
 
-// ManifestBatchResult is ProcessPlayerBatchResult (without Errors) plus the
-// batch's per-player errors with their stage.
+// ManifestBatchResult is ProcessPlayerBatchResult plus the batch's
+// per-player errors with their stage.
 type ManifestBatchResult struct {
 	ProcessPlayerBatchResult
 	PlayerErrors []PlayerError
 }
 
 // ProcessPlayerManifestBatch processes the players at manifest ordinals
-// [From, To) like ProcessPlayerBatch. It does not record errors: the
+// [From, To) (see processPlayerBatch). It does not record errors: the
 // workflow records them from the completed result, so a timed-out attempt
 // that kept running cannot add errors the workflow never counted.
 func (a *Activities) ProcessPlayerManifestBatch(ctx context.Context, input ManifestBatchInput) (ManifestBatchResult, error) {

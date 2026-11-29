@@ -107,22 +107,10 @@ func importPlayerGameLog(ctx context.Context, queries PlayerGameLogUpdater, play
 	return updated, nil
 }
 
-// CollectSeasonPlayerIDsInput contains parameters for the CollectSeasonPlayerIDs activity.
-type CollectSeasonPlayerIDsInput struct {
+// CollectSeasonSkatersInput contains parameters for the CollectSeasonSkaters activity.
+type CollectSeasonSkatersInput struct {
 	Season  nhlapi.SeasonInfo
 	EndDate time.Time // Pre-computed by workflow using workflow.Now() for determinism
-}
-
-// CollectSeasonPlayerIDs returns the PlayerIDs of the season's
-// SeasonSkaterManifest. Legacy: only ImportSeasonPlayerLogsWorkflow, which
-// ImportPlayerLogsWorkflow runs started before the skater manifest still
-// start, schedules it; remove both once none runs.
-func (a *ImportActivities) CollectSeasonPlayerIDs(ctx context.Context, input CollectSeasonPlayerIDsInput) ([]int64, error) {
-	manifest, err := a.CollectSeasonSkaters(ctx, input)
-	if err != nil {
-		return nil, err
-	}
-	return manifest.PlayerIDs, nil
 }
 
 // collectPlayerIDs extracts unique skater player IDs from a boxscore.

@@ -12,15 +12,6 @@ import (
 const (
 	// yahooPoolPageConcurrency bounds one pool's page downloads in flight.
 	yahooPoolPageConcurrency = 8
-	// yahooPoolParallelPagesChange versions the concurrent page fetch: a run
-	// that recorded the one-page-at-a-time walk replays it.
-	yahooPoolParallelPagesChange  = "yahoo-pool-parallel-pages"
-	yahooPoolParallelPagesVersion = 1
-	// yahooPoolCancelPastEndChange versions cancelling the pages in flight
-	// past the pool's last page: a run that recorded letting them finish
-	// replays it.
-	yahooPoolCancelPastEndChange  = "yahoo-pool-cancel-past-end"
-	yahooPoolCancelPastEndVersion = 1
 	// yahooPoolPastCap ends a one-at-a-time walk's page range just past the
 	// page cap, so a pool that never ends reaches the cap error.
 	yahooPoolPastCap = yahoo.MaxLeaguePlayerPoolPages + 1
@@ -50,8 +41,7 @@ func fetchYahooPoolPages(ctx workflow.Context, commit *yahoo.CommitYahooLeaguePl
 	pages *yahooEstimate, previousPlayers int) (bool, error) {
 	walk := &yahooPoolWalk{commit: commit, pages: pages}
 	known := 0
-	version := workflow.GetVersion(ctx, yahooPoolParallelPagesChange, workflow.DefaultVersion, yahooPoolParallelPagesVersion)
-	if version >= yahooPoolParallelPagesVersion && previousPlayers > 0 {
+	if previousPlayers > 0 {
 		known = yahooPoolPages(previousPlayers)
 	}
 	if known == 0 {
@@ -60,8 +50,6 @@ func fetchYahooPoolPages(ctx workflow.Context, commit *yahoo.CommitYahooLeaguePl
 	}
 	step, err := walk.sequential(ctx, 0, 1)
 	if err == nil && step == yahooPoolContinue {
-		walk.cancelPastEnd = workflow.GetVersion(ctx, yahooPoolCancelPastEndChange, workflow.DefaultVersion,
-			yahooPoolCancelPastEndVersion) >= yahooPoolCancelPastEndVersion
 		step, err = walk.concurrent(ctx, 1, known)
 	}
 	if err == nil && step == yahooPoolContinue {
@@ -71,12 +59,9 @@ func fetchYahooPoolPages(ctx workflow.Context, commit *yahoo.CommitYahooLeaguePl
 }
 
 // yahooPoolWalk downloads one pool's pages into commit, advancing pages.
-// With cancelPastEnd, a concurrent walk cancels the pages in flight past the
-// pool's last page.
 type yahooPoolWalk struct {
-	commit        *yahoo.CommitYahooLeaguePlayerPoolInput
-	pages         *yahooEstimate
-	cancelPastEnd bool
+	commit *yahoo.CommitYahooLeaguePlayerPoolInput
+	pages  *yahooEstimate
 }
 
 // sequential downloads pages [from, to) one at a time until one ends the
@@ -99,7 +84,7 @@ func (w *yahooPoolWalk) sequential(ctx workflow.Context, from, to int) (yahooPoo
 }
 
 // yahooPoolPageOutcome is one concurrently downloaded page; cancel cancels
-// its download while it is in flight (nil when the walk never cancels).
+// its download while it is in flight (nil until the page starts).
 type yahooPoolPageOutcome struct {
 	done   bool
 	result yahoo.FetchYahooLeaguePlayersPageResult
@@ -115,7 +100,7 @@ func (o yahooPoolPageOutcome) endsPool() bool {
 // concurrent downloads pages [from, to) with up to yahooPoolPageConcurrency
 // in flight. Once a page that ends the pool (short, unavailable or failed)
 // is known, no later page is started, and the ones in flight past it are
-// cancelled (with cancelPastEnd; before it, they finish) and discarded, so a
+// cancelled and discarded, so a
 // download still queued on the Yahoo rate limiter gives its token back.
 // Every page before the earliest such page was started before it and has
 // finished, so recording in page order sees the same pages, and stops at the
@@ -127,9 +112,7 @@ func (w *yahooPoolWalk) concurrent(ctx workflow.Context, from, to int) (yahooPoo
 	outcomes := make([]yahooPoolPageOutcome, to-from)
 	firstEnd := -1
 	start := func(ctx workflow.Context, i int) workflow.Future {
-		if w.cancelPastEnd {
-			ctx, outcomes[i].cancel = cancellablePage(ctx)
-		}
+		ctx, outcomes[i].cancel = cancellablePage(ctx)
 		return w.start(ctx, from+i)
 	}
 	handle := func(ctx workflow.Context, i int, f workflow.Future) error {
@@ -172,7 +155,8 @@ func cancellablePage(ctx workflow.Context) (workflow.Context, workflow.CancelFun
 	return workflow.WithCancel(workflow.WithWaitForCancellation(ctx, true))
 }
 
-// cancelInFlight cancels the pages of outcomes still in flight.
+// cancelInFlight cancels the pages of outcomes still in flight (a page not
+// started yet has no cancel).
 func cancelInFlight(outcomes []yahooPoolPageOutcome) {
 	for _, outcome := range outcomes {
 		if !outcome.done && outcome.cancel != nil {

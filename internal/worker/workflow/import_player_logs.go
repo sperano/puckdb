@@ -10,16 +10,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// importPlayerLogsManifestChangeID gates the skater manifest: runs that
-// record it list each season's skaters once (CollectSeasonSkaters), size the
-// season's bar from that list and pass it to ImportSeasonPlayerLogsV2Workflow.
-// Histories without the marker replay importPlayerLogsLegacy.
-const (
-	importPlayerLogsManifestChangeID = "import-player-logs-skater-manifest"
-	importPlayerLogsManifestVersion  = 1
-)
-
-// Progress groups of ImportPlayerLogsWorkflow runs with the skater manifest.
+// Progress groups of ImportPlayerLogsWorkflow.
 // The scan group counts seasons, the import group's bars count players (one
 // bar per season, sized by its manifest).
 const (
@@ -42,15 +33,8 @@ func NewImportPlayerLogsProgressReport() *shared.ProgressReport {
 // ImportPlayerLogsWorkflow imports player game logs from cached files into the database.
 // It lists each season's skaters from the cached boxscores, then spawns one
 // ImportSeasonPlayerLogsV2Workflow per season with that list: the season's
-// bar and the child's own bar are both sized from it. The input is
-// normalized before the version check because the legacy path, which old
-// histories select, does not normalize it itself.
+// bar and the child's own bar are both sized from it.
 func ImportPlayerLogsWorkflow(ctx workflow.Context, input *model.SeasonsInput) error {
-	input = normalizeSeasonsInput(input)
-	if workflow.GetVersion(ctx, importPlayerLogsManifestChangeID, workflow.DefaultVersion,
-		importPlayerLogsManifestVersion) == workflow.DefaultVersion {
-		return importPlayerLogsLegacy(ctx, input)
-	}
 	_, err := runSeasonFanOut(ctx, input, SeasonFanOut{
 		Report:  NewImportPlayerLogsProgressReport(),
 		Prepare: planImportPlayerLogs,
@@ -99,7 +83,7 @@ func collectSeasonSkaters(ctx workflow.Context, tracker *shared.ReportTracker, s
 		Total: len(seasons), Concurrency: concurrency,
 		Progress: shared.SingleBar{Bar: bar},
 		Start: func(activityCtx workflow.Context, i int) workflow.Future {
-			return workflow.ExecuteActivity(activityCtx, ia.CollectSeasonSkaters, worknhl.CollectSeasonPlayerIDsInput{
+			return workflow.ExecuteActivity(activityCtx, ia.CollectSeasonSkaters, worknhl.CollectSeasonSkatersInput{
 				Season:  seasons[i],
 				EndDate: shared.EffectiveEndDate(ctx, seasons[i].StandingsEnd.Time),
 			})
