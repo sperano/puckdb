@@ -35,6 +35,44 @@ func TestActivityRegistrationsCoverActivitiesMethods(t *testing.T) {
 	require.Equal(t, wantMethods, gotMethods)
 }
 
+func TestSerializedNamesArePinned(t *testing.T) {
+	require.Equal(t, "SimPoolWorkflow", SimPoolWorkflowName)
+
+	wantActivityNames := map[string]string{
+		"activityNameLoadPoolState":            "LoadPoolState",
+		"activityNameLoadDraftCandidates":      "LoadDraftCandidates",
+		"activityNameDraftPick":                "DraftPick",
+		"activityNameProcessWaivers":           "ProcessWaivers",
+		"activityNameBuildFreeAgentPool":       "BuildFreeAgentPool",
+		"activityNameBuildManageRosterContext": "BuildManageRosterContext",
+		"activityNameManageRoster":             "ManageRoster",
+		"activityNameCollectDayStats":          "CollectDayStats",
+		"activityNameUpdateStandings":          "UpdateStandings",
+		"activityNameSetPoolStatus":            "SetPoolStatus",
+		"activityNameRecordDraftOrder":         "RecordDraftOrder",
+		"activityNamePickTeamName":             "PickTeamName",
+		"activityNameRecordDayDuration":        "RecordDayDuration",
+	}
+
+	gotNames := map[string]string{
+		"activityNameLoadPoolState":            activityNameLoadPoolState,
+		"activityNameLoadDraftCandidates":      activityNameLoadDraftCandidates,
+		"activityNameDraftPick":                activityNameDraftPick,
+		"activityNameProcessWaivers":           activityNameProcessWaivers,
+		"activityNameBuildFreeAgentPool":       activityNameBuildFreeAgentPool,
+		"activityNameBuildManageRosterContext": activityNameBuildManageRosterContext,
+		"activityNameManageRoster":             activityNameManageRoster,
+		"activityNameCollectDayStats":          activityNameCollectDayStats,
+		"activityNameUpdateStandings":          activityNameUpdateStandings,
+		"activityNameSetPoolStatus":            activityNameSetPoolStatus,
+		"activityNameRecordDraftOrder":         activityNameRecordDraftOrder,
+		"activityNamePickTeamName":             activityNamePickTeamName,
+		"activityNameRecordDayDuration":        activityNameRecordDayDuration,
+	}
+
+	require.Equal(t, wantActivityNames, gotNames)
+}
+
 func boundActivityMethodName(t *testing.T, fn any) string {
 	t.Helper()
 

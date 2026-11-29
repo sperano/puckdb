@@ -30,10 +30,10 @@ const emptyAnswerNudge = "Your last response contained no text. Using the inform
 // way.
 const answerTokensGrowth = 2
 
-// maxAnswerTokens caps the token budget a truncated empty reply's retries may
-// grow to: one growth step above DefaultMaxTokens, within the output limit of
-// every model in the Maurice model list. A configured budget at or above it
-// is never grown.
+// maxAnswerTokens caps the token budget a truncated empty reply's or a
+// truncated tool call's retries may grow to: one growth step above
+// DefaultMaxTokens, within the output limit of every model in the Maurice
+// model list. A configured budget at or above it is never grown.
 const maxAnswerTokens = answerTokensGrowth * DefaultMaxTokens
 
 // ErrEmptyAnswer fails a turn whose final response had no text in every one

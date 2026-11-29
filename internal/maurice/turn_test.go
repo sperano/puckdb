@@ -9,6 +9,7 @@ import (
 
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 	"github.com/sperano/puckdb/internal/llm"
+	"github.com/sperano/puckdb/internal/llm/agentloop"
 	"github.com/sperano/puckdb/internal/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -391,4 +392,73 @@ func callKinds(calls []LLMCallRecord) []CallKind {
 		kinds = append(kinds, c.Kind)
 	}
 	return kinds
+}
+
+// truncatedToolCallResponse is a response that stopped at its token budget
+// mid tool call: its tool call's arguments are not valid JSON, and the stop
+// reason is max_tokens.
+func truncatedToolCallResponse(toolName, callID string) *llm.Response {
+	return &llm.Response{
+		ToolCalls: []llm.ToolCall{{
+			ID:       callID,
+			Type:     "function",
+			Function: llm.ToolCallFunction{Name: toolName, Arguments: `{"player_id": 1234, "seas`},
+		}},
+		FinishReason: llm.FinishReasonMaxTokens,
+	}
+}
+
+// A tool call cut off at its token budget is retried, not run with partial
+// arguments: the retry with a larger budget comes back complete, so the
+// turn succeeds with its tool and result unaffected.
+func TestChat_TruncatedToolCallRetriesWithLargerBudget(t *testing.T) {
+	db := newTestDB(t)
+	mcpMock := newMockMCP()
+	mcpMock.listTools = []mcpgo.Tool{{Name: "get_recent_form", Description: "form"}}
+	mcpMock.callResults["get_recent_form"] = "streaking"
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		truncatedToolCallResponse("get_recent_form", "c1"),
+		toolCallResponse("get_recent_form", "c1"),
+		{Content: "He's streaking."},
+		{Content: "Title"},
+	}}
+
+	svc := NewService(llmMock, mcpMock, db, testConfig)
+	resp, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, err)
+	require.NoError(t, svc.Close())
+
+	assert.Equal(t, "He's streaking.", resp.Content)
+	assert.Equal(t, []string{"get_recent_form"}, resp.ToolsUsed)
+	assert.Equal(t, []int{DefaultMaxTokens, 2 * DefaultMaxTokens, DefaultMaxTokens, titleMaxTokens}, requestBudgets(llmMock),
+		"the second attempt doubles the budget; the retry's own tool round keeps the configured budget")
+	assert.Equal(t, TurnSucceeded, db.finishedTurns()[0].Status)
+}
+
+// A tool call still cut off at maxAnswerTokens fails the turn as
+// answer_truncated instead of running it with partial arguments.
+func TestChat_TruncatedToolCallAtCapFailsAsAnswerTruncated(t *testing.T) {
+	db := newTestDB(t)
+	mcpMock := newMockMCP()
+	mcpMock.listTools = []mcpgo.Tool{{Name: "get_recent_form", Description: "form"}}
+	var called []string
+	mcpMock.onCall = func(name string) { called = append(called, name) }
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		truncatedToolCallResponse("get_recent_form", "c1"),
+		truncatedToolCallResponse("get_recent_form", "c1"),
+		{Content: "a third attempt must not be made"},
+	}}
+
+	svc := NewService(llmMock, mcpMock, db, testConfig)
+	_, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, svc.Close())
+
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, agentloop.ErrToolCallTruncated))
+	assert.Equal(t, ErrorClassAnswerTruncated, errorClass(err))
+	assert.Equal(t, []int{DefaultMaxTokens, maxAnswerTokens}, requestBudgets(llmMock), "two attempts, then it gives up")
+	assert.Empty(t, called, "the truncated tool call must never run")
+	record := db.finishedTurns()[0]
+	assert.Equal(t, TurnFailed, record.Status)
+	assert.Equal(t, ErrorClassAnswerTruncated, record.ErrorClass)
 }
