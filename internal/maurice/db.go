@@ -93,7 +93,9 @@ const (
 	ErrorClassInternal  ErrorClass = "internal_error"
 	ErrorClassAbandoned ErrorClass = "abandoned"
 	// ErrorClassEmptyAnswer is a turn whose final response had no text in
-	// every attempt, the retries asking for it included (finalAnswer).
+	// every attempt, the retries asking for it included (finalAnswer), the
+	// last one not cut off at its token budget (a cut-off one is
+	// ErrorClassAnswerTruncated).
 	ErrorClassEmptyAnswer ErrorClass = "empty_answer"
 	// ErrorClassAnswerTruncated is a turn whose final response had no text
 	// and stopped at its token budget, the retries with a larger budget

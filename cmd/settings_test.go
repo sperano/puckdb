@@ -21,6 +21,7 @@ import (
 	"github.com/sperano/puckdb/internal/database"
 	"github.com/sperano/puckdb/internal/graph"
 	"github.com/sperano/puckdb/internal/httpx"
+	"github.com/sperano/puckdb/internal/maurice"
 	"github.com/sperano/puckdb/internal/temporal"
 	"github.com/sperano/puckdb/internal/worker/shared"
 	flag "github.com/spf13/pflag"
@@ -347,4 +348,12 @@ func TestMauriceYahooLeaguesFrom(t *testing.T) {
 	assert.Equal(t, []int32{29249, 1001}, ids)
 	_, err = mauriceYahooLeaguesFrom(boundViper(t, []string{"--maurice-yahoo-leagues=465.l.29249"}, &config.MauriceFlags))
 	require.EqualError(t, err, `--maurice-yahoo-leagues: invalid Yahoo league ID "465.l.29249": want a positive number, e.g. 29249`)
+}
+
+// The --maurice-max-tokens default is the Maurice service's own default, so
+// the api and REPL never send a smaller budget than the service would.
+func TestMauriceMaxTokensDefaultIsServiceDefault(t *testing.T) {
+	t.Parallel()
+	v := boundViper(t, nil, &config.MauriceFlags)
+	assert.Equal(t, maurice.DefaultMaxTokens, v.GetInt(config.FlagMauriceMaxTokens))
 }

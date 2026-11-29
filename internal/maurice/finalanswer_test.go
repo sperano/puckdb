@@ -368,7 +368,7 @@ func TestChat_TruncatedEmptyAnswerAboveCapIsNotRetried(t *testing.T) {
 }
 
 // The grown budget holds for every later attempt, and growth never passes
-// maxAnswerTokens; a last attempt cut off below the cap still fails as
+// maxAnswerTokens; a last attempt still cut off at maxAnswerTokens fails as
 // answer_truncated.
 func TestChat_TruncatedBudgetGrowsUpToCapAndStays(t *testing.T) {
 	db := newTestDB(t)
@@ -386,6 +386,29 @@ func TestChat_TruncatedBudgetGrowsUpToCapAndStays(t *testing.T) {
 
 	require.ErrorIs(t, err, ErrAnswerTruncated)
 	assert.Equal(t, []int{maxAnswerTokens - 1, maxAnswerTokens, maxAnswerTokens}, requestBudgets(llmMock))
+}
+
+// A last attempt cut off below maxAnswerTokens fails as answer_truncated:
+// the attempts ran out before the budget reached the cap.
+func TestChat_TruncatedLastAttemptBelowCapFailsAsAnswerTruncated(t *testing.T) {
+	const configured = maxAnswerTokens / 8
+	db := newTestDB(t)
+	cfg := testConfig
+	cfg.MaxTokens = configured
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		thinkingOnly(configured),
+		thinkingOnly(2 * configured),
+		thinkingOnly(4 * configured),
+		{Content: "a fourth attempt must not be made"},
+	}}
+
+	svc := NewService(llmMock, newMockMCP(), db, cfg)
+	_, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, svc.Close())
+
+	require.ErrorIs(t, err, ErrAnswerTruncated)
+	assert.Equal(t, ErrorClassAnswerTruncated, db.finishedTurns()[0].ErrorClass)
+	assert.Equal(t, []int{4096, 8192, 16384}, requestBudgets(llmMock), "three attempts, no title")
 }
 
 // The last attempt decides the class: a blank reply with a normal stop

@@ -99,7 +99,10 @@ func TestAnthropicTranslateRequest_DefaultMaxTokens(t *testing.T) {
 		Messages: []Message{{Role: "user", Content: "Hi"}},
 	}
 	wire := c.translateRequest(req)
-	assert.Equal(t, anthropicDefaultMaxTokens, wire.MaxTokens)
+	// The literal pins the value: 4096 left no room for answer text after
+	// thinking.
+	const wantDefaultMaxTokens = 16384
+	assert.Equal(t, wantDefaultMaxTokens, wire.MaxTokens)
 }
 
 func TestAnthropicTranslateRequest_ToolDefinitions(t *testing.T) {
