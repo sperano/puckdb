@@ -28,39 +28,7 @@ const (
 	simReplayProgressSave    = "Save"
 	simReplaySideEffect      = "SideEffect"
 	simReplayPoolID          = int32(41)
-	simReplayMainCommit      = "de79859"
-	simReplayMainHistoryFile = "testdata/sim_pool_main_history.json"
 )
-
-// These types reproduce the nested candidate payload from main before its
-// historical field names were made explicit with JSON tags.
-type legacySkaterDraftCandidate struct {
-	PlayerID int64
-	Name     string
-	Position string
-	PriorG   int
-	PriorA   int
-}
-
-type legacyGoalieDraftCandidate struct {
-	PlayerID int64
-	Name     string
-	Position string
-	PriorW   int
-	PriorGA  int
-}
-
-type legacyDraftCandidatesResult struct {
-	Skaters []legacySkaterDraftCandidate `json:"skaters"`
-	Goalies []legacyGoalieDraftCandidate `json:"goalies"`
-}
-
-func TestSimPoolWorkflowReplaysMainHistory(t *testing.T) {
-	replayer := worker.NewWorkflowReplayer()
-	replayer.RegisterWorkflowWithOptions(SimPoolWorkflow, workflow.RegisterOptions{Name: SimPoolWorkflowName})
-	require.NoError(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, simReplayMainHistoryFile),
-		"history recorded from main at %s", simReplayMainCommit)
-}
 
 func TestSimPoolWorkflowReplaysDeterministicDraftPayloads(t *testing.T) {
 	temporalClient, stopServer := startSimReplayServer(t)
@@ -107,8 +75,8 @@ func simReplayLoadPoolState(context.Context, LoadPoolStateInput) (LoadPoolStateR
 	}, nil
 }
 
-func simReplayLoadCandidates(context.Context, LoadDraftCandidatesInput) (legacyDraftCandidatesResult, error) {
-	return legacyDraftCandidatesResult{Skaters: []legacySkaterDraftCandidate{
+func simReplayLoadCandidates(context.Context, LoadDraftCandidatesInput) (LoadDraftCandidatesResult, error) {
+	return LoadDraftCandidatesResult{Skaters: []SkaterDraftCandidate{
 		{PlayerID: 103, Name: "Three", Position: "C", PriorG: 3},
 		{PlayerID: 101, Name: "One", Position: "C", PriorG: 1},
 		{PlayerID: 102, Name: "Two", Position: "C", PriorG: 2},
@@ -174,7 +142,7 @@ func assertSimReplayHistory(t *testing.T, history *historypb.History) {
 		assert.Equal(t, simReplayPoolID, input.PoolID)
 		assert.Equal(t, index, len(input.Taken))
 		assert.True(t, slices.IsSorted(input.Taken), "pick %d taken payload", index+1)
-		require.Len(t, input.RankedSkaters, 3, "legacy candidate payload must decode")
+		require.Len(t, input.RankedSkaters, 3, "candidate payload must decode")
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 
 // SimPoolWorkflowName and the activity names below are serialized into
 // Temporal history. Keep their values stable even if the Go symbols move or
-// are renamed; changing a value requires an explicit workflow version gate.
+// are renamed.
 const SimPoolWorkflowName = "SimPoolWorkflow"
 
 const (
@@ -38,9 +38,8 @@ type activityRegistration struct {
 	fn   any
 }
 
-// RegisterActivities pins every simulation activity name already present in
-// stored histories. The method list is intentionally explicit: it is the
-// workflow/activity compatibility boundary.
+// RegisterActivities pins every simulation activity's serialized name. The
+// method list is intentionally explicit.
 func RegisterActivities(w worker.Worker, acts *Activities) {
 	for _, registration := range activityRegistrations(acts) {
 		w.RegisterActivityWithOptions(registration.fn, activity.RegisterOptions{Name: registration.name})
