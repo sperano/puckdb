@@ -26,8 +26,7 @@ const (
 )
 
 // newsExtractConfig is the event extraction part of the refresh's config
-// snapshot. A snapshot recorded before extraction existed decodes with
-// Enabled false, so replaying such a run schedules no extraction activity.
+// snapshot.
 type newsExtractConfig struct {
 	Enabled         bool   `json:"enabled"`
 	Provider        string `json:"provider"`

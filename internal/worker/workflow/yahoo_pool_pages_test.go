@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
-	"go.temporal.io/sdk/workflow"
 )
 
 const (
@@ -260,22 +259,6 @@ func TestFetchYahooPoolPages_UnavailableFirstPageStopsTheDownload(t *testing.T) 
 	assert.Equal(t, []string{"league 1001 player pool"}, result.UnavailableResources)
 	assert.Equal(t, []int{0}, pool.stats().requested, "no other page is requested")
 	assert.Nil(t, run.commit)
-}
-
-// A run that recorded the one-page-at-a-time walk keeps replaying it.
-func TestFetchYahooPoolPages_LegacyVersionWalksOnePageAtATime(t *testing.T) {
-	pool := newFakePool(poolTestPlayers, 0)
-	run := runPoolFetch(t, pool, poolTestPlayers, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnGetVersion(yahooPoolParallelPagesChange, workflow.DefaultVersion, yahooPoolParallelPagesVersion).
-			Return(workflow.DefaultVersion)
-	})
-
-	require.NoError(t, run.env.GetWorkflowError())
-	stats := pool.stats()
-	assert.Equal(t, 1, stats.peak)
-	assert.Equal(t, stats.sortedRequests(), stats.requested, "pages in order")
-	require.NotNil(t, run.commit)
-	assert.Equal(t, pageStarts(yahooPoolPages(poolTestPlayers)), run.commit.Starts)
 }
 
 // Whatever the previous snapshot predicted, the committed pool is the one the

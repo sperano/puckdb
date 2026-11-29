@@ -6,7 +6,7 @@ import (
 )
 
 // processPlayersConfig is the configuration ProcessPlayersWorkflow snapshots
-// once at start: batch size and concurrency decide how many ProcessPlayerBatch
+// once at start: batch size and concurrency decide how many ProcessPlayerManifestBatch
 // activities get scheduled per phase, and PlayersPerExec decides how many
 // players (and therefore how many ContinueAsNew executions) Phase 2 processes,
 // so none of them may be re-read on replay.

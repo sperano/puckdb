@@ -2,12 +2,10 @@
 // the consolidated boxscore player list (consolidate.go), importing each
 // player's landing and matching it to a Yahoo ID (via internal/matching)
 // from a Redis-cached ID pool (process_batch.go, yahoo_id_pool.go,
-// yahoo_pool_ensure.go), the durable manifest that manifest-enabled
-// ProcessPlayers chains store their player list in and read it from, but
-// only when the boxscore list is non-empty (manifest.go,
-// manifest_activities.go, manifest_store.go; an empty list ends the chain
-// with nothing to process, and a legacy chain sources players directly
-// instead), and the unmatched/verification reports (report_unmatched.go,
+// yahoo_pool_ensure.go), the durable manifest that ProcessPlayers chains
+// store their player list in and read it from, but only when the boxscore
+// list is non-empty (manifest.go, manifest_activities.go, manifest_store.go;
+// an empty list ends the chain with nothing to process), and the unmatched/verification reports (report_unmatched.go,
 // verify_unmatched.go).
 package player
 
@@ -273,21 +271,6 @@ func (a *Activities) LoadSeasonBoxscorePlayers(ctx context.Context, seasonStartY
 // LoadAllBoxscorePlayers loads the consolidated player set from Redis.
 func (a *Activities) LoadAllBoxscorePlayers(ctx context.Context) ([]store.BoxscorePlayer, error) {
 	return cache.LoadAllBoxscorePlayers(ctx, a.RedisClient)
-}
-
-// CountPlayersForAllSeasons returns the player count for each season from Redis.
-// Keys are season IDs (e.g. 20242025), values are player counts.
-func (a *Activities) CountPlayersForAllSeasons(ctx context.Context, seasonStartYears []int) (map[int]int, error) {
-	counts := make(map[int]int, len(seasonStartYears))
-	for _, startYear := range seasonStartYears {
-		season := nhl.NewSeason(startYear)
-		players, err := cache.LoadBoxscorePlayers(ctx, a.RedisClient, season)
-		if err != nil {
-			return nil, fmt.Errorf("load boxscore players for %d: %w", season.ID(), err)
-		}
-		counts[startYear] = len(players)
-	}
-	return counts, nil
 }
 
 // --- Player game log activities ---

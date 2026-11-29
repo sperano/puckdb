@@ -8,14 +8,6 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// seasonSyncConcurrentGroupsChange gates running the Yahoo and NHL season
-// groups of FetchSeasonsWorkflow at the same time. A history recorded before
-// it has no marker, gets workflow.DefaultVersion and replays the serial order.
-const (
-	seasonSyncConcurrentGroupsChange  = "season-sync-concurrent-groups"
-	seasonSyncConcurrentGroupsVersion = 1
-)
-
 // seasonSyncGroups runs the Yahoo season group and the NHL season group of
 // one season sync.
 //
@@ -24,7 +16,9 @@ const (
 //     from the snapshotted Yahoo config and FetchDay resolves the Yahoo game
 //     key itself (cache or download); neither reads what
 //     FetchYahooSeasonWorkflow writes. Both groups only fill the file cache.
-//   - Import: the NHL group needs the Yahoo group. ImportDay upserts
+//   - Import: the NHL group needs the Yahoo group, so it runs the groups
+//     serially (runSerially); the fetch runs them concurrently
+//     (runConcurrently). ImportDayIfChanged upserts
 //     yahoo_team_rosters and yahoo_team_summaries, whose (league_id, team_id)
 //     foreign keys point at the yahoo_teams rows ImportYahooSeasonWorkflow
 //     imports. On an empty database the day loop would fail without them.
@@ -41,18 +35,6 @@ type seasonSyncGroups struct {
 	rangeLabel   string
 	mode         seasonSyncMode
 	importOpts   ImportNHLSeasonOptions
-}
-
-// seasonGroupsRunConcurrently reports whether this run starts the NHL group
-// without waiting for the Yahoo group. Only the fetch has no dependency
-// between them, so the import keeps the serial order and records no marker.
-func seasonGroupsRunConcurrently(ctx workflow.Context, mode seasonSyncMode) bool {
-	if mode != seasonSyncFetch {
-		return false
-	}
-	version := workflow.GetVersion(ctx, seasonSyncConcurrentGroupsChange,
-		workflow.DefaultVersion, seasonSyncConcurrentGroupsVersion)
-	return version >= seasonSyncConcurrentGroupsVersion
 }
 
 // runSerially runs the Yahoo group, then the NHL group, and returns the

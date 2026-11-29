@@ -57,15 +57,6 @@ func (p processPlayersPhase) String() string {
 // Each batch internally rate-limits NHL API calls, so parallel batches are safe.
 const verifyConcurrency = 10
 
-// processPlayersManifestChangeID is the GetVersion change ID of run 1 of
-// ProcessPlayersWorkflow. workflow.DefaultVersion (a run 1 recorded before
-// the change) keeps the legacy path.
-const processPlayersManifestChangeID = "process-players-manifest"
-
-// processPlayersManifestVersion copies the player list into a durable
-// manifest and continues as ProcessPlayersWorkflowContinueV2.
-const processPlayersManifestVersion workflow.Version = 1
-
 // ProcessPlayersInput contains parameters for the process players workflow.
 type ProcessPlayersInput struct {
 	BatchSize   *int // Players per batch activity
@@ -79,8 +70,7 @@ type ProcessPlayersResult struct {
 	ImportedPlayers  int
 	MatchedWithYahoo int
 	// MatchReasons counts the imported landings by Yahoo matching outcome
-	// (see workplayer.ProcessPlayerBatchResult.MatchReasons); empty for a
-	// legacy chain.
+	// (see workplayer.ProcessPlayerBatchResult.MatchReasons).
 	MatchReasons map[string]int
 
 	// Download stats
@@ -89,7 +79,7 @@ type ProcessPlayersResult struct {
 	Missing    int
 	// BirthDatePagesDownloaded, BirthDatePagesFailed and
 	// BirthDatePagesMissing sum the batches' Yahoo Sports page counts (see
-	// workplayer.ProcessPlayerBatchResult); zero for a legacy chain.
+	// workplayer.ProcessPlayerBatchResult).
 	BirthDatePagesDownloaded int
 	BirthDatePagesFailed     int
 	BirthDatePagesMissing    int
@@ -103,8 +93,8 @@ type ProcessPlayersResult struct {
 	TrulyUnmatched      []workplayer.VerifiedPlayer
 	TrulyUnmatchedCount int
 
-	// Errors: every error for a legacy chain; for a manifest chain the first
-	// maxCarriedErrorSample (all of them are in process_players_manifest_errors).
+	// Errors: the first maxCarriedErrorSample (all of them are in
+	// process_players_manifest_errors).
 	Errors []string
 }
 
@@ -153,23 +143,13 @@ func ProcessPlayersWorkflow(ctx workflow.Context, input *ProcessPlayersInput) (*
 		return nil, err
 	}
 
-	if workflow.GetVersion(ctx, processPlayersManifestChangeID, workflow.DefaultVersion, processPlayersManifestVersion) ==
-		workflow.DefaultVersion {
-		return runLegacyFirstExecution(ctx, logger, cfg)
-	}
 	return runManifestFirstExecution(ctx, cfg)
 }
-
-// Retain the marker for game-list pool histories recorded before the page
-// pool branch was removed.
-const yahooPoolGameListsChangeID = "process-players-yahoo-pool-game-lists"
-const yahooPoolGameListsVersion workflow.Version = 1
 
 // loadYahooPool is phase 1: save the Yahoo ID pool to Redis from the
 // committed game player lists, together with the yahoo_league_players
 // players no list names. ctx must carry activity options.
 func loadYahooPool(ctx workflow.Context, tracker *shared.ReportTracker) (*workplayer.SaveYahooIDPoolResult, error) {
-	workflow.GetVersion(ctx, yahooPoolGameListsChangeID, workflow.DefaultVersion, yahooPoolGameListsVersion)
 	logger := workflow.GetLogger(ctx)
 	logger.Info("ProcessPlayersWorkflow Phase 1: loading Yahoo player pool from the game player lists")
 	tracker.StartGroup(ctx, GroupLoadYahoo)

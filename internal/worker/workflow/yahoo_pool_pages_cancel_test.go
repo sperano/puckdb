@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/testsuite"
-	"go.temporal.io/sdk/workflow"
 )
 
 const (
@@ -103,26 +102,5 @@ func TestFetchYahooPoolPages_CancelsPagesInFlightPastTheEnd(t *testing.T) {
 	assert.Empty(t, run.commit.Discarded, "a cancelled page wrote nothing to delete")
 	for _, start := range pool.stats().requested {
 		assert.LessOrEqual(t, start, yahooPoolPageConcurrency*poolPageSize, "no page starts after the first batch")
-	}
-}
-
-// A run that recorded letting the pages past the end finish keeps replaying
-// it: they are discarded, not cancelled.
-func TestFetchYahooPoolPages_LegacyVersionLetsPagesPastTheEndFinish(t *testing.T) {
-	pool := newFakePool(shrunkPoolPlayers, 0)
-	var counter cancelCounter
-	run := runPoolFetch(t, pool, poolTestPlayers, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnGetVersion(yahooPoolCancelPastEndChange, workflow.DefaultVersion, yahooPoolCancelPastEndVersion).
-			Return(workflow.DefaultVersion)
-		counter.listen(env, newPageGate(nil), 0)
-	})
-
-	require.NoError(t, run.env.GetWorkflowError())
-	assert.Zero(t, counter.count())
-	require.NotNil(t, run.commit)
-	assert.Equal(t, pageStarts(shrunkPoolLastPage+1), run.commit.Starts)
-	require.NotEmpty(t, run.commit.Discarded, "the pages past the end finished and are deleted")
-	for _, start := range run.commit.Discarded {
-		assert.Greater(t, start, shrunkPoolLastPage*poolPageSize)
 	}
 }

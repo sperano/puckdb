@@ -9,32 +9,17 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// configSnapshotChangeID is the workflow.GetVersion change ID that gates
-// configuration snapshotting. Histories recorded before snapshotting existed
-// carry no marker for it, so GetVersion returns DefaultVersion for them.
-const configSnapshotChangeID = "config-snapshot"
-
-// configSnapshotVersion is the version recorded for executions that snapshot
-// their configuration via SideEffect.
-const configSnapshotVersion = 1
-
 // SnapshotConfig resolves a workflow's configuration once per execution and
 // records the result in history, so a replay after a worker restart reuses the
 // recorded value instead of re-reading process-local settings (viper flags,
 // YAML files) that may have changed. Anything that shapes the command sequence
 // (concurrency, batch sizes, which leagues to fetch) must go through here.
 //
-// load runs inside workflow.SideEffect on new executions and is never re-run
-// on replay. On a history recorded before snapshotting existed, load runs live
-// instead, which reproduces the read those histories were recorded with.
+// load runs inside workflow.SideEffect and is never re-run on replay.
 // Call it once per execution; ContinueAsNew runs are new executions and must
 // either snapshot again or carry the value in their input.
 func SnapshotConfig[T any](ctx workflow.Context, load func() T) (T, error) {
 	var cfg T
-	version := workflow.GetVersion(ctx, configSnapshotChangeID, workflow.DefaultVersion, configSnapshotVersion)
-	if version == workflow.DefaultVersion {
-		return load(), nil
-	}
 	encoded := workflow.SideEffect(ctx, func(workflow.Context) any { return load() })
 	if err := encoded.Get(&cfg); err != nil {
 		return cfg, fmt.Errorf("decode config snapshot: %w", err)

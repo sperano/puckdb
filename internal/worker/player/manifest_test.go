@@ -315,14 +315,13 @@ func (s *ManifestActivitySuite) TestBatch_ProcessesItsWindowAndReturnsErrorsWith
 
 	s.Equal(2, result.Missing)
 	s.Equal(1, result.Imported)
-	s.Nil(result.Errors, "manifest batches report errors only with their stage")
 	s.Equal([]PlayerError{{PlayerID: 2, Stage: StageMissingImport, Message: "player 2 (missing): import error: boom"}},
 		result.PlayerErrors)
 	upserter.AssertExpectations(s.T())
 	upserter.AssertNumberOfCalls(s.T(), "UpsertPlayer", 2)
 }
 
-func (s *ManifestActivitySuite) TestBatch_LegacyBatchesDoNotRebuildThePool() {
+func (s *ManifestActivitySuite) TestBatch_ZeroPoolSizeDoesNotRebuildThePool() {
 	s.act.LeaguePlayers = fakeLeaguePlayers{rows: []sqlcdb.ListYahooLeaguePlayersForPoolRow{
 		leagueRow(7000, "Mitch Marner", "TOR", "RW"),
 	}}

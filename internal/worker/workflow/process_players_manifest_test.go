@@ -29,11 +29,10 @@ import (
 const maxProcessPlayersStateBytes = 16 << 10
 
 // The payload test's worst case: today's player count doubled, every
-// player failing with an error the length of the FK-violation incident's.
+// player failing; IDs start at the NHL's current range.
 const (
-	payloadTestPlayers  = 20_000
-	payloadTestErrorLen = 220
-	temporalBlobLimit   = 2 << 20
+	payloadTestPlayers       = 20_000
+	payloadTestFirstPlayerID = 8_400_000
 )
 
 // chainListSeasons and chainRebuiltSeasons are the game list seasons phase 1
@@ -72,12 +71,9 @@ func encodedSize(t *testing.T, value any) int {
 	return size
 }
 
-// TestProcessPlayersStateSizeIsBounded reproduces WRK-U3: the legacy input
-// carries every player and error past Temporal's 2 MB blob limit, the
-// manifest state stays bounded.
+// TestProcessPlayersStateSizeIsBounded: with every player failing with an
+// oversized error, the continuation state stays bounded.
 func TestProcessPlayersStateSizeIsBounded(t *testing.T) {
-	message := strings.Repeat("e", payloadTestErrorLen)
-	legacy := &processPlayersInternalInput{Players: make([]store.BoxscorePlayer, payloadTestPlayers)}
 	state := &processPlayersState{
 		Config:    processPlayersConfig{BatchSize: 50, Concurrency: 10, PlayersPerExec: 2000},
 		Manifest:  workplayer.ManifestRef{ID: strings.Repeat("r", 36), Count: payloadTestPlayers, Hash: strings.Repeat("h", 64)},
@@ -88,16 +84,12 @@ func TestProcessPlayersStateSizeIsBounded(t *testing.T) {
 		Totals:    processPlayersTotals{Origins: core.OriginCounts{core.OriginFileSystem: payloadTestPlayers}},
 	}
 	errs := make([]workplayer.PlayerError, payloadTestPlayers)
-	for i := range legacy.Players {
-		legacy.Players[i] = store.BoxscorePlayer{ID: int64(8_400_000 + i), FirstName: "Firstn", LastName: "Lastname", Position: "C"}
-		legacy.AllErrors = append(legacy.AllErrors, message)
-		errs[i] = workplayer.PlayerError{PlayerID: legacy.Players[i].ID, Message: strings.Repeat("x", 2*maxCarriedErrorRunes)}
+	for i := range errs {
+		errs[i] = workplayer.PlayerError{PlayerID: int64(payloadTestFirstPlayerID + i), Message: strings.Repeat("x", 2*maxCarriedErrorRunes)}
 	}
 	state.countErrors(errs)
 
-	legacySize, stateSize := encodedSize(t, legacy), encodedSize(t, state)
-	t.Logf("encoded continuation input: legacy %d bytes, manifest state %d bytes", legacySize, stateSize)
-	assert.Greater(t, legacySize, temporalBlobLimit, "the legacy input breaks the chain")
+	stateSize := encodedSize(t, state)
 	assert.LessOrEqual(t, stateSize, maxProcessPlayersStateBytes)
 	assert.Equal(t, payloadTestPlayers, state.Totals.Errors)
 	assert.Len(t, state.ErrorSample, maxCarriedErrorSample)
@@ -149,6 +141,12 @@ type manifestChain struct {
 	unmatchedInputs []workplayer.LoadUnmatchedInput
 	// loadErr fails LoadUnmatchedYahooPlayers when set.
 	loadErr error
+	// unmatched, when set, is what LoadUnmatchedYahooPlayers returns instead
+	// of two players.
+	unmatched []workplayer.UnmatchedYahooPlayer
+	// trulyUnmatched makes VerifyUnmatchedBatch report every player it gets
+	// as truly unmatched.
+	trulyUnmatched bool
 }
 
 func (c *manifestChain) event(e string) {
@@ -200,10 +198,12 @@ func (c *manifestChain) newEnv(t *testing.T) *testsuite.TestWorkflowEnvironment 
 			if c.loadErr != nil {
 				return nil, c.loadErr
 			}
+			if c.unmatched != nil {
+				return c.unmatched, nil
+			}
 			return []workplayer.UnmatchedYahooPlayer{{YahooID: 1}, {YahooID: 2}}, nil
 		})
-	env.OnActivity(act.VerifyUnmatchedBatch, mock.Anything, mock.Anything).Return(&workplayer.VerifyUnmatchedResult{}, nil).
-		Run(func(mock.Arguments) { c.event("verify") })
+	env.OnActivity(act.VerifyUnmatchedBatch, mock.Anything, mock.Anything).Return(c.verify)
 	env.OnActivity(act.CleanupYahooIDPoolData, mock.Anything).Return(nil)
 	env.OnActivity(act.FinishProcessPlayersManifest, mock.Anything, chainManifestID).Return(
 		func(context.Context, string) (int, error) {
@@ -213,6 +213,19 @@ func (c *manifestChain) newEnv(t *testing.T) *testsuite.TestWorkflowEnvironment 
 			return 1, nil
 		})
 	return env
+}
+
+// verify records the call and, with trulyUnmatched, reports every player as
+// truly unmatched.
+func (c *manifestChain) verify(_ context.Context, players []workplayer.UnmatchedYahooPlayer) (*workplayer.VerifyUnmatchedResult, error) {
+	c.event("verify")
+	result := &workplayer.VerifyUnmatchedResult{}
+	if c.trulyUnmatched {
+		for _, p := range players {
+			result.TrulyUnmatched = append(result.TrulyUnmatched, workplayer.VerifiedPlayer{YahooID: p.YahooID, HasNHLGames: true})
+		}
+	}
+	return result, nil
 }
 
 // ensure reports a lost pool on its second call, rebuilt at a new size.
@@ -433,6 +446,40 @@ func TestProcessPlayersManifestVerify_LoadFailureAndPlayerErrors(t *testing.T) {
 	require.True(t, env.IsWorkflowCompleted())
 	require.ErrorContains(t, env.GetWorkflowError(), "redis down")
 	require.ErrorContains(t, env.GetWorkflowError(), "finished with 1 per-player error(s)")
+}
+
+// Phase 3 keeps the first MaxReportedTrulyUnmatched truly unmatched players
+// in the result and counts all of them.
+func TestProcessPlayersManifestVerify_CapsTrulyUnmatched(t *testing.T) {
+	const extra = 7
+	total := workplayer.MaxReportedTrulyUnmatched + extra
+	chain := &manifestChain{unmatched: make([]workplayer.UnmatchedYahooPlayer, total), trulyUnmatched: true}
+	for i := range chain.unmatched {
+		chain.unmatched[i] = workplayer.UnmatchedYahooPlayer{YahooID: store.YahooPlayerID(1000 + i)}
+	}
+	env := chain.newEnv(t)
+
+	env.ExecuteWorkflow(ProcessPlayersWorkflowContinueV2, verifyState())
+
+	require.True(t, env.IsWorkflowCompleted())
+	require.NoError(t, env.GetWorkflowError())
+	var result *ProcessPlayersResult
+	require.NoError(t, env.GetWorkflowResult(&result))
+	assert.Equal(t, total, result.TrulyUnmatchedCount)
+	assert.Len(t, result.TrulyUnmatched, workplayer.MaxReportedTrulyUnmatched)
+}
+
+// A continuation in a phase it does not know fails the chain.
+func TestProcessPlayersContinueV2_UnknownPhase(t *testing.T) {
+	chain := &manifestChain{}
+	env := chain.newEnv(t)
+	state := verifyState()
+	state.Phase = 99
+
+	env.ExecuteWorkflow(ProcessPlayersWorkflowContinueV2, state)
+
+	require.True(t, env.IsWorkflowCompleted())
+	require.ErrorContains(t, env.GetWorkflowError(), "unknown phase: unknown(99)")
 }
 
 func TestManifestResultCarriesMatchReasons(t *testing.T) {

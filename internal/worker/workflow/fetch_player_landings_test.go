@@ -10,7 +10,7 @@ import (
 
 // setViperInt sets a viper int flag for the duration of the test and restores
 // the previous value on cleanup. Not safe for parallel tests (viper is global
-// state) — matches the convention in replay_helpers_test.go.
+// state).
 func setViperInt(t *testing.T, key string, value int) {
 	t.Helper()
 	prev := viper.Get(key)

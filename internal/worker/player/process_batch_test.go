@@ -42,7 +42,7 @@ func newTestGobCacheForReads(reads int) *cache.GobCache {
 	return cache.NewGobCache(client)
 }
 
-// newTestProcessActivities creates an Activities with all dependencies needed for ProcessPlayerBatch tests.
+// newTestProcessActivities creates an Activities with all dependencies needed for processPlayerBatch tests.
 func newTestProcessActivities(
 	mem store.Storage,
 	client shared.NHLClient,
@@ -61,17 +61,24 @@ func newTestProcessActivities(
 	}
 }
 
-// runProcessPlayerBatch runs a.ProcessPlayerBatch inside a Temporal test
-// activity environment, since its per-player heartbeat needs an activity
-// context, and returns the raw result and error rather than the
-// environment's wrapped activity error. An already cancelled parent cancels
+// batchRunResult is what processPlayerBatch produced, with the messages of
+// its per-player errors in order.
+type batchRunResult struct {
+	ProcessPlayerBatchResult
+	Errors []string
+}
+
+// runProcessPlayerBatch runs a.processPlayerBatch, without a Yahoo pool size
+// check, inside a Temporal test activity environment, since its per-player
+// heartbeat needs an activity context, and returns the raw result and error
+// rather than the environment's wrapped activity error. An already cancelled parent cancels
 // the activity context before the batch starts.
 func runProcessPlayerBatch(
 	t *testing.T,
 	parent context.Context,
 	a *Activities,
 	players []store.BoxscorePlayer,
-) (ProcessPlayerBatchResult, error) {
+) (batchRunResult, error) {
 	t.Helper()
 	var ts testsuite.WorkflowTestSuite
 	return executeProcessPlayerBatch(ts.NewTestActivityEnvironment(), parent, a, players)
@@ -84,8 +91,8 @@ func executeProcessPlayerBatch(
 	parent context.Context,
 	a *Activities,
 	players []store.BoxscorePlayer,
-) (ProcessPlayerBatchResult, error) {
-	var result ProcessPlayerBatchResult
+) (batchRunResult, error) {
+	var result batchRunResult
 	var runErr error
 	run := func(ctx context.Context) error {
 		if parent.Err() != nil {
@@ -93,7 +100,12 @@ func executeProcessPlayerBatch(
 			ctx, cancel = context.WithCancel(ctx)
 			cancel()
 		}
-		result, runErr = a.ProcessPlayerBatch(ctx, players)
+		var out batchOutcome
+		out, runErr = a.processPlayerBatch(ctx, players, EnsureYahooIDPoolInput{})
+		result.ProcessPlayerBatchResult = out.result
+		for _, e := range out.errors {
+			result.Errors = append(result.Errors, e.Message)
+		}
 		return runErr
 	}
 	env.RegisterActivity(run)

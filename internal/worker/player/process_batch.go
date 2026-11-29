@@ -54,7 +54,6 @@ type ProcessPlayerBatchResult struct {
 	// batch, because their 404 was recorded recently
 	// (resource.MissingYahooPlayer).
 	BirthDatePagesMissing int
-	Errors                []string // Error messages for failed players (ProcessPlayerBatch only)
 }
 
 // Stages at which processing one player can fail, as recorded in
@@ -68,7 +67,7 @@ const (
 )
 
 // PlayerError is one player's failure in a batch: the stage it failed at and
-// the message ProcessPlayerBatch has always reported for it.
+// its message.
 type PlayerError struct {
 	PlayerID int64
 	Stage    string
@@ -89,35 +88,14 @@ func (o *batchOutcome) fail(playerID int64, stage, message string) {
 	o.errors = append(o.errors, PlayerError{PlayerID: playerID, Stage: stage, Message: message})
 }
 
-// errorMessages returns the messages of errs, in order.
-func errorMessages(errs []PlayerError) []string {
-	if len(errs) == 0 {
-		return nil
-	}
-	messages := make([]string, len(errs))
-	for i, e := range errs {
-		messages[i] = e.Message
-	}
-	return messages
-}
-
-// ProcessPlayerBatch downloads player landing pages (if needed) and imports them to the database.
-// This combines DownloadPlayerLandingBatchActivity and ImportPlayerBatchActivity into a single pass.
-// ProcessPlayersWorkflow chains started before the player manifest still
-// call it; new chains call ProcessPlayerManifestBatch.
-func (a *Activities) ProcessPlayerBatch(ctx context.Context, players []store.BoxscorePlayer) (ProcessPlayerBatchResult, error) {
-	out, err := a.processPlayerBatch(ctx, players, EnsureYahooIDPoolInput{})
-	out.result.Errors = errorMessages(out.errors)
-	return out.result, err
-}
-
-// processPlayerBatch is the per-player body shared by ProcessPlayerBatch and
-// ProcessPlayerManifestBatch. Every step upserts, so a retried or
+// processPlayerBatch is the per-player body of ProcessPlayerManifestBatch:
+// it downloads the players' landing pages (if needed), imports them to the
+// database and matches them with Yahoo players. Every step upserts, so a retried or
 // overlapping attempt converges on the same rows. When the Yahoo ID pool
 // holds fewer than yahooPool.PoolSize entries, Redis lost it (TTL expiry or
 // a flush; the hash never shrinks during a run) or another batch is
 // rebuilding it: it is rebuilt before matching rather than matching against
-// a partial pool. A zero PoolSize (legacy chains) skips the check.
+// a partial pool. A zero PoolSize skips the check.
 func (a *Activities) processPlayerBatch(ctx context.Context, players []store.BoxscorePlayer, yahooPool EnsureYahooIDPoolInput) (batchOutcome, error) {
 	out := batchOutcome{result: ProcessPlayerBatchResult{Origins: core.OriginCounts{}}}
 	result := &out.result

@@ -39,7 +39,7 @@ func (m SeasonSkaterManifest) Incomplete() bool {
 // CollectSeasonSkaters scans the season's cached daily schedules and
 // boxscores, from the season start through input.EndDate, and returns the
 // season's SeasonSkaterManifest.
-func (a *ImportActivities) CollectSeasonSkaters(ctx context.Context, input CollectSeasonPlayerIDsInput) (SeasonSkaterManifest, error) {
+func (a *ImportActivities) CollectSeasonSkaters(ctx context.Context, input CollectSeasonSkatersInput) (SeasonSkaterManifest, error) {
 	defer metrics.TrackActivityDuration("CollectSeasonSkaters")()
 
 	var manifest SeasonSkaterManifest

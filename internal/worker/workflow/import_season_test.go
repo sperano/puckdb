@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
-	"go.temporal.io/sdk/workflow"
 )
 
 const (
@@ -83,24 +82,6 @@ func TestImportNHLSeasonWorkflow_ReimportDaysForcesEveryDay(t *testing.T) {
 	require.NoError(t, env.GetWorkflowError())
 	report := queryProgress(t, env)
 	assert.Contains(t, report.Groups[GroupImportDays].CompletedMsg, "Imported 3 days for 2023-24 ")
-	env.AssertExpectations(t)
-}
-
-// A history recorded before the change has no version marker and must keep
-// scheduling the unconditional ImportDay.
-func TestImportNHLSeasonWorkflow_LegacyHistoryImportsEveryDay(t *testing.T) {
-	env := newImportSeasonDaysEnv(t)
-	env.OnGetVersion(importDaySkipChangeID, workflow.DefaultVersion, importDaySkipVersion).Return(workflow.DefaultVersion)
-	var ia *worknhl.ImportActivities
-	env.OnActivity(ia.ImportDay, mock.Anything, mock.Anything).
-		Return(core.OriginCounts{core.OriginFileSystem: 1}, nil).Times(daysTestCount)
-
-	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
-
-	require.NoError(t, env.GetWorkflowError())
-	var counts core.OriginCounts
-	require.NoError(t, env.GetWorkflowResult(&counts))
-	assert.Equal(t, daysTestCount, counts[core.OriginFileSystem])
 	env.AssertExpectations(t)
 }
 

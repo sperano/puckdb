@@ -22,7 +22,7 @@ import (
 	"go.temporal.io/sdk/activity"
 )
 
-// DayImporterVersion identifies what ImportDay writes from a day's cached
+// DayImporterVersion identifies what importDay writes from a day's cached
 // files. Bump it whenever the same files would now produce different rows: a
 // new or changed column mapping, a new table filled per day, a parser
 // dependency upgrade that changes parsed values, or a migration that drops
@@ -74,7 +74,7 @@ type dayFingerprint struct {
 	Files int
 }
 
-// ImportDayIfChanged runs ImportDay unless the day's cached files and
+// ImportDayIfChanged runs importDay unless the day's cached files and
 // DayImporterVersion are unchanged since its last successful import, then
 // records what it imported. The fingerprint is taken before the import reads
 // anything, so a file rewritten during the import leaves the older
@@ -165,7 +165,7 @@ func dayImportDate(day time.Time) pgtype.Date {
 }
 
 // dayInputsFingerprint hashes the path, size and modification time of every
-// cached file ImportDay reads for the day, and the absence of the ones it
+// cached file importDay reads for the day, and the absence of the ones it
 // would read if they existed (a game's files appear once it is final). The
 // storage writes each file to a temporary name and renames it into place, so
 // a re-fetched file always gets a new modification time.
@@ -196,7 +196,7 @@ func writeFileFingerprint(ctx context.Context, h hash.Hash, s store.Storage, r c
 	return err
 }
 
-// dayInputs lists the cached files ImportDay reads for the day: the daily
+// dayInputs lists the cached files importDay reads for the day: the daily
 // schedule, every scheduled game's five game files, the daily standings and
 // the Yahoo files of yahoo.DateInputs (each team's roster and summary, each
 // league's standings snapshot).

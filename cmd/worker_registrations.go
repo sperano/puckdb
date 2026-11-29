@@ -39,15 +39,12 @@ func registerTasksWorkflows(w worker.Worker) {
 	w.RegisterWorkflow(workflow.ImportNHLSeasonWorkflow)
 	w.RegisterWorkflow(workflow.ImportYahooSeasonWorkflow)
 	w.RegisterWorkflow(workflow.ImportSeasonPlayerLogsV2Workflow)
-	w.RegisterWorkflow(workflow.ImportSeasonPlayerLogsWorkflow) // legacy ImportPlayerLogsWorkflow histories only
 	w.RegisterWorkflow(workflow.ImportEdgeSeasonsWorkflow)
 	w.RegisterWorkflow(workflow.ImportEdgeWorkflow)
 
 	// Processing workflows
 	w.RegisterWorkflow(workflow.ProcessPlayersWorkflow)
 	w.RegisterWorkflow(workflow.ProcessPlayersWorkflowContinueV2)
-	// Legacy continuation: chains started before the player manifest.
-	w.RegisterWorkflow(workflow.ProcessPlayersWorkflowContinue)
 	w.RegisterWorkflow(workflow.InitializeWorkflow)
 	w.RegisterWorkflow(workflow.ExtractBoxscorePlayersWorkflow)
 
@@ -117,7 +114,7 @@ func registerTasksActivities(w worker.Worker, pool *pgxpool.Pool, redisClient *r
 }
 
 // registerTaskQueueActivities registers every activity of the tasks queue.
-// TestRegisteredActivitiesAreScheduledOrRecorded calls it with zero deps, so
+// TestRegisteredActivitiesAreScheduled calls it with zero deps, so
 // it must only register, never use, the dependencies.
 func registerTaskQueueActivities(w worker.Worker, d taskActivityDeps) {
 	registerSimulationActivities(w, d.pool, d.queries)
@@ -160,7 +157,6 @@ func registerYahooFetchActivities(w worker.Worker, d taskActivityDeps) {
 	}
 	w.RegisterActivity(fetchYahooActivities.FetchLeague)
 	w.RegisterActivity(fetchYahooActivities.FetchTeams)
-	w.RegisterActivity(fetchYahooActivities.FetchYahooPlayerBatch)
 	w.RegisterActivity(fetchYahooActivities.FetchYahooTransactions)
 	w.RegisterActivity(fetchYahooActivities.FetchYahooDraftResults)
 	w.RegisterActivity(fetchYahooActivities.FetchYahooLeagueStandings)
@@ -227,13 +223,6 @@ func registerNHLActivities(w worker.Worker, d taskActivityDeps, importYahooActiv
 	w.RegisterActivity(seasonsActivities.FetchEdgeTeam)
 	w.RegisterActivity(seasonsActivities.FetchEdgeTeamSkaters)
 	w.RegisterActivity(seasonsActivities.FetchEdgeTeamGoalies)
-	// Season-wide Edge imports: no workflow schedules them since the
-	// per-team activities below replaced them; ImportEdgeWorkflow histories
-	// from before that change recorded these names.
-	w.RegisterActivity(seasonsActivities.ImportEdgeSkaters)
-	w.RegisterActivity(seasonsActivities.ImportEdgeGoalies)
-	w.RegisterActivity(seasonsActivities.ImportEdgeTeams)
-	w.RegisterActivity(seasonsActivities.ImportEdgeTeamZoneTimeDetails)
 	w.RegisterActivity(seasonsActivities.ImportEdgeTeam)
 	w.RegisterActivity(seasonsActivities.ImportEdgeTeamSkaters)
 	w.RegisterActivity(seasonsActivities.ImportEdgeTeamGoalies)
@@ -245,13 +234,11 @@ func registerNHLActivities(w worker.Worker, d taskActivityDeps, importYahooActiv
 		Yahoo:    importYahooActivities,
 	})
 	// The per-file day imports (ImportBoxscoresForDate, ...) and
-	// Yahoo.ImportYahooDataForDate run in-process inside ImportDay; no
-	// workflow ever scheduled them by name, so they are not registered.
-	w.RegisterActivity(importActivities.ImportDay)
+	// Yahoo.ImportYahooDataForDate run in-process inside ImportDayIfChanged,
+	// so they are not registered.
 	w.RegisterActivity(importActivities.ImportDayIfChanged)
 	w.RegisterActivity(importActivities.ImportPlayerGameLogsBatch)
 	w.RegisterActivity(importActivities.CollectSeasonSkaters)
-	w.RegisterActivity(importActivities.CollectSeasonPlayerIDs) // legacy ImportSeasonPlayerLogsWorkflow histories only
 
 	dailyScheduleActivities := &worknhl.DailyScheduleActivities{
 		Storage:     d.storage,
@@ -261,9 +248,7 @@ func registerNHLActivities(w worker.Worker, d taskActivityDeps, importYahooActiv
 		Download:    d.yahooDownloader,
 		GameKeys:    d.yahooGameKeys,
 	}
-	// FetchDay calls FetchDailySchedule in-process. The only workflow that
-	// scheduled FetchDailySchedule by name, FetchDayWorkflow, is gone, so no
-	// history this worker can run refers to it.
+	// FetchDay calls FetchDailySchedule in-process, so it is not registered.
 	w.RegisterActivity(dailyScheduleActivities.FetchDay)
 
 	playoffActivities := worknhl.NewPlayoffActivities(d.queries, worknhl.PlayoffActivities{
@@ -305,17 +290,12 @@ func registerPlayerActivities(w worker.Worker, d taskActivityDeps) {
 	w.RegisterActivity(playerActivities.LoadSeasonBoxscorePlayers)
 	w.RegisterActivity(playerActivities.LoadAllBoxscorePlayers)
 	w.RegisterActivity(playerActivities.ConsolidateBoxscorePlayersActivity)
-	w.RegisterActivity(playerActivities.CountPlayersForAllSeasons) // legacy ImportPlayerLogsWorkflow histories only
-	w.RegisterActivity(playerActivities.ProcessPlayerBatch)        // legacy chains only
 	w.RegisterActivity(playerActivities.CreateProcessPlayersManifest)
 	w.RegisterActivity(playerActivities.ProcessPlayerManifestBatch)
 	w.RegisterActivity(playerActivities.RecordProcessPlayersErrors)
 	w.RegisterActivity(playerActivities.FinishProcessPlayersManifest)
 	w.RegisterActivity(playerActivities.EnsureYahooIDPool)
 	w.RegisterActivity(playerActivities.BuildYahooIDPool)
-	w.RegisterActivity(playerActivities.ListYahooPlayerFiles)    // phase 1 recorded before the game player lists
-	w.RegisterActivity(playerActivities.ParseYahooPlayerBatch)   // phase 1 recorded before the game player lists
-	w.RegisterActivity(playerActivities.SaveYahooPlayersToRedis) // phase 1 recorded before the game player lists
 	w.RegisterActivity(playerActivities.LoadUnmatchedYahooPlayers)
 	w.RegisterActivity(playerActivities.VerifyUnmatchedBatch)
 	w.RegisterActivity(playerActivities.CleanupYahooIDPoolData)

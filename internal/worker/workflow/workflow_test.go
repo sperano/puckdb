@@ -6,33 +6,19 @@ import (
 	"encoding/gob"
 	"errors"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/sperano/nhl-api-go/nhl"
-	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/core"
 	"github.com/sperano/puckdb/internal/graph/model"
-	"github.com/sperano/puckdb/internal/store"
 	worknhl "github.com/sperano/puckdb/internal/worker/nhl"
 	workplayer "github.com/sperano/puckdb/internal/worker/player"
 	"github.com/sperano/puckdb/internal/worker/shared"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 )
-
-// gobEncodeProgressReport encodes a shared.ProgressReport as gob bytes for use in test mocks.
-// This simulates the bytes that ProgressActivities.Load returns from Redis.
-func gobEncodeProgressReport(report *shared.ProgressReport) []byte {
-	var buf bytes.Buffer
-	if err := gob.NewEncoder(&buf).Encode(report); err != nil {
-		panic("gobEncodeProgressReport: " + err.Error())
-	}
-	return buf.Bytes()
-}
 
 // recordLastSavedReport records every progress report the workflow saves and
 // returns a func giving the last one (nil before the first save). Saves run
@@ -451,7 +437,6 @@ type ProcessPlayersWorkflowTestSuite struct {
 func (s *ProcessPlayersWorkflowTestSuite) SetupTest() {
 	s.env = s.NewTestWorkflowEnvironment()
 	s.env.RegisterWorkflow(ProcessPlayersWorkflow)
-	s.env.RegisterWorkflow(ProcessPlayersWorkflowContinue)
 	s.env.RegisterWorkflow(ProcessPlayersWorkflowContinueV2)
 }
 
@@ -476,214 +461,4 @@ func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase1_Chil
 	s.True(s.env.IsWorkflowCompleted())
 	s.Error(s.env.GetWorkflowError())
 	s.Contains(s.env.GetWorkflowError().Error(), "redis unavailable")
-}
-
-// Test ProcessPlayersWorkflow Phase 3 (ProcessPlayers) via ContinueAsNew entry point
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase3_Success() {
-	// Simulate state after Phases 1 and 2 completed
-	input := &processPlayersInternalInput{
-		Phase:           phaseProcessPlayers,
-		BatchSize:       50,
-		Concurrency:     10,
-		Players:         []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-		YahooPoolResult: &workplayer.SaveYahooIDPoolResult{TotalPlayers: 100, AvailablePlayers: 95},
-		StartIndex:      0,
-		TotalCompleted:  0,
-	}
-
-	// Mock the Redis load — returns the pre-built progress report from Phase 1.
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	// Mock Phase 3 activities
-	var playerAct *workplayer.Activities
-	s.env.OnActivity(playerAct.ProcessPlayerBatch, mock.Anything, mock.Anything).Return(
-		workplayer.ProcessPlayerBatchResult{FetchStats: shared.FetchStats{Downloaded: 1}, Imported: 1, Matched: 1}, nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	// Should ContinueAsNew to Phase 4
-}
-
-// Test ProcessPlayersWorkflow Phase 3 handles batch error
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase3_BatchError() {
-	input := &processPlayersInternalInput{
-		Phase:           phaseProcessPlayers,
-		BatchSize:       50,
-		Concurrency:     10,
-		Players:         []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-		YahooPoolResult: &workplayer.SaveYahooIDPoolResult{TotalPlayers: 100},
-	}
-
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	var playerAct *workplayer.Activities
-	s.env.OnActivity(playerAct.ProcessPlayerBatch, mock.Anything, mock.Anything).Return(
-		workplayer.ProcessPlayerBatchResult{}, errors.New("database connection failed"))
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.Error(s.env.GetWorkflowError())
-}
-
-// Test ProcessPlayersWorkflow Phase 4 (VerifyUnmatched) via ContinueAsNew entry point
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase4_Success() {
-	// Simulate state after Phases 1-3 completed
-	input := &processPlayersInternalInput{
-		Phase:           phaseVerifyUnmatched,
-		BatchSize:       50,
-		Concurrency:     10,
-		Players:         []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-		YahooPoolResult: &workplayer.SaveYahooIDPoolResult{TotalPlayers: 100, AvailablePlayers: 95},
-		TotalDownloaded: 1,
-		TotalImported:   1,
-		TotalMatched:    1,
-	}
-
-	// Mock the Redis load — returns the pre-built progress report from Phases 1-2.
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	// Mock Phase 4 activities - no unmatched players
-	var playerAct *workplayer.Activities
-	s.env.OnActivity(playerAct.LoadUnmatchedYahooPlayers, mock.Anything, mock.Anything).Return(
-		[]workplayer.UnmatchedYahooPlayer{}, nil)
-	s.env.OnActivity(playerAct.CleanupYahooIDPoolData, mock.Anything).Maybe().Return(nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.NoError(s.env.GetWorkflowError())
-
-	// Phase 4 is the final phase - should return ProcessPlayersResult
-	var res *ProcessPlayersResult
-	s.NoError(s.env.GetWorkflowResult(&res))
-	s.Equal(1, res.TotalPlayers)
-	s.Equal(1, res.ImportedPlayers)
-}
-
-// Test ProcessPlayersWorkflow Phase 4 with unmatched players to verify
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase4_WithUnmatchedPlayers() {
-	input := &processPlayersInternalInput{
-		Phase:           phaseVerifyUnmatched,
-		BatchSize:       50,
-		Concurrency:     10,
-		Players:         []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-		YahooPoolResult: &workplayer.SaveYahooIDPoolResult{TotalPlayers: 100, AvailablePlayers: 95},
-		TotalDownloaded: 1,
-		TotalImported:   1,
-		TotalMatched:    0,
-	}
-
-	// Mock the Redis load — returns the pre-built progress report from Phases 1-2.
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	// Mock Phase 4 activities - some unmatched players
-	var playerAct *workplayer.Activities
-	s.env.OnActivity(playerAct.LoadUnmatchedYahooPlayers, mock.Anything, mock.Anything).Return(
-		[]workplayer.UnmatchedYahooPlayer{
-			{YahooID: 123, FirstName: "Unknown", LastName: "Player"},
-		}, nil)
-	s.env.OnActivity(playerAct.VerifyUnmatchedBatch, mock.Anything, mock.Anything).Return(
-		&workplayer.VerifyUnmatchedResult{
-			VerifiedNonNHL: []store.YahooPlayerID{123},
-			TrulyUnmatched: []workplayer.VerifiedPlayer{},
-		}, nil)
-	s.env.OnActivity(playerAct.CleanupYahooIDPoolData, mock.Anything).Return(nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.NoError(s.env.GetWorkflowError())
-
-	var res *ProcessPlayersResult
-	s.NoError(s.env.GetWorkflowResult(&res))
-	s.Equal(1, res.VerifiedNonNHLThisRun)
-}
-
-// Phase 3 keeps the first MaxReportedTrulyUnmatched truly unmatched players
-// in the result and counts all of them; a legacy chain, whose seasons are
-// unknown, loads every unmatched Yahoo ID.
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase4_CapsTrulyUnmatched() {
-	const extra = 7
-	total := workplayer.MaxReportedTrulyUnmatched + extra
-	input := &processPlayersInternalInput{
-		Phase:   phaseVerifyUnmatched,
-		Players: []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-	}
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	unmatched := make([]workplayer.UnmatchedYahooPlayer, total)
-	for i := range unmatched {
-		unmatched[i] = workplayer.UnmatchedYahooPlayer{YahooID: store.YahooPlayerID(1000 + i)}
-	}
-	var playerAct *workplayer.Activities
-	s.env.OnActivity(playerAct.LoadUnmatchedYahooPlayers, mock.Anything, workplayer.LoadUnmatchedInput{}).Return(unmatched, nil)
-	s.env.OnActivity(playerAct.VerifyUnmatchedBatch, mock.Anything, mock.Anything).Return(
-		func(_ context.Context, players []workplayer.UnmatchedYahooPlayer) (*workplayer.VerifyUnmatchedResult, error) {
-			result := &workplayer.VerifyUnmatchedResult{}
-			for _, p := range players {
-				result.TrulyUnmatched = append(result.TrulyUnmatched, workplayer.VerifiedPlayer{YahooID: p.YahooID, HasNHLGames: true})
-			}
-			return result, nil
-		})
-	s.env.OnActivity(playerAct.CleanupYahooIDPoolData, mock.Anything).Return(nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.Require().NoError(s.env.GetWorkflowError())
-	var res *ProcessPlayersResult
-	s.Require().NoError(s.env.GetWorkflowResult(&res))
-	s.Equal(total, res.TrulyUnmatchedCount)
-	s.Len(res.TrulyUnmatched, workplayer.MaxReportedTrulyUnmatched)
-}
-
-// A legacy chain whose unmatched players cannot be loaded retries the load up
-// to the default attempt limit, then fails instead of completing with an
-// empty unmatched report.
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_Phase4_LoadFailureFails() {
-	input := &processPlayersInternalInput{
-		Phase:   phaseVerifyUnmatched,
-		Players: []store.BoxscorePlayer{{ID: 8471214, FirstName: "Sidney", LastName: "Crosby"}},
-	}
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(len(input.Players)))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	var playerAct *workplayer.Activities
-	var loadAttempts atomic.Int32
-	s.env.OnActivity(playerAct.LoadUnmatchedYahooPlayers, mock.Anything, workplayer.LoadUnmatchedInput{}).Return(
-		nil, temporal.NewApplicationError("redis down", "test")).
-		Run(func(mock.Arguments) { loadAttempts.Add(1) })
-	s.env.OnActivity(playerAct.CleanupYahooIDPoolData, mock.Anything).Maybe().Return(nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.Equal(int32(config.DefaultTemporalRetryMaxAttempts), loadAttempts.Load(), "every attempt is made")
-	s.Require().Error(s.env.GetWorkflowError())
-	s.Contains(s.env.GetWorkflowError().Error(), "load unmatched yahoo players: ")
-	s.Contains(s.env.GetWorkflowError().Error(), "redis down")
-}
-
-// Test ProcessPlayersWorkflow invalid phase
-func (s *ProcessPlayersWorkflowTestSuite) TestProcessPlayersWorkflow_InvalidPhase() {
-	input := &processPlayersInternalInput{
-		Phase: 99, // Invalid phase
-	}
-
-	// ContinueAsNew path loads tracker from Redis first
-	reportBytes := gobEncodeProgressReport(NewProcessPlayersProgressReport(1))
-	s.env.OnActivity(((*shared.ProgressActivities)(nil)).Load, mock.Anything, mock.Anything).Return(reportBytes, nil)
-
-	s.env.ExecuteWorkflow(ProcessPlayersWorkflowContinue, input)
-
-	s.True(s.env.IsWorkflowCompleted())
-	s.Error(s.env.GetWorkflowError())
-	s.Contains(s.env.GetWorkflowError().Error(), "unknown phase")
 }

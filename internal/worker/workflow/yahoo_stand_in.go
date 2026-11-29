@@ -4,8 +4,7 @@ package workflow
 // leagues. See config.LeagueMetadataSource for the full story and the removal
 // steps; delete this file together with that type.
 //
-// The stand-in branches are chosen from the snapshotted Yahoo config, so
-// histories recorded without temporary_metadata_from replay unchanged.
+// The stand-in branches are chosen from the snapshotted Yahoo config.
 
 import (
 	"fmt"

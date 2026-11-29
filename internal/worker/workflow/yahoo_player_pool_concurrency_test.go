@@ -18,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
-	"go.temporal.io/sdk/workflow"
 )
 
 const (
@@ -277,24 +276,6 @@ func TestFetchYahooSeasonWorkflow_PlayerPoolLeaguesSaveProgressInOrder(t *testin
 
 	require.NoError(t, env.GetWorkflowError())
 	assert.Equal(t, 1, run.maxSavesInFlight)
-}
-
-// A history recorded before the change replays the one-league-at-a-time loop.
-func TestFetchYahooSeasonWorkflow_PlayerPoolPreVersionHistoryIsSequential(t *testing.T) {
-	run := newPoolLeagueRun()
-	env := newPoolLeaguesEnv(t, run)
-	env.OnGetVersion(yahooPoolLeaguesChangeID, workflow.DefaultVersion, yahooPoolLeaguesConcurrentVersion).
-		Return(workflow.DefaultVersion)
-
-	env.ExecuteWorkflow(FetchYahooSeasonWorkflow, poolLeaguesInput())
-
-	require.NoError(t, env.GetWorkflowError())
-	var want []string
-	for _, leagueID := range poolLeagues {
-		want = append(want, fmt.Sprintf("plan %d", leagueID), poolPageEvent(leagueID, 0),
-			poolPageEvent(leagueID, resource.LeaguePlayersPageSize), fmt.Sprintf("commit %d", leagueID))
-	}
-	assert.Equal(t, want, run.events)
 }
 
 func TestCollectYahooPoolOutcomes_JoinsFailuresInConfigurationOrder(t *testing.T) {
