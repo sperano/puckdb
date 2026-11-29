@@ -11,8 +11,11 @@ import (
 )
 
 const (
-	anthropicVersion          = "2023-06-01"
-	anthropicDefaultMaxTokens = 4096
+	anthropicVersion = "2023-06-01"
+	// anthropicDefaultMaxTokens is the budget of a request that sets none
+	// (the Messages API requires one). Thinking counts against it, so it
+	// leaves room for thinking before the answer text.
+	anthropicDefaultMaxTokens = 16384
 )
 
 // anthropicClient implements Client for the Anthropic Messages API.

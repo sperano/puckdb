@@ -309,8 +309,8 @@ const (
 const (
 	DefaultOllamaBaseURL        = "http://localhost:11434/v1"
 	DefaultMauriceModel         = "claude-sonnet-5-5"
-	DefaultMauriceConfig        = "" // empty = ~/.puckdb/maurice.yaml
-	DefaultMauriceMaxTokens     = 4096
+	DefaultMauriceConfig        = ""    // empty = ~/.puckdb/maurice.yaml
+	DefaultMauriceMaxTokens     = 16384 // = maurice.DefaultMaxTokens (see there why)
 	DefaultMauriceMaxHistory    = 50
 	DefaultMauriceMaxToolRounds = 25
 	// DefaultMauriceYahooLeagues is empty: Maurice names teams of every league.

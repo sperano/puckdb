@@ -375,6 +375,7 @@ func contractFailedTurnStaysOutOfTranscript(t *testing.T, env contractEnv) {
 	}{
 		{TurnFailed, ErrorClassProvider},
 		{TurnFailed, ErrorClassEmptyAnswer},
+		{TurnFailed, ErrorClassAnswerTruncated},
 		{TurnCancelled, ErrorClassCancelled},
 	} {
 		status, class := end.status, end.class

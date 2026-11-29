@@ -24,17 +24,38 @@ const emptyAnswerNudge = "Your last response contained no text. Using the inform
 	"write your answer to my last question now, as text for me to read, in the language I asked it in. " +
 	"Do not call tools and do not leave the response empty."
 
+// answerTokensGrowth multiplies the token budget of a retry after a reply
+// with no text that stopped at its budget (FinishReasonMaxTokens): the model
+// spent it all, typically on thinking, so the same budget would end the same
+// way.
+const answerTokensGrowth = 2
+
+// maxAnswerTokens caps the token budget a truncated empty reply's retries may
+// grow to: one growth step above DefaultMaxTokens, within the output limit of
+// every model in the Maurice model list. A configured budget at or above it
+// is never grown.
+const maxAnswerTokens = answerTokensGrowth * DefaultMaxTokens
+
 // ErrEmptyAnswer fails a turn whose final response had no text in every one
-// of its maxFinalAnswerAttempts attempts.
+// of its maxFinalAnswerAttempts attempts, the last one not cut off at its
+// token budget.
 var ErrEmptyAnswer = errors.New("LLM returned no answer text")
+
+// ErrAnswerTruncated fails a turn whose final response had no text and
+// stopped at its token budget on the last attempt or at maxAnswerTokens.
+var ErrAnswerTruncated = errors.New("LLM answer ran out of tokens before any text")
 
 // finalAnswer returns the turn's answer. A terminating response with no tool
 // calls is the final answer; a max-rounds termination, where res.Final still
 // requests tools, forces one more completion (forcedFinalAnswer). While the
 // answer has no text, completions without tools ask for it
 // (nudgedFinalAnswer), up to maxFinalAnswerAttempts attempts in all; the tool
-// chain never runs again. When every attempt is empty the turn fails as
-// ErrorClassEmptyAnswer instead of succeeding with no content.
+// chain never runs again. A reply with no text that stopped at its token
+// budget gets a retry with answerTokensGrowth times that budget, up to
+// maxAnswerTokens. When no attempt has text the turn fails instead of
+// succeeding with no content: as ErrorClassAnswerTruncated when the last
+// reply was cut off (or was at maxAnswerTokens already), else as
+// ErrorClassEmptyAnswer.
 func (s *service) finalAnswer(ctx context.Context, convID string, res *agentloop.Result, rec *turnRecorder) (string, error) {
 	resp := res.Final
 	if resp == nil || resp.HasToolCalls() {
@@ -44,19 +65,33 @@ func (s *service) finalAnswer(ctx context.Context, convID string, res *agentloop
 		}
 		resp = forced
 	}
+	budget := s.maxTokens
 	for attempt := 1; ; attempt++ {
 		if hasAnswer(convID, attempt, resp) {
 			return resp.Content, nil
 		}
-		if attempt == maxFinalAnswerAttempts {
-			return "", classify(ErrorClassEmptyAnswer, ErrEmptyAnswer)
+		truncated := resp.Truncated()
+		if attempt == maxFinalAnswerAttempts || (truncated && budget >= maxAnswerTokens) {
+			return "", noAnswerError(truncated)
 		}
-		nudged, err := s.nudgedFinalAnswer(ctx, res.Messages, rec)
+		if truncated {
+			budget = min(budget*answerTokensGrowth, maxAnswerTokens)
+		}
+		nudged, err := s.nudgedFinalAnswer(ctx, res.Messages, budget, rec)
 		if err != nil {
 			return "", err
 		}
 		resp = nudged
 	}
+}
+
+// noAnswerError is the classified failure of a turn whose last final answer
+// attempt had no text; truncated reports whether it stopped at its budget.
+func noAnswerError(truncated bool) error {
+	if truncated {
+		return classify(ErrorClassAnswerTruncated, ErrAnswerTruncated)
+	}
+	return classify(ErrorClassEmptyAnswer, ErrEmptyAnswer)
 }
 
 // hasAnswer reports whether resp, the final answer's attempt-th attempt,
@@ -95,14 +130,15 @@ func (s *service) forcedFinalAnswer(ctx context.Context, convID string, messages
 	return resp, nil
 }
 
-// nudgedFinalAnswer retries an empty final answer, without tools,
-// sending the loop's request history followed by emptyAnswerNudge. The empty
+// nudgedFinalAnswer retries an empty final answer, without tools and with
+// maxTokens as its budget, sending the loop's request history followed by
+// emptyAnswerNudge. The empty
 // response itself is left out: a provider may reject an assistant message
 // without content. The call is recorded as CallForcedFinal with the nudge as
 // its instruction, so the nudge never becomes a turn message.
-func (s *service) nudgedFinalAnswer(ctx context.Context, messages []llm.Message, rec *turnRecorder) (*llm.Response, error) {
+func (s *service) nudgedFinalAnswer(ctx context.Context, messages []llm.Message, maxTokens int, rec *turnRecorder) (*llm.Response, error) {
 	rec.nextCallIsForcedFinal()
-	resp, err := rec.completeWithInstruction(ctx, messages, emptyAnswerNudge, s.maxTokens)
+	resp, err := rec.completeWithInstruction(ctx, messages, emptyAnswerNudge, maxTokens)
 	if err != nil {
 		return nil, fmt.Errorf("LLM empty answer retry: %w", err)
 	}

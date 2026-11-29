@@ -404,7 +404,7 @@ func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32) (m
 	}
 
 	cfg := providerConfigs[entry.Provider]
-	llmClient := llm.NewClientForProvider(entry.Provider, cfg, entry.ID)
+	llmClient := llm.NewClientForProvider(entry.Provider, cfg, entry.ID, llm.WithTimeout(maurice.CompletionTimeout))
 
 	svc := maurice.NewService(llmClient, mcpClient, maurice.NewPgDB(pool), maurice.ServiceConfig{
 		Provider:      entry.Provider.String(),
