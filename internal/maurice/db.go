@@ -97,9 +97,12 @@ const (
 	// last one not cut off at its token budget (a cut-off one is
 	// ErrorClassAnswerTruncated).
 	ErrorClassEmptyAnswer ErrorClass = "empty_answer"
-	// ErrorClassAnswerTruncated is a turn whose final response had no text
-	// and stopped at its token budget, the retries with a larger budget
-	// included (finalAnswer): it ran out of room, unlike ErrorClassEmptyAnswer.
+	// ErrorClassAnswerTruncated is a turn that ran out of token budget: its
+	// final response had no text and stopped at its token budget, the
+	// retries with a larger budget included (finalAnswer), unlike
+	// ErrorClassEmptyAnswer; or a tool call it requested was still cut off
+	// at its token budget after the same kind of retry (agentloop.Run's
+	// ErrToolCallTruncated via executeTurn).
 	ErrorClassAnswerTruncated ErrorClass = "answer_truncated"
 )
 

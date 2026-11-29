@@ -158,8 +158,12 @@ func (s *service) executeTurn(ctx context.Context, userID string, start *TurnSta
 		Tools:         toolSet.Tools,
 		MaxToolRounds: s.maxToolRounds,
 		MaxTokens:     s.maxTokens,
+		MaxTokensCap:  maxAnswerTokens,
 	})
 	if err != nil {
+		if errors.Is(err, agentloop.ErrToolCallTruncated) {
+			return nil, classify(ErrorClassAnswerTruncated, err)
+		}
 		return nil, err
 	}
 	if res.Final != nil {
