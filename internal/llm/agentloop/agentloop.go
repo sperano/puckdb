@@ -26,7 +26,7 @@ import (
 const DefaultMaxToolRounds = 10
 
 // maxTokensGrowth multiplies the token budget of a retry after a response
-// stopped at its budget (llm.FinishReasonMaxTokens) with an incomplete tool
+// stopped at its budget (llm.Response.Truncated) with an incomplete tool
 // call as its last content block: the model spent the whole budget forming
 // that call, so the same budget would cut it again.
 const maxTokensGrowth = 2
@@ -225,7 +225,10 @@ func completeWithBudgetRetry(ctx context.Context, client llm.Client, history []l
 		if budget >= cfg.MaxTokensCap {
 			return nil, usage, fmt.Errorf("%w: budget %d", ErrToolCallTruncated, budget)
 		}
-		budget = min(budget*maxTokensGrowth, cfg.MaxTokensCap)
+		// max(budget, 1) so a zero Config.MaxTokens (its zero value) still
+		// grows the budget on each retry instead of repeating the same
+		// request forever.
+		budget = min(max(budget, 1)*maxTokensGrowth, cfg.MaxTokensCap)
 	}
 }
 

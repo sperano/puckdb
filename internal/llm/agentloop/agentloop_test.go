@@ -541,14 +541,50 @@ func TestRun_TruncatedToolCall_FailsAtCap(t *testing.T) {
 		client,
 		[]llm.Message{{Role: "user", Content: "how is he playing"}},
 		exec,
-		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 200},
+		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 150},
 	)
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrToolCallTruncated))
 	assert.Empty(t, execCalls, "a tool call still truncated at the cap must never run")
 	assert.Equal(t, 2, client.calls)
-	assert.Equal(t, 200, client.requests[1].MaxTokens, "retry budget is capped at MaxTokensCap")
+	assert.Equal(t, 150, client.requests[1].MaxTokens, "retry budget is capped at MaxTokensCap, not budget*maxTokensGrowth (200)")
+	require.NotNil(t, res)
+	assert.Nil(t, res.Final)
+	assert.Equal(t, 16, res.Usage.TotalTokens, "usage from both discarded truncated attempts is still billed")
+}
+
+// A zero Config.MaxTokens (its zero value) must still make progress on
+// retries: without clamping the starting budget to at least 1, budget*2
+// stays 0 forever and the retry loop never reaches MaxTokensCap.
+func TestRun_TruncatedToolCall_GrowsFromZeroMaxTokens(t *testing.T) {
+	client := &scriptedClient{
+		responses: []*llm.Response{
+			truncatedToolCallResp("get_recent_form", "c1"),
+			truncatedToolCallResp("get_recent_form", "c1"),
+			truncatedToolCallResp("get_recent_form", "c1"),
+		},
+	}
+	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+		return "{\"ok\":true}", nil
+	}
+
+	res, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 5, MaxTokens: 0, MaxTokensCap: 4},
+	)
+
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrToolCallTruncated))
+	require.Len(t, client.requests, 3, "budget reaches the cap (0 -> max(0,1)*2=2 -> max(2,1)*2=4, capped) instead of repeating the same request forever")
+	assert.Equal(t, []int{0, 2, 4}, []int{
+		client.requests[0].MaxTokens,
+		client.requests[1].MaxTokens,
+		client.requests[2].MaxTokens,
+	})
 	assert.Nil(t, res.Final)
 }
 
@@ -604,4 +640,103 @@ func TestRun_TruncatedToolCall_IgnoredWhenCapDisabled(t *testing.T) {
 	assert.Equal(t, []string{"get_recent_form"}, execCalls, "pre-existing behavior is kept when the retry is not enabled")
 	assert.Equal(t, 1, client.calls)
 	assert.Equal(t, res.Final, client.responses[0])
+}
+
+// Invalid JSON arguments alone must not trigger a retry: the response has
+// to have also stopped at its token budget (FinishReasonMaxTokens/Length).
+func TestRun_InvalidArgumentsWithoutMaxTokensStop_NotRetried(t *testing.T) {
+	resp := &llm.Response{
+		ToolCalls: []llm.ToolCall{{
+			ID:       "c1",
+			Type:     "function",
+			Function: llm.ToolCallFunction{Name: "get_recent_form", Arguments: `{"season": 2024, "team"`},
+		}},
+		FinishReason: "stop",
+		Usage:        &llm.Usage{PromptTokens: 5, CompletionTokens: 3, TotalTokens: 8},
+	}
+	client := &scriptedClient{responses: []*llm.Response{resp, textResp("done")}}
+
+	var execCalls []string
+	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+		execCalls = append(execCalls, call.Function.Name)
+		return "{\"ok\":true}", nil
+	}
+
+	res, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 400},
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"get_recent_form"}, execCalls, "a non-max_tokens stop runs the call as-is, malformed arguments included")
+	require.Len(t, client.requests, 2, "no retry: the response never stopped at its token budget")
+	assert.Equal(t, "done", res.Final.Content)
+}
+
+// truncatedToolCall must look only at the last tool call: an earlier
+// truncated-looking call in the same response is not what the model was
+// still writing when it ran out of budget.
+func TestRun_TruncatedToolCall_OnlyLastCallMatters(t *testing.T) {
+	t.Run("first complete, last truncated: retries", func(t *testing.T) {
+		resp := &llm.Response{
+			ToolCalls: []llm.ToolCall{
+				{ID: "c1", Type: "function", Function: llm.ToolCallFunction{Name: "get_recent_form", Arguments: "{}"}},
+				{ID: "c2", Type: "function", Function: llm.ToolCallFunction{Name: "get_player", Arguments: `{"id": 1`}},
+			},
+			FinishReason: llm.FinishReasonMaxTokens,
+			Usage:        &llm.Usage{PromptTokens: 5, CompletionTokens: 3, TotalTokens: 8},
+		}
+		client := &scriptedClient{
+			responses: []*llm.Response{resp, toolCallResp("get_player", "c2"), textResp("done")},
+		}
+		exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+			return "{\"ok\":true}", nil
+		}
+
+		res, err := Run(
+			context.Background(),
+			client,
+			[]llm.Message{{Role: "user", Content: "go"}},
+			exec,
+			Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 400},
+		)
+
+		require.NoError(t, err)
+		require.Len(t, client.requests, 3, "retries once before running either call")
+		assert.Equal(t, 200, client.requests[1].MaxTokens)
+		assert.Equal(t, "done", res.Final.Content)
+	})
+
+	t.Run("first truncated, last complete: runs as-is", func(t *testing.T) {
+		resp := &llm.Response{
+			ToolCalls: []llm.ToolCall{
+				{ID: "c1", Type: "function", Function: llm.ToolCallFunction{Name: "get_recent_form", Arguments: `{"id": 1`}},
+				{ID: "c2", Type: "function", Function: llm.ToolCallFunction{Name: "get_player", Arguments: "{}"}},
+			},
+			FinishReason: llm.FinishReasonMaxTokens,
+			Usage:        &llm.Usage{PromptTokens: 5, CompletionTokens: 3, TotalTokens: 8},
+		}
+		client := &scriptedClient{responses: []*llm.Response{resp, textResp("done")}}
+		var execCalls []string
+		exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+			execCalls = append(execCalls, call.Function.Name)
+			return "{\"ok\":true}", nil
+		}
+
+		res, err := Run(
+			context.Background(),
+			client,
+			[]llm.Message{{Role: "user", Content: "go"}},
+			exec,
+			Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 400},
+		)
+
+		require.NoError(t, err)
+		require.Len(t, client.requests, 2, "no retry: the last call is complete even though the first looks truncated")
+		assert.Equal(t, []string{"get_recent_form", "get_player"}, execCalls, "both calls run, malformed first argument included")
+		assert.Equal(t, "done", res.Final.Content)
+	})
 }
