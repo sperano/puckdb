@@ -13,6 +13,11 @@ type Request struct {
 	// turns off an Ollama model's thinking); empty leaves the provider's
 	// default. The Anthropic client ignores it.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// Effort is an Anthropic effort level (ParseEffort): when set, the
+	// Anthropic client sends adaptive thinking with this effort, so the
+	// request, not the model default, decides how much of MaxTokens goes to
+	// thinking; empty sends neither. OpenAI-compatible clients ignore it.
+	Effort string `json:"-"`
 }
 
 // Message represents a single chat message.

@@ -73,8 +73,9 @@ func (r *turnRecorder) Complete(ctx context.Context, req *llm.Request) (*llm.Res
 
 // completeWithInstruction sends messages followed by a user message holding
 // instruction, without tools. The instruction is recorded as the call's
-// Instruction, after its inputs, not as a turn message.
-func (r *turnRecorder) completeWithInstruction(ctx context.Context, messages []llm.Message, instruction string, maxTokens int) (*llm.Response, error) {
+// Instruction, after its inputs, not as a turn message. maxTokens and effort
+// are the request's llm.Request fields.
+func (r *turnRecorder) completeWithInstruction(ctx context.Context, messages []llm.Message, instruction string, maxTokens int, effort string) (*llm.Response, error) {
 	round := len(r.calls)
 	call := newCallRecord(r.nextKind, &round, r.provider, r.model)
 	r.captureRequest(&call, messages, nil)
@@ -82,6 +83,7 @@ func (r *turnRecorder) completeWithInstruction(ctx context.Context, messages []l
 	req := &llm.Request{
 		Messages:  append(append([]llm.Message(nil), messages...), llm.Message{Role: "user", Content: instruction}),
 		MaxTokens: maxTokens,
+		Effort:    effort,
 	}
 	return r.send(ctx, req, call)
 }

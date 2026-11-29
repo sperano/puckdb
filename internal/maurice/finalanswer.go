@@ -119,26 +119,27 @@ func hasAnswer(convID string, attempt int, resp *llm.Response) bool {
 // forcedFinalAnswer asks for a text answer without tools after the tool
 // rounds ran out. messages is the loop's whole request history, so the call
 // records the last round's tool calls and results as turn messages before the
-// answer, and is recorded as CallForcedFinal.
+// answer, and is recorded as CallForcedFinal. It runs at the final-answer
+// effort: the answer is to be written from the results, not reasoned further.
 func (s *service) forcedFinalAnswer(ctx context.Context, convID string, messages []llm.Message, rec *turnRecorder) (*llm.Response, error) {
 	log.Warn().Str("conversation", convID).Int("max_rounds", s.maxToolRounds).Msg("tool rounds exhausted, forcing final response without tools")
 	rec.nextCallIsForcedFinal()
-	resp, err := rec.Complete(ctx, &llm.Request{Messages: messages, MaxTokens: s.maxTokens})
+	resp, err := rec.Complete(ctx, &llm.Request{Messages: messages, MaxTokens: s.maxTokens, Effort: s.finalAnswerEffort})
 	if err != nil {
 		return nil, fmt.Errorf("LLM forced final completion: %w", err)
 	}
 	return resp, nil
 }
 
-// nudgedFinalAnswer retries an empty final answer, without tools and with
-// maxTokens as its budget, sending the loop's request history followed by
+// nudgedFinalAnswer retries an empty final answer, without tools, with
+// maxTokens as its budget and the final-answer effort, sending the loop's request history followed by
 // emptyAnswerNudge. The empty
 // response itself is left out: a provider may reject an assistant message
 // without content. The call is recorded as CallForcedFinal with the nudge as
 // its instruction, so the nudge never becomes a turn message.
 func (s *service) nudgedFinalAnswer(ctx context.Context, messages []llm.Message, maxTokens int, rec *turnRecorder) (*llm.Response, error) {
 	rec.nextCallIsForcedFinal()
-	resp, err := rec.completeWithInstruction(ctx, messages, emptyAnswerNudge, maxTokens)
+	resp, err := rec.completeWithInstruction(ctx, messages, emptyAnswerNudge, maxTokens, s.finalAnswerEffort)
 	if err != nil {
 		return nil, fmt.Errorf("LLM empty answer retry: %w", err)
 	}

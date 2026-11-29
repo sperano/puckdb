@@ -24,7 +24,7 @@ const (
 
 var mauriceModels = []maurice.ModelEntry{
 	{ID: "claude-haiku-4-5-20251001", Description: "fastest, lightweight", Provider: llm.ProviderAnthropic},
-	{ID: "claude-sonnet-5-5", Description: "latest Sonnet, strong reasoning", Provider: llm.ProviderAnthropic},
+	{ID: "claude-sonnet-5-5", Description: "latest Sonnet, strong reasoning", Provider: llm.ProviderAnthropic, AdaptiveEffort: true},
 	{ID: "claude-sonnet-4-6", Description: "fast, strong reasoning", Provider: llm.ProviderAnthropic},
 	{ID: "claude-opus-4-6", Description: "highest capability", Provider: llm.ProviderAnthropic},
 	//{"gpt-4o", "fast multimodal", llm.ProviderOpenAI},
@@ -56,7 +56,23 @@ func cmdMaurice() *cobra.Command {
 	return cmd
 }
 
+// mauriceEfforts reads and checks --maurice-effort and
+// --maurice-final-answer-effort.
+func mauriceEfforts(v *viper.Viper) (effort, finalAnswer string, err error) {
+	if effort, err = llm.ParseEffort(v.GetString(config.FlagMauriceEffort)); err != nil {
+		return "", "", fmt.Errorf("--%s: %w", config.FlagMauriceEffort, err)
+	}
+	if finalAnswer, err = llm.ParseEffort(v.GetString(config.FlagMauriceFinalAnswerEffort)); err != nil {
+		return "", "", fmt.Errorf("--%s: %w", config.FlagMauriceFinalAnswerEffort, err)
+	}
+	return effort, finalAnswer, nil
+}
+
 func runMaurice(cmd *cobra.Command) error {
+	effort, finalAnswerEffort, err := mauriceEfforts(viper.GetViper())
+	if err != nil {
+		return err
+	}
 	dbPath, err := mauriceDBPath()
 	if err != nil {
 		return err
@@ -93,18 +109,20 @@ func runMaurice(cmd *cobra.Command) error {
 	defer mcpClient.Close()
 
 	return maurice.RunREPL(cmd.Context(), maurice.REPLConfig{
-		DB:              db,
-		Models:          mauriceModels,
-		InitialModel:    viper.GetString(config.FlagMauriceModel),
-		ProviderConfigs: providerConfigs,
-		MCPClient:       mcpClient,
-		MaxHistory:      maxHistory,
-		MaxTokens:       maxTokens,
-		MaxToolRounds:   viper.GetInt(config.FlagMauriceMaxToolRounds),
-		ListLimit:       mauriceListLimit,
-		In:              cmd.InOrStdin(),
-		Out:             cmd.OutOrStdout(),
-		Err:             cmd.ErrOrStderr(),
+		DB:                db,
+		Models:            mauriceModels,
+		InitialModel:      viper.GetString(config.FlagMauriceModel),
+		ProviderConfigs:   providerConfigs,
+		MCPClient:         mcpClient,
+		MaxHistory:        maxHistory,
+		MaxTokens:         maxTokens,
+		MaxToolRounds:     viper.GetInt(config.FlagMauriceMaxToolRounds),
+		Effort:            effort,
+		FinalAnswerEffort: finalAnswerEffort,
+		ListLimit:         mauriceListLimit,
+		In:                cmd.InOrStdin(),
+		Out:               cmd.OutOrStdout(),
+		Err:               cmd.ErrOrStderr(),
 	})
 }
 

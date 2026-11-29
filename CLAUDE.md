@@ -611,6 +611,8 @@ fails before calling the model.
 | `maurice-max-tokens` | `PUCKDB_MAURICE_MAX_TOKENS` | `16384` | Max response tokens, thinking included; an empty reply that runs out gets retries with up to `maxAnswerTokens` |
 | `maurice-max-history` | `PUCKDB_MAURICE_MAX_HISTORY` | `50` | Conversation history depth |
 | `maurice-max-tool-rounds` | `PUCKDB_MAURICE_MAX_TOOL_ROUNDS` | `25` | Max tool-call rounds per message |
+| `maurice-effort` | `PUCKDB_MAURICE_EFFORT` | `medium` | Effort of the tool loop's requests (`llm.Request.Effort`: Anthropic adaptive thinking + `output_config.effort`; `low`, `medium`, `high`, `xhigh`, `max`, empty = model default; any other value fails startup); sent only to models marked `AdaptiveEffort` in `mauriceModels` (`claude-sonnet-5-5`), the others get no thinking setting |
+| `maurice-final-answer-effort` | `PUCKDB_MAURICE_FINAL_ANSWER_EFFORT` | `low` | Same, for the no-tools completions that write an answer the loop did not give (forced final answer, empty-answer retries) |
 | `maurice-members` | `PUCKDB_MAURICE_MEMBERS` | (empty) | `api` only: path of the instance's members file (login email → first name, Yahoo email); empty: none; a malformed file fails startup |
 | `maurice-yahoo-leagues` | `PUCKDB_MAURICE_YAHOO_LEAGUES` | (empty) | Comma-separated numeric Yahoo league IDs whose teams Maurice names in the system prompt and offers in the team picker (empty: every league); a malformed list fails `api` startup |
 

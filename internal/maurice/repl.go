@@ -20,6 +20,21 @@ type ModelEntry struct {
 	ID          string
 	Description string
 	Provider    llm.Provider
+	// AdaptiveEffort marks a model that takes adaptive thinking with every
+	// llm.Effort* level, so Maurice's configured efforts are sent to it.
+	// Other models get no thinking or effort setting: the Claude 4.6 models
+	// would think only when asked (Maurice replays no thinking blocks), and
+	// Haiku 4.5 rejects effort.
+	AdaptiveEffort bool
+}
+
+// RequestEffort is the effort Maurice sends to e for a configured effort:
+// effort itself when e takes it (AdaptiveEffort), else empty.
+func (e ModelEntry) RequestEffort(effort string) string {
+	if !e.AdaptiveEffort {
+		return ""
+	}
+	return effort
 }
 
 // ErrUnknownModel reports a model ID that is not in the Maurice model registry.
@@ -47,7 +62,11 @@ type REPLConfig struct {
 	MaxHistory      int
 	MaxTokens       int
 	MaxToolRounds   int
-	ListLimit       int
+	// Effort and FinalAnswerEffort are ServiceConfig's, for every model
+	// that takes them (ModelEntry.RequestEffort).
+	Effort            string
+	FinalAnswerEffort string
+	ListLimit         int
 
 	// In is read line by line; Out receives the conversation and Err the
 	// error lines. The command passes the process's stdin, stdout and
@@ -162,11 +181,13 @@ func (cfg REPLConfig) modelService(entry ModelEntry) Service {
 		llm.NewClientForProvider(entry.Provider, cfg.ProviderConfigs[entry.Provider], entry.ID,
 			llm.WithTimeout(CompletionTimeout)),
 		cfg.MCPClient, cfg.DB, ServiceConfig{
-			Provider:      entry.Provider.String(),
-			Model:         entry.ID,
-			MaxHistory:    cfg.MaxHistory,
-			MaxTokens:     cfg.MaxTokens,
-			MaxToolRounds: cfg.MaxToolRounds,
+			Provider:          entry.Provider.String(),
+			Model:             entry.ID,
+			MaxHistory:        cfg.MaxHistory,
+			MaxTokens:         cfg.MaxTokens,
+			MaxToolRounds:     cfg.MaxToolRounds,
+			Effort:            entry.RequestEffort(cfg.Effort),
+			FinalAnswerEffort: entry.RequestEffort(cfg.FinalAnswerEffort),
 		},
 	)
 }

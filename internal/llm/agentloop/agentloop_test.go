@@ -440,9 +440,9 @@ func TestRun_CancelledBetweenRoundsReturnsPartialResult(t *testing.T) {
 	assert.Equal(t, 1, res.Rounds)
 }
 
-// The Tools and Temperature config fields must reach the wire request
+// The Tools, Temperature and Effort config fields must reach the wire request
 // untouched — pin this so a refactor doesn't accidentally drop them.
-func TestRun_PassesToolsAndTemperature(t *testing.T) {
+func TestRun_PassesToolsTemperatureAndEffort(t *testing.T) {
 	client := &scriptedClient{responses: []*llm.Response{textResp("ok")}}
 
 	temp := 0.2
@@ -453,7 +453,7 @@ func TestRun_PassesToolsAndTemperature(t *testing.T) {
 		client,
 		[]llm.Message{{Role: "user", Content: "go"}},
 		passThroughExec,
-		Config{Tools: tools, MaxToolRounds: 5, MaxTokens: 1234, Temperature: &temp},
+		Config{Tools: tools, MaxToolRounds: 5, MaxTokens: 1234, Temperature: &temp, Effort: llm.EffortHigh},
 	)
 	require.NoError(t, err)
 
@@ -463,4 +463,5 @@ func TestRun_PassesToolsAndTemperature(t *testing.T) {
 	assert.Equal(t, 1234, got.MaxTokens)
 	require.NotNil(t, got.Temperature)
 	assert.InDelta(t, temp, *got.Temperature, 0)
+	assert.Equal(t, llm.EffortHigh, got.Effort)
 }

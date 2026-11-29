@@ -132,7 +132,13 @@ type ServiceConfig struct {
 	MaxHistory    int
 	MaxTokens     int
 	MaxToolRounds int
-	Teams         TeamLister
+	// Effort is the llm.Request.Effort of the tool loop's rounds;
+	// FinalAnswerEffort that of the completions without tools that write the
+	// answer once the loop ended without one (forcedFinalAnswer,
+	// nudgedFinalAnswer). Empty sends no setting (the model default).
+	Effort            string
+	FinalAnswerEffort string
+	Teams             TeamLister
 }
 
 // ModelInfo names a configured LLM.
@@ -150,7 +156,10 @@ type service struct {
 	maxHistory    int
 	maxTokens     int
 	maxToolRounds int
-	now           func() time.Time
+	// effort and finalAnswerEffort are ServiceConfig's.
+	effort            string
+	finalAnswerEffort string
+	now               func() time.Time
 	// turnTimeout, persistTimeout and releaseTimeout bound running,
 	// committing and releasing a turn (turnTimeout, turnPersistTimeout,
 	// turnReleaseTimeout).
@@ -185,23 +194,25 @@ func NewService(llmClient llm.Client, mcpClient mcp.Client, db DB, cfg ServiceCo
 	titleGroup.SetLimit(maxConcurrentTitleGen)
 	shutdownCtx, shutdownCancel := context.WithCancel(context.Background())
 	return &service{
-		llmClient:      llmClient,
-		toolCache:      mcp.NewToolCache(mcpClient),
-		db:             db,
-		provider:       cfg.Provider,
-		model:          cfg.Model,
-		maxHistory:     cfg.MaxHistory,
-		maxTokens:      cfg.MaxTokens,
-		maxToolRounds:  cfg.MaxToolRounds,
-		now:            time.Now,
-		turnTimeout:    turnTimeout,
-		persistTimeout: turnPersistTimeout,
-		releaseTimeout: turnReleaseTimeout,
-		runner:         newTurnRunner(),
-		titleGroup:     titleGroup,
-		shutdownCtx:    shutdownCtx,
-		shutdownCancel: shutdownCancel,
-		teams:          cfg.Teams,
+		llmClient:         llmClient,
+		toolCache:         mcp.NewToolCache(mcpClient),
+		db:                db,
+		provider:          cfg.Provider,
+		model:             cfg.Model,
+		maxHistory:        cfg.MaxHistory,
+		maxTokens:         cfg.MaxTokens,
+		maxToolRounds:     cfg.MaxToolRounds,
+		effort:            cfg.Effort,
+		finalAnswerEffort: cfg.FinalAnswerEffort,
+		now:               time.Now,
+		turnTimeout:       turnTimeout,
+		persistTimeout:    turnPersistTimeout,
+		releaseTimeout:    turnReleaseTimeout,
+		runner:            newTurnRunner(),
+		titleGroup:        titleGroup,
+		shutdownCtx:       shutdownCtx,
+		shutdownCancel:    shutdownCancel,
+		teams:             cfg.Teams,
 	}
 }
 

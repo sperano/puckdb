@@ -66,6 +66,8 @@ type Config struct {
 	MaxToolRounds int
 	MaxTokens     int
 	Temperature   *float64
+	// Effort is every round's llm.Request.Effort.
+	Effort string
 }
 
 // Run drives the tool-use loop. The caller supplies the initial messages
@@ -114,6 +116,7 @@ func Run(ctx context.Context, client llm.Client, messages []llm.Message, exec To
 			Tools:       cfg.Tools,
 			MaxTokens:   cfg.MaxTokens,
 			Temperature: cfg.Temperature,
+			Effort:      cfg.Effort,
 		}
 
 		resp, err := client.Complete(ctx, req)
