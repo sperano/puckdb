@@ -313,6 +313,13 @@ const (
 	DefaultMauriceMaxTokens     = 16384 // = maurice.DefaultMaxTokens (see there why)
 	DefaultMauriceMaxHistory    = 50
 	DefaultMauriceMaxToolRounds = 25
+	// DefaultMauriceEffort is medium, the starting point Anthropic gives for
+	// multistep tool use on Claude Sonnet 5.5 (whose own default is high):
+	// less of max_tokens goes to thinking after a long tool chain.
+	DefaultMauriceEffort = "medium"
+	// DefaultMauriceFinalAnswerEffort is low: a final-answer retry writes the answer
+	// from the tool results already gathered, it needs no further reasoning.
+	DefaultMauriceFinalAnswerEffort = "low"
 	// DefaultMauriceYahooLeagues is empty: Maurice names teams of every league.
 	DefaultMauriceYahooLeagues = ""
 )

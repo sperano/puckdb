@@ -324,15 +324,17 @@ const (
 
 // Maurice AI chat flags
 const (
-	FlagMauriceModel         = "maurice-model"
-	FlagMauriceConfig        = "maurice-config"
-	FlagMauriceMaxTokens     = "maurice-max-tokens"
-	FlagMauriceMaxHistory    = "maurice-max-history"
-	FlagMauriceMaxToolRounds = "maurice-max-tool-rounds"
-	FlagMauriceYahooLeagues  = "maurice-yahoo-leagues"
-	FlagOllamaBaseURL        = "ollama-base-url"
-	FlagAnthropicAPIKey      = "anthropic-api-key"
-	FlagOpenAIAPIKey         = "openai-api-key"
+	FlagMauriceModel             = "maurice-model"
+	FlagMauriceConfig            = "maurice-config"
+	FlagMauriceMaxTokens         = "maurice-max-tokens"
+	FlagMauriceMaxHistory        = "maurice-max-history"
+	FlagMauriceMaxToolRounds     = "maurice-max-tool-rounds"
+	FlagMauriceEffort            = "maurice-effort"
+	FlagMauriceFinalAnswerEffort = "maurice-final-answer-effort"
+	FlagMauriceYahooLeagues      = "maurice-yahoo-leagues"
+	FlagOllamaBaseURL            = "ollama-base-url"
+	FlagAnthropicAPIKey          = "anthropic-api-key"
+	FlagOpenAIAPIKey             = "openai-api-key"
 )
 
 // Provisioner flags
@@ -570,6 +572,8 @@ var MauriceFlags = FlagGroup{
 		{FlagMauriceMaxTokens, "", DefaultMauriceMaxTokens, "Maurice max tokens per completion", false},
 		{FlagMauriceMaxHistory, "", DefaultMauriceMaxHistory, "Maurice max conversation history messages", false},
 		{FlagMauriceMaxToolRounds, "", DefaultMauriceMaxToolRounds, "Maurice max tool call rounds per message", false},
+		{FlagMauriceEffort, "", DefaultMauriceEffort, "Maurice thinking effort of the tool loop's requests on models with adaptive thinking: low, medium, high, xhigh or max (empty: the model default)", false},
+		{FlagMauriceFinalAnswerEffort, "", DefaultMauriceFinalAnswerEffort, "Maurice thinking effort of the no-tools requests that write an answer the tool loop did not give (same values as --maurice-effort)", false},
 		{FlagMauriceYahooLeagues, "", DefaultMauriceYahooLeagues, "Comma-separated numeric Yahoo league IDs whose teams Maurice names in the system prompt and offers in its team picker, e.g. 29249 (default: every league)", false},
 		{FlagOllamaBaseURL, "", DefaultOllamaBaseURL, "Ollama base URL", false},
 		{FlagAnthropicAPIKey, "", "", "Anthropic API key", true},

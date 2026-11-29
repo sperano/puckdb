@@ -80,6 +80,8 @@ type Config struct {
 	MaxToolRounds int
 	MaxTokens     int
 	Temperature   *float64
+	// Effort is every round's llm.Request.Effort, retries included.
+	Effort string
 	// MaxTokensCap enables the truncated-tool-call retry: when a round's
 	// response stops at its token budget with an incomplete tool call as
 	// its last block, Run retries that round's completion with
@@ -214,6 +216,7 @@ func completeWithBudgetRetry(ctx context.Context, client llm.Client, history []l
 			Tools:       cfg.Tools,
 			MaxTokens:   budget,
 			Temperature: cfg.Temperature,
+			Effort:      cfg.Effort,
 		})
 		if err != nil {
 			return nil, usage, err

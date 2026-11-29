@@ -382,6 +382,10 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 // initMaurice sets up the Maurice AI chat service.
 // The pool is shared with the main API.
 func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32) (maurice.Service, func(), error) {
+	effort, finalAnswerEffort, err := mauriceEfforts(viper.GetViper())
+	if err != nil {
+		return nil, nil, err
+	}
 	cfgPath := viper.GetString(config.FlagMauriceConfig)
 	if cfgPath == "" {
 		cfgPath = maurice.DefaultConfigPath()
@@ -407,12 +411,14 @@ func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32) (m
 	llmClient := llm.NewClientForProvider(entry.Provider, cfg, entry.ID, llm.WithTimeout(maurice.CompletionTimeout))
 
 	svc := maurice.NewService(llmClient, mcpClient, maurice.NewPgDB(pool), maurice.ServiceConfig{
-		Provider:      entry.Provider.String(),
-		Model:         entry.ID,
-		MaxHistory:    viper.GetInt(config.FlagMauriceMaxHistory),
-		MaxTokens:     viper.GetInt(config.FlagMauriceMaxTokens),
-		MaxToolRounds: viper.GetInt(config.FlagMauriceMaxToolRounds),
-		Teams:         newMauriceTeamLister(pool, yahooLeagues),
+		Provider:          entry.Provider.String(),
+		Model:             entry.ID,
+		MaxHistory:        viper.GetInt(config.FlagMauriceMaxHistory),
+		MaxTokens:         viper.GetInt(config.FlagMauriceMaxTokens),
+		MaxToolRounds:     viper.GetInt(config.FlagMauriceMaxToolRounds),
+		Effort:            entry.RequestEffort(effort),
+		FinalAnswerEffort: entry.RequestEffort(finalAnswerEffort),
+		Teams:             newMauriceTeamLister(pool, yahooLeagues),
 	})
 
 	cleanup := func() {
@@ -425,6 +431,8 @@ func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32) (m
 	log.Info().
 		Str("provider", entry.Provider.String()).
 		Str("model", entry.ID).
+		Str("effort", entry.RequestEffort(effort)).
+		Str("final_answer_effort", entry.RequestEffort(finalAnswerEffort)).
 		Msg("Maurice AI chat initialized")
 
 	return svc, cleanup, nil

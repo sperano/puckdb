@@ -46,6 +46,21 @@ type anthropicRequest struct {
 	System    []anthropicSystemBlock `json:"system,omitempty"`
 	Tools     []anthropicTool        `json:"tools,omitempty"`
 	MaxTokens int                    `json:"max_tokens"`
+	// Thinking and OutputConfig are set together from Request.Effort.
+	Thinking     *anthropicThinking     `json:"thinking,omitempty"`
+	OutputConfig *anthropicOutputConfig `json:"output_config,omitempty"`
+}
+
+// anthropicThinkingAdaptive lets the model decide when and how much to think,
+// within the request's effort.
+const anthropicThinkingAdaptive = "adaptive"
+
+type anthropicThinking struct {
+	Type string `json:"type"`
+}
+
+type anthropicOutputConfig struct {
+	Effort string `json:"effort"`
 }
 
 // anthropicSystemBlock is one block of the system prompt. Anthropic accepts
@@ -146,6 +161,10 @@ func (c *anthropicClient) translateRequest(req *Request) anthropicRequest {
 	}
 	if ar.MaxTokens <= 0 {
 		ar.MaxTokens = anthropicDefaultMaxTokens
+	}
+	if req.Effort != "" {
+		ar.Thinking = &anthropicThinking{Type: anthropicThinkingAdaptive}
+		ar.OutputConfig = &anthropicOutputConfig{Effort: req.Effort}
 	}
 
 	// Anthropic supports a single cache breakpoint per request (per the

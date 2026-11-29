@@ -440,9 +440,9 @@ func TestRun_CancelledBetweenRoundsReturnsPartialResult(t *testing.T) {
 	assert.Equal(t, 1, res.Rounds)
 }
 
-// The Tools and Temperature config fields must reach the wire request
+// The Tools, Temperature and Effort config fields must reach the wire request
 // untouched — pin this so a refactor doesn't accidentally drop them.
-func TestRun_PassesToolsAndTemperature(t *testing.T) {
+func TestRun_PassesToolsTemperatureAndEffort(t *testing.T) {
 	client := &scriptedClient{responses: []*llm.Response{textResp("ok")}}
 
 	temp := 0.2
@@ -453,7 +453,7 @@ func TestRun_PassesToolsAndTemperature(t *testing.T) {
 		client,
 		[]llm.Message{{Role: "user", Content: "go"}},
 		passThroughExec,
-		Config{Tools: tools, MaxToolRounds: 5, MaxTokens: 1234, Temperature: &temp},
+		Config{Tools: tools, MaxToolRounds: 5, MaxTokens: 1234, Temperature: &temp, Effort: llm.EffortHigh},
 	)
 	require.NoError(t, err)
 
@@ -463,6 +463,7 @@ func TestRun_PassesToolsAndTemperature(t *testing.T) {
 	assert.Equal(t, 1234, got.MaxTokens)
 	require.NotNil(t, got.Temperature)
 	assert.InDelta(t, temp, *got.Temperature, 0)
+	assert.Equal(t, llm.EffortHigh, got.Effort)
 }
 
 // truncatedToolCallResp is a response that stopped at its token budget
@@ -520,6 +521,33 @@ func TestRun_TruncatedToolCall_RetriesWithLargerBudgetThenRuns(t *testing.T) {
 	assert.Equal(t, 0, res.Audit[0].Round)
 	// Usage from the discarded truncated attempt is still billed.
 	assert.Equal(t, 8+8+14, res.Usage.TotalTokens)
+}
+
+// A truncated-tool-call retry is the same round's request with a larger
+// budget, so it must keep the configured effort.
+func TestRun_TruncatedToolCall_RetryKeepsEffort(t *testing.T) {
+	client := &scriptedClient{
+		responses: []*llm.Response{
+			truncatedToolCallResp("get_recent_form", "c1"),
+			toolCallResp("get_recent_form", "c1"),
+			textResp("done"),
+		},
+	}
+	exec := func(_ context.Context, _ llm.ToolCall) (string, error) { return "{}", nil }
+
+	_, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 400, Effort: llm.EffortHigh},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, client.requests, 3)
+	for i, req := range client.requests {
+		assert.Equal(t, llm.EffortHigh, req.Effort, "request %d", i)
+	}
 }
 
 func TestRun_TruncatedToolCall_FailsAtCap(t *testing.T) {
