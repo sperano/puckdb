@@ -19,6 +19,10 @@ const (
 	// turnTimeout bounds one turn's LLM/tool loop, including a forced final
 	// completion.
 	turnTimeout = 10 * time.Minute
+	// CompletionTimeout is the HTTP timeout of a Maurice LLM client: one
+	// completion of up to maxAnswerTokens tokens outlasts the llm package's
+	// default, so the turn's own bound (turnTimeout) governs instead.
+	CompletionTimeout = turnTimeout
 	// turnPersistTimeout bounds committing a finished turn. The commit runs
 	// detached from the turn's context, so a turn cancelled by Close or its
 	// timeout still releases its conversation.

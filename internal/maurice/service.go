@@ -26,7 +26,12 @@ import (
 const (
 	DefaultMaxToolRounds = 25
 	DefaultMaxHistory    = 50
-	DefaultMaxTokens     = 4096
+	// DefaultMaxTokens is a completion's token budget. Thinking counts
+	// against it, so after a long tool chain 4096 could all go to thinking
+	// with no answer text left; 16384 leaves that room and stays within the
+	// output limit of every model in the Maurice model list, with
+	// maxAnswerTokens (twice it) for a reply that still runs out.
+	DefaultMaxTokens = 16384
 
 	// maxConcurrentTitleGen bounds the number of in-flight background
 	// title-generation goroutines so a burst of new conversations cannot spawn

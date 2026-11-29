@@ -159,7 +159,8 @@ func runREPL(ctx context.Context, cfg REPLConfig, newService func(ModelEntry) Se
 // NewService replaces zero limits with the defaults.
 func (cfg REPLConfig) modelService(entry ModelEntry) Service {
 	return NewService(
-		llm.NewClientForProvider(entry.Provider, cfg.ProviderConfigs[entry.Provider], entry.ID),
+		llm.NewClientForProvider(entry.Provider, cfg.ProviderConfigs[entry.Provider], entry.ID,
+			llm.WithTimeout(CompletionTimeout)),
 		cfg.MCPClient, cfg.DB, ServiceConfig{
 			Provider:      entry.Provider.String(),
 			Model:         entry.ID,

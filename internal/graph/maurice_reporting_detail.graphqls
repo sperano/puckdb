@@ -96,7 +96,7 @@ type MauriceReportingTurn {
 	status: MauriceReportingTurnStatus!
 	"""Its messages are chat history (status SUCCEEDED); see MauriceReportingMessage.replayable."""
 	replayable: Boolean!
-	"""Bounded label of a failed or cancelled turn (timeout, cancelled, provider_error, tool_error, internal_error, abandoned, empty_answer)."""
+	"""Bounded label of a failed or cancelled turn (timeout, cancelled, provider_error, tool_error, internal_error, abandoned, empty_answer, answer_truncated)."""
 	errorClass: String
 	startedAt: Time!
 	"""Null while running."""

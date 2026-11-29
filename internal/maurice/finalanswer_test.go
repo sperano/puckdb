@@ -282,3 +282,143 @@ func TestPg_EmptyAnswerTurnIsStored(t *testing.T) {
 	assert.Equal(t, 2, pgCount(t, pool, `SELECT count(*) FROM maurice_llm_calls l JOIN maurice_conversations c ON c.id = l.conversation_id
 		WHERE c.user_id = $1 AND l.call_kind = 'forced_final' AND l.round_number IN (1, 2) AND l.instruction = $2`, user, emptyAnswerNudge))
 }
+
+// requestBudgets lists the MaxTokens of every request the mock received.
+func requestBudgets(m *mockLLMClient) []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	budgets := make([]int, 0, len(m.requests))
+	for _, req := range m.requests {
+		budgets = append(budgets, req.MaxTokens)
+	}
+	return budgets
+}
+
+// thinkingOnly is a reply that spent its whole budget before any answer
+// text: a thinking block has no Content, and the stop reason is max_tokens.
+func thinkingOnly(budget int) *llm.Response {
+	return &llm.Response{FinishReason: llm.FinishReasonMaxTokens, Usage: &llm.Usage{CompletionTokens: budget}}
+}
+
+// A reply with no text cut off at its budget is retried, with the nudge and
+// no tools, at twice the budget, and that retry's answer is the turn's.
+func TestChat_TruncatedEmptyAnswerRetriesWithLargerBudget(t *testing.T) {
+	db := newTestDB(t)
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		thinkingOnly(DefaultMaxTokens),
+		{Content: "Drop him.", FinishReason: "end_turn"},
+		{Content: "Title"},
+	}}
+
+	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	resp, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, err)
+	require.NoError(t, svc.Close())
+
+	assert.Equal(t, "Drop him.", resp.Content)
+	assert.Equal(t, []int{16384, 32768, titleMaxTokens}, requestBudgets(llmMock))
+	retry := llmMock.requests[1]
+	assert.Nil(t, retry.Tools, "the retry offers no tools")
+	assert.Equal(t, emptyAnswerNudge, retry.Messages[len(retry.Messages)-1].Content)
+	assert.Equal(t, TurnSucceeded, db.finishedTurns()[0].Status)
+}
+
+// A reply still cut off at maxAnswerTokens fails the turn as
+// answer_truncated at once: a third attempt at the same budget would end the
+// same way.
+func TestChat_TruncatedEmptyAnswerAtCapFailsAsAnswerTruncated(t *testing.T) {
+	db := newTestDB(t)
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		thinkingOnly(DefaultMaxTokens),
+		thinkingOnly(maxAnswerTokens),
+		{Content: "a third attempt must not be made"},
+	}}
+
+	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	_, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, svc.Close())
+
+	require.ErrorIs(t, err, ErrAnswerTruncated)
+	assert.Equal(t, ErrorClassAnswerTruncated, errorClass(err))
+	assert.Equal(t, []int{16384, 32768}, requestBudgets(llmMock), "two attempts, no title")
+	record := db.finishedTurns()[0]
+	assert.Equal(t, TurnFailed, record.Status)
+	assert.Equal(t, ErrorClassAnswerTruncated, record.ErrorClass)
+	assert.Equal(t, []CallKind{CallChatRound, CallForcedFinal}, callKinds(record.Calls))
+	assert.Empty(t, db.titleRecords())
+}
+
+// A configured budget already at or above maxAnswerTokens cannot grow, so a
+// truncated empty reply fails the turn without a retry.
+func TestChat_TruncatedEmptyAnswerAboveCapIsNotRetried(t *testing.T) {
+	db := newTestDB(t)
+	cfg := testConfig
+	cfg.MaxTokens = maxAnswerTokens + 1
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		thinkingOnly(cfg.MaxTokens),
+		{Content: "a retry must not be made"},
+	}}
+
+	svc := NewService(llmMock, newMockMCP(), db, cfg)
+	_, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, svc.Close())
+
+	require.ErrorIs(t, err, ErrAnswerTruncated)
+	assert.Equal(t, []int{maxAnswerTokens + 1}, requestBudgets(llmMock))
+}
+
+// The grown budget holds for every later attempt, and growth never passes
+// maxAnswerTokens; a last attempt cut off below the cap still fails as
+// answer_truncated.
+func TestChat_TruncatedBudgetGrowsUpToCapAndStays(t *testing.T) {
+	db := newTestDB(t)
+	cfg := testConfig
+	cfg.MaxTokens = maxAnswerTokens - 1
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		thinkingOnly(cfg.MaxTokens),
+		{Content: "", FinishReason: "end_turn"},
+		thinkingOnly(maxAnswerTokens),
+	}}
+
+	svc := NewService(llmMock, newMockMCP(), db, cfg)
+	_, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, svc.Close())
+
+	require.ErrorIs(t, err, ErrAnswerTruncated)
+	assert.Equal(t, []int{maxAnswerTokens - 1, maxAnswerTokens, maxAnswerTokens}, requestBudgets(llmMock))
+}
+
+// The last attempt decides the class: a blank reply with a normal stop
+// reason after a truncated one fails as empty_answer, and a blank reply that
+// never hit the limit keeps the configured budget on its retries.
+func TestChat_BlankLastAttemptAfterTruncationIsEmptyAnswer(t *testing.T) {
+	db := newTestDB(t)
+	llmMock := &mockLLMClient{responses: []*llm.Response{
+		{Content: "", FinishReason: "end_turn"},
+		thinkingOnly(DefaultMaxTokens),
+		{Content: "", FinishReason: "end_turn"},
+	}}
+
+	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	_, err := svc.Chat(context.Background(), ask("q"))
+	require.NoError(t, svc.Close())
+
+	require.ErrorIs(t, err, ErrEmptyAnswer)
+	assert.Equal(t, ErrorClassEmptyAnswer, db.finishedTurns()[0].ErrorClass)
+	assert.Equal(t, []int{16384, 16384, 32768}, requestBudgets(llmMock))
+}
+
+// PostgreSQL stores a turn that failed as answer_truncated.
+func TestPg_AnswerTruncatedTurnIsStored(t *testing.T) {
+	pool := openPgTestPool(t)
+	user := newPgUser(t, pool)
+	llmMock := &mockLLMClient{responses: []*llm.Response{thinkingOnly(DefaultMaxTokens), thinkingOnly(maxAnswerTokens)}}
+
+	svc := NewService(llmMock, newMockMCP(), NewPgDB(pool), testConfig)
+	_, err := svc.Chat(context.Background(), ChatRequest{UserID: user, Message: "q"})
+	require.NoError(t, svc.Close())
+	require.ErrorIs(t, err, ErrAnswerTruncated)
+
+	assert.Equal(t, 1, pgCount(t, pool, `SELECT count(*) FROM maurice_turns t JOIN maurice_conversations c ON c.id = t.conversation_id
+		WHERE c.user_id = $1 AND t.status = 'failed' AND t.error_class = 'answer_truncated'`, user))
+}

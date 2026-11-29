@@ -95,6 +95,10 @@ const (
 	// ErrorClassEmptyAnswer is a turn whose final response had no text in
 	// every attempt, the retries asking for it included (finalAnswer).
 	ErrorClassEmptyAnswer ErrorClass = "empty_answer"
+	// ErrorClassAnswerTruncated is a turn whose final response had no text
+	// and stopped at its token budget, the retries with a larger budget
+	// included (finalAnswer): it ran out of room, unlike ErrorClassEmptyAnswer.
+	ErrorClassAnswerTruncated ErrorClass = "answer_truncated"
 )
 
 // BeginTurnParams identifies a new turn.
