@@ -13,6 +13,8 @@ package agentloop
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/sperano/puckdb/internal/llm"
@@ -22,6 +24,18 @@ import (
 // negative. It was Maurice's default when the loop was extracted; Maurice
 // now always passes its own (maurice.DefaultMaxToolRounds).
 const DefaultMaxToolRounds = 10
+
+// maxTokensGrowth multiplies the token budget of a retry after a response
+// stopped at its budget (llm.FinishReasonMaxTokens) with an incomplete tool
+// call as its last content block: the model spent the whole budget forming
+// that call, so the same budget would cut it again.
+const maxTokensGrowth = 2
+
+// ErrToolCallTruncated is returned by Run when a response's last tool call
+// is still incomplete after retrying with a growing token budget up to
+// Config.MaxTokensCap: the caller's turn/run should fail instead of
+// executing a tool call built from partial arguments.
+var ErrToolCallTruncated = errors.New("tool call truncated at max tokens")
 
 // ToolExecutor resolves a single tool call.
 //
@@ -66,6 +80,14 @@ type Config struct {
 	MaxToolRounds int
 	MaxTokens     int
 	Temperature   *float64
+	// MaxTokensCap enables the truncated-tool-call retry: when a round's
+	// response stops at its token budget with an incomplete tool call as
+	// its last block, Run retries that round's completion with
+	// maxTokensGrowth times the previous budget, up to MaxTokensCap,
+	// before running any tool call from it. Zero (the default) disables
+	// the retry, so the loop runs the response's tool calls as returned,
+	// as it always did.
+	MaxTokensCap int
 }
 
 // Run drives the tool-use loop. The caller supplies the initial messages
@@ -109,19 +131,15 @@ func Run(ctx context.Context, client llm.Client, messages []llm.Message, exec To
 			}, err
 		}
 
-		req := &llm.Request{
-			Messages:    history,
-			Tools:       cfg.Tools,
-			MaxTokens:   cfg.MaxTokens,
-			Temperature: cfg.Temperature,
-		}
-
-		resp, err := client.Complete(ctx, req)
+		resp, attemptUsage, err := completeWithBudgetRetry(ctx, client, history, cfg)
+		// Bill every attempt's usage, including a discarded truncated one:
+		// the provider spent those tokens even though the response is not
+		// used.
+		usage.Add(&attemptUsage)
 		if err != nil {
 			// Return partial result so callers can bill accumulated usage from
-			// prior rounds even when this round's completion fails. Usage from
-			// the failing round itself is not included because the provider
-			// did not return a response.
+			// prior rounds (and any attempt of this one) even when this
+			// round's completion fails.
 			return &Result{
 				Final:    lastResp,
 				Messages: history,
@@ -131,7 +149,6 @@ func Run(ctx context.Context, client llm.Client, messages []llm.Message, exec To
 			}, fmt.Errorf("LLM completion (round %d): %w", round, err)
 		}
 		lastResp = resp
-		usage.Add(resp.Usage)
 
 		if !resp.HasToolCalls() {
 			return &Result{
@@ -179,4 +196,49 @@ func Run(ctx context.Context, client llm.Client, messages []llm.Message, exec To
 		Usage:    usage,
 		Rounds:   cfg.MaxToolRounds,
 	}, nil
+}
+
+// completeWithBudgetRetry calls client.Complete, retrying with a larger
+// token budget while the response is a truncatedToolCall, up to
+// cfg.MaxTokensCap (Config.MaxTokensCap <= 0 disables the retry: the first
+// response is returned as-is, truncated tool call included, matching Run's
+// behavior before the retry existed). It returns the usable response and
+// the summed usage of every attempt it made, or ErrToolCallTruncated if the
+// last attempt, at or above the cap, is still a truncated tool call.
+func completeWithBudgetRetry(ctx context.Context, client llm.Client, history []llm.Message, cfg Config) (*llm.Response, llm.Usage, error) {
+	budget := cfg.MaxTokens
+	var usage llm.Usage
+	for {
+		resp, err := client.Complete(ctx, &llm.Request{
+			Messages:    history,
+			Tools:       cfg.Tools,
+			MaxTokens:   budget,
+			Temperature: cfg.Temperature,
+		})
+		if err != nil {
+			return nil, usage, err
+		}
+		usage.Add(resp.Usage)
+		if cfg.MaxTokensCap <= 0 || !truncatedToolCall(resp) {
+			return resp, usage, nil
+		}
+		if budget >= cfg.MaxTokensCap {
+			return nil, usage, fmt.Errorf("%w: budget %d", ErrToolCallTruncated, budget)
+		}
+		budget = min(budget*maxTokensGrowth, cfg.MaxTokensCap)
+	}
+}
+
+// truncatedToolCall reports whether resp stopped at its token budget
+// (llm.Response.Truncated) with an incomplete tool call as its last content
+// block: the model spent the budget mid-call, so the call's arguments
+// stopped short of valid JSON. A response that stopped at its budget right
+// after fully forming its last tool call is not truncated by this
+// definition — its arguments parse as complete JSON — so it runs normally.
+func truncatedToolCall(resp *llm.Response) bool {
+	if !resp.Truncated() || !resp.HasToolCalls() {
+		return false
+	}
+	last := resp.ToolCalls[len(resp.ToolCalls)-1]
+	return !json.Valid([]byte(last.Function.Arguments))
 }

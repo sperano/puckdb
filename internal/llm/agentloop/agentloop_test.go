@@ -464,3 +464,144 @@ func TestRun_PassesToolsAndTemperature(t *testing.T) {
 	require.NotNil(t, got.Temperature)
 	assert.InDelta(t, temp, *got.Temperature, 0)
 }
+
+// truncatedToolCallResp is a response that stopped at its token budget
+// mid tool call: its last tool call's arguments are not valid JSON.
+func truncatedToolCallResp(name, id string) *llm.Response {
+	return &llm.Response{
+		ToolCalls: []llm.ToolCall{{
+			ID:       id,
+			Type:     "function",
+			Function: llm.ToolCallFunction{Name: name, Arguments: `{"season": 2024, "team"`},
+		}},
+		FinishReason: llm.FinishReasonMaxTokens,
+		Usage:        &llm.Usage{PromptTokens: 5, CompletionTokens: 3, TotalTokens: 8},
+	}
+}
+
+// completeToolCallRespMaxTokens is a response whose last (and only) tool
+// call is fully formed even though the model also stopped at its token
+// budget: FinishReasonMaxTokens with complete arguments.
+func completeToolCallRespMaxTokens(name, id string) *llm.Response {
+	resp := toolCallResp(name, id)
+	resp.FinishReason = llm.FinishReasonMaxTokens
+	return resp
+}
+
+func TestRun_TruncatedToolCall_RetriesWithLargerBudgetThenRuns(t *testing.T) {
+	client := &scriptedClient{
+		responses: []*llm.Response{
+			truncatedToolCallResp("get_recent_form", "c1"),
+			toolCallResp("get_recent_form", "c1"), // retry: complete call
+			textResp("done"),
+		},
+	}
+
+	var execCalls []string
+	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+		execCalls = append(execCalls, call.Function.Name)
+		return "{\"ok\":true}", nil
+	}
+
+	res, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 400},
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, "done", res.Final.Content)
+	assert.Equal(t, []string{"get_recent_form"}, execCalls, "the truncated attempt must not be run")
+	require.Len(t, client.requests, 3)
+	assert.Equal(t, 100, client.requests[0].MaxTokens)
+	assert.Equal(t, 200, client.requests[1].MaxTokens, "retry doubles the budget")
+	assert.Equal(t, 0, res.Audit[0].Round)
+	// Usage from the discarded truncated attempt is still billed.
+	assert.Equal(t, 8+8+14, res.Usage.TotalTokens)
+}
+
+func TestRun_TruncatedToolCall_FailsAtCap(t *testing.T) {
+	client := &scriptedClient{
+		responses: []*llm.Response{
+			truncatedToolCallResp("get_recent_form", "c1"),
+			truncatedToolCallResp("get_recent_form", "c1"),
+		},
+	}
+
+	var execCalls []string
+	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+		execCalls = append(execCalls, call.Function.Name)
+		return "{\"ok\":true}", nil
+	}
+
+	res, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 200},
+	)
+
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrToolCallTruncated))
+	assert.Empty(t, execCalls, "a tool call still truncated at the cap must never run")
+	assert.Equal(t, 2, client.calls)
+	assert.Equal(t, 200, client.requests[1].MaxTokens, "retry budget is capped at MaxTokensCap")
+	assert.Nil(t, res.Final)
+}
+
+func TestRun_CompleteToolCallAtMaxTokens_NotAffected(t *testing.T) {
+	client := &scriptedClient{
+		responses: []*llm.Response{
+			completeToolCallRespMaxTokens("get_recent_form", "c1"),
+			textResp("done"),
+		},
+	}
+
+	var execCalls []string
+	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+		execCalls = append(execCalls, call.Function.Name)
+		return "{\"ok\":true}", nil
+	}
+
+	res, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 5, MaxTokens: 100, MaxTokensCap: 400},
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, "done", res.Final.Content)
+	assert.Equal(t, []string{"get_recent_form"}, execCalls, "a complete tool call runs even at a max_tokens stop reason")
+	require.Len(t, client.requests, 2)
+	assert.Equal(t, 100, client.requests[0].MaxTokens, "no retry: the call was never truncated")
+}
+
+func TestRun_TruncatedToolCall_IgnoredWhenCapDisabled(t *testing.T) {
+	client := &scriptedClient{
+		responses: []*llm.Response{truncatedToolCallResp("get_recent_form", "c1")},
+	}
+
+	var execCalls []string
+	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+		execCalls = append(execCalls, call.Function.Name)
+		return "{\"ok\":true}", nil
+	}
+
+	res, err := Run(
+		context.Background(),
+		client,
+		[]llm.Message{{Role: "user", Content: "how is he playing"}},
+		exec,
+		Config{MaxToolRounds: 1, MaxTokens: 100}, // MaxTokensCap unset: feature off
+	)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"get_recent_form"}, execCalls, "pre-existing behavior is kept when the retry is not enabled")
+	assert.Equal(t, 1, client.calls)
+	assert.Equal(t, res.Final, client.responses[0])
+}
