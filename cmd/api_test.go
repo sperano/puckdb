@@ -119,6 +119,19 @@ func newTestAPIRouter() http.Handler {
 	return setupAPIRouter(nil, &graph.Resolver{}, appSessions{filter: passThrough, resolve: passThrough}, apiAuth{})
 }
 
+func TestAPIRouterReturnsContainerTag(t *testing.T) {
+	previous := config.BuildNumber
+	config.BuildNumber = "v2026.11.30"
+	t.Cleanup(func() { config.BuildNumber = previous })
+
+	recorder := httptest.NewRecorder()
+	newTestAPIRouter().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, buildPath, nil))
+
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, "text/plain; charset=utf-8", recorder.Header().Get("Content-Type"))
+	assert.Equal(t, "v2026.11.30", recorder.Body.String())
+}
+
 // TestAPIRouterRecoversHandlerPanics answers 500 for a panicking route
 // instead of letting the panic reach net/http, which drops the connection
 // and logs outside zerolog, and logs the panic as one zerolog line: with
