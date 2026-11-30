@@ -16,7 +16,20 @@ const countSimResearchPlayerNameMatches = `-- name: CountSimResearchPlayerNameMa
 SELECT COUNT(*)::INT AS matches
 FROM players p
 WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE $1::TEXT
+  AND (EXISTS (
+        SELECT 1 FROM game_skater_stats s JOIN games g ON g.id = s.game_id
+        WHERE s.player_id = p.id AND g.game_type = 'regular_season'
+          AND g.game_date < $2::DATE)
+    OR EXISTS (
+        SELECT 1 FROM game_goalie_stats gs JOIN games g ON g.id = gs.game_id
+        WHERE gs.player_id = p.id AND g.game_type = 'regular_season'
+          AND g.game_date < $2::DATE))
 `
+
+type CountSimResearchPlayerNameMatchesParams struct {
+	Pattern    string      `json:"pattern"`
+	BeforeDate pgtype.Date `json:"before_date"`
+}
 
 // Point-in-time reads behind the simulation's research tools (wiki
 // puckdb/simulation.md > "Research tools"). before_date is always the
@@ -28,10 +41,13 @@ WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE $1::TEXT
 // Nothing here reads player_season_totals, player_awards, Edge or landing
 // data.
 // CountSimResearchPlayerNameMatches counts the players whose normalized
-// "first last" name matches pattern, so the search can refuse a name too
-// vague to rank (searchMaxNameMatches) instead of truncating it.
-func (q *Queries) CountSimResearchPlayerNameMatches(ctx context.Context, pattern string) (int32, error) {
-	row := q.db.QueryRow(ctx, countSimResearchPlayerNameMatches, pattern)
+// "first last" name matches pattern and who have a regular-season
+// box-score row before before_date (the players SearchSimResearchPlayers
+// ranks), so the search can refuse a name too vague to rank
+// (searchMaxNameMatches) instead of truncating it, and its count never
+// reveals a player who has not played yet.
+func (q *Queries) CountSimResearchPlayerNameMatches(ctx context.Context, arg CountSimResearchPlayerNameMatchesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countSimResearchPlayerNameMatches, arg.Pattern, arg.BeforeDate)
 	var matches int32
 	err := row.Scan(&matches)
 	return matches, err

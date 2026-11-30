@@ -103,7 +103,9 @@ func TestResearchQueriesUseTheTurnHorizon(t *testing.T) {
 
 	_, err := r.run(ctx, SearchPlayerArgs{Name: "O_Réi%"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{`%o\_rei\%%`}, q.countParams)
+	assert.Equal(t, []sqlcdb.CountSimResearchPlayerNameMatchesParams{{
+		Pattern: `%o\_rei\%%`, BeforeDate: asOf,
+	}}, q.countParams)
 	assert.Equal(t, []sqlcdb.SearchSimResearchPlayersParams{{
 		Pattern: `%o\_rei\%%`, BeforeDate: asOf, MaxRows: defaultSearchRows,
 	}}, q.searchParams)
@@ -349,7 +351,7 @@ func TestResearchTurnOutcomes(t *testing.T) {
 	got = turn.execute(context.Background(), StandingsAsOfArgs{}, &failed)
 	assert.Equal(t, researchQueryFailed, got, "the database error never reaches the model")
 	assert.Equal(t, researchQueryFailed, failed.Result)
-	assert.Equal(t, "simulation: research standings: research db down", failed.FailureReason)
+	assert.Equal(t, researchFailureKind, failed.FailureReason, "nor the stored failure reason the turn feed serves")
 	assert.Equal(t, ToolCallOutcomeUnhandled, failed.Outcome)
 
 	for budget.researchCalls < MaxResearchCallsPerTurn {

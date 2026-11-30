@@ -14,9 +14,10 @@ import (
 )
 
 // researchQueries is what the research tools read (sim_research.sql). Every
-// query takes the turn's sim date as its horizon.
+// query reading games or standings takes the turn's sim date as its
+// horizon; the team abbreviations and player lookups read no games.
 type researchQueries interface {
-	CountSimResearchPlayerNameMatches(ctx context.Context, pattern string) (int32, error)
+	CountSimResearchPlayerNameMatches(ctx context.Context, arg sqlcdb.CountSimResearchPlayerNameMatchesParams) (int32, error)
 	SearchSimResearchPlayers(ctx context.Context, arg sqlcdb.SearchSimResearchPlayersParams) ([]sqlcdb.SearchSimResearchPlayersRow, error)
 	ListSimResearchSkaterGameLog(ctx context.Context, arg sqlcdb.ListSimResearchSkaterGameLogParams) ([]sqlcdb.ListSimResearchSkaterGameLogRow, error)
 	ListSimResearchGoalieGameLog(ctx context.Context, arg sqlcdb.ListSimResearchGoalieGameLogParams) ([]sqlcdb.ListSimResearchGoalieGameLogRow, error)

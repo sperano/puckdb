@@ -2,8 +2,11 @@ package simulation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/llm"
 	"github.com/sperano/puckdb/internal/metrics"
 )
@@ -90,15 +93,41 @@ type researchTurn struct {
 }
 
 // researchQueryFailed is the tool result of a failed research query: the
-// cause (a database error) stays in failure_reason and never reaches the
-// model or the result column.
+// cause (a database error) never reaches the model or the result column.
 const researchQueryFailed = "error: research query failed; try again later in the turn or carry on without it"
+
+// Failure kinds a failed research query stores in failure_reason, which
+// the GraphQL sim turn feed serves: a bounded label, never the database
+// error's text (the full error goes to the log).
+const (
+	researchFailureKind         = "research query failed"
+	researchFailureKindCanceled = researchFailureKind + ": canceled"
+	researchFailureKindTimeout  = researchFailureKind + ": timeout"
+	researchFailureKindSQLState = researchFailureKind + ": SQLSTATE "
+)
+
+// researchFailureReason is the failure_reason of a failed research query:
+// its cancellation, timeout or SQLSTATE, else researchFailureKind.
+func researchFailureReason(err error) string {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return researchFailureKindCanceled
+	case errors.Is(err, context.DeadlineExceeded):
+		return researchFailureKindTimeout
+	case errors.As(err, &pgErr):
+		return researchFailureKindSQLState + pgErr.Code
+	default:
+		return researchFailureKind
+	}
+}
 
 // execute answers one research call, filling capture's outcome and
 // result. An argument error (or the spent budget) is a
 // validation_rejected call the model can correct; a failed query is an
-// unhandled one, answered with researchQueryFailed and its cause kept in
-// failure_reason only. Neither aborts the turn.
+// unhandled one, answered with researchQueryFailed, its failure_reason a
+// bounded kind (researchFailureReason) and its error logged. Neither
+// aborts the turn.
 func (t *researchTurn) execute(ctx context.Context, act researchAction, capture *ToolCallCapture) string {
 	if err := t.budget.admitResearch(); err != nil {
 		return t.reject(capture, metrics.SimFailureValidation, ToolCallOutcomeValidationRejected, err)
@@ -112,7 +141,11 @@ func (t *researchTurn) execute(ctx context.Context, act researchAction, capture 
 	case isResearchArgError(err):
 		return t.reject(capture, metrics.SimFailureValidation, ToolCallOutcomeValidationRejected, err)
 	default:
-		t.reject(capture, metrics.SimFailureToolUseFailure, ToolCallOutcomeUnhandled, err)
+		// The executor also runs outside an activity context, so it logs
+		// through zerolog rather than activity.GetLogger.
+		log.Warn().Err(err).Str("tool", act.ToolName()).Str("provider", t.agentCfg.Provider).
+			Str("model", t.agentCfg.Model).Msg("simulation: research query failed")
+		t.reject(capture, metrics.SimFailureToolUseFailure, ToolCallOutcomeUnhandled, errors.New(researchFailureReason(err)))
 		capture.Result = researchQueryFailed
 		return capture.Result
 	}

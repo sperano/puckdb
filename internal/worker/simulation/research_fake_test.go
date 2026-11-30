@@ -24,7 +24,7 @@ type researchQueriesFake struct {
 	err           error
 
 	calls        []string
-	countParams  []string
+	countParams  []sqlcdb.CountSimResearchPlayerNameMatchesParams
 	searchParams []sqlcdb.SearchSimResearchPlayersParams
 	totalsParams []sqlcdb.ListSimResearchSkaterTotalsParams
 	seasonParams []sqlcdb.ListSimResearchSkaterSeasonsParams
@@ -38,8 +38,8 @@ func (f *researchQueriesFake) record(name string) error {
 	return f.err
 }
 
-func (f *researchQueriesFake) CountSimResearchPlayerNameMatches(_ context.Context, pattern string) (int32, error) {
-	f.countParams = append(f.countParams, pattern)
+func (f *researchQueriesFake) CountSimResearchPlayerNameMatches(_ context.Context, arg sqlcdb.CountSimResearchPlayerNameMatchesParams) (int32, error) {
+	f.countParams = append(f.countParams, arg)
 	return f.nameMatches, f.record("count_name_matches")
 }
 

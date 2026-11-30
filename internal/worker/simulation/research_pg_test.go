@@ -14,8 +14,10 @@ import (
 // player and team except the sim-date debutant (rsLateDebut) has a game
 // the day before the sim date or earlier (visible); they also have one on
 // the sim date or after it (hidden), plus older and preseason games where
-// a tool reads them. Every stat column of a visible row has its own
-// non-zero value, so a column read in place of another shows.
+// a tool reads them. Every stat column of a visible current-season row
+// (the goalie's decisions included: a win, a regulation loss and an
+// overtime loss) has its own non-zero value, so a column read in place of
+// another shows; the prior seasons' goalie row has only a win.
 const (
 	rsAsOf = "2024-11-15"
 
@@ -24,6 +26,7 @@ const (
 	rsVAN = 30
 
 	rsGameNov10    = 2024020001 // EDM 4-1 CGY
+	rsGameNov12    = 2024020005 // CGY 5-2 EDM
 	rsGameNov14    = 2024020002 // CGY 3-2 EDM in OT
 	rsGameSimDay   = 2024020003 // EDM 9-0 VAN, on the sim date
 	rsGameNov16    = 2024020004 // VAN 1-7 EDM, after it
@@ -72,6 +75,7 @@ func newSeededResearchFixture(t *testing.T) (researcher, *simfixtures.Seeder) {
 		home_team_id, away_team_id, home_team_score, away_team_score)
 		VALUES ($1, $2, $3::game_type, $4::date, 'OFF', $5::period_type, $6, $7, $8, $9)`
 	seed.Exec(game, rsGameNov10, resSeason, "regular_season", "2024-11-10", "REG", rsEDM, rsCGY, 4, 1)
+	seed.Exec(game, rsGameNov12, resSeason, "regular_season", "2024-11-12", "REG", rsCGY, rsEDM, 5, 2)
 	seed.Exec(game, rsGameNov14, resSeason, "regular_season", "2024-11-14", "OT", rsCGY, rsEDM, 3, 2)
 	seed.Exec(game, rsGameSimDay, resSeason, "regular_season", rsAsOf, "REG", rsEDM, rsVAN, 9, 0)
 	seed.Exec(game, rsGameNov16, resSeason, "regular_season", "2024-11-16", "REG", rsVAN, rsEDM, 1, 7)
@@ -99,6 +103,7 @@ func newSeededResearchFixture(t *testing.T) (researcher, *simfixtures.Seeder) {
 		goals_against, shots_against, saves, toi_seconds)
 		VALUES ($1, $2, $3, $4, 74, $5::goalie_decision, $6, $7, $8, $9)`
 	seed.Exec(goalie, rsGameNov10, rsGoalie, rsEDM, true, "W", 1, 30, 29, rsGoalieTOISec)
+	seed.Exec(goalie, rsGameNov12, rsGoalie, rsEDM, false, "L", 5, 28, 23, rsGoalieTOISec)
 	seed.Exec(goalie, rsGameNov14, rsGoalie, rsEDM, false, "OTL", 3, 25, 22, rsGoalieOTSec)
 	seed.Exec(goalie, rsGamePrev, rsGoalie, rsEDM, true, "W", 1, 25, 24, rsGoalieTOISec)
 	seed.Exec(goalie, rsGameSimDay, rsGoalie, rsEDM, true, "W", 0, 20, 20, rsGoalieTOISec)
@@ -148,6 +153,33 @@ func TestSearchPlayerFindsAnActivePlayerAmongManyNameMatches(t *testing.T) {
 		runResearch(t, r, SearchPlayerArgs{Name: "traded"}))
 }
 
+// search_player counts toward its vague-name limit only the name matches
+// with a game before the sim date: namesakes whose first game is on the
+// sim date neither count nor show in the refusal, and one more played
+// namesake past the limit is refused with the played count.
+func TestSearchPlayerCountsOnlyPlayedNameMatches(t *testing.T) {
+	t.Parallel()
+	r, seed := newSeededResearchFixture(t)
+	namesakes := func(from, n int, gameID int64) {
+		seed.Exec(`INSERT INTO players (id, first_name, last_name, first_name_normalized, last_name_normalized, position)
+			SELECT $1::int + i, 'Traded', 'Bbb' || ($1::int + i), 'traded', 'bbb' || ($1::int + i), 'C' FROM generate_series(1, $2::int) i`, from, n)
+		seed.Exec(`INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position, goals, assists,
+			plus_minus, penalty_minutes, power_play_points, shots_on_goal, toi_seconds)
+			SELECT $3::bigint, $1::int + i, $4::bigint, true, 1, 'C', 0, 0, 0, 0, 0, 0, 0 FROM generate_series(1, $2::int) i`,
+			from, n, gameID, rsCGY)
+	}
+	// Traded Guy plus these: exactly the limit of played matches.
+	namesakes(10000, searchMaxNameMatches-1, rsGameNov10)
+	namesakes(20000, 50, rsGameSimDay)
+	_, err := r.run(context.Background(), SearchPlayerArgs{Name: "traded"})
+	require.NoError(t, err, "the sim-date debutants are not counted")
+
+	namesakes(30000, 1, rsGameNov10)
+	_, err = r.run(context.Background(), SearchPlayerArgs{Name: "traded"})
+	require.EqualError(t, err, `name "traded" matches 1001 players, more than 1000: give more of the name`)
+	assert.True(t, isResearchArgError(err))
+}
+
 // player_game_log lists this season's regular-season games before the
 // sim date: not the sim date's, the next day's, the preseason's or a
 // previous season's.
@@ -160,6 +192,7 @@ func TestPlayerGameLogSeesOnlyGamesBeforeTheSimDate(t *testing.T) {
 		runResearch(t, r, PlayerGameLogArgs{PlayerID: rsMcDavid}))
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "player_id": 201, "player": "Stuart Skinner", "position": "G", "games": [
 		{"date": "2024-11-14", "opponent": "CGY", "home": false, "decision": "OTL", "shots_against": 25, "saves": 22, "ga": 3, "toi": "65:00"},
+		{"date": "2024-11-12", "opponent": "CGY", "home": false, "decision": "L", "shots_against": 28, "saves": 23, "ga": 5, "toi": "60:00"},
 		{"date": "2024-11-10", "opponent": "CGY", "home": true, "decision": "W", "shots_against": 30, "saves": 29, "ga": 1, "toi": "60:00"}]}`,
 		runResearch(t, r, PlayerGameLogArgs{PlayerID: rsGoalie}))
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "player_id": 102, "player": "Rookie Later", "position": "C", "games": []}`,
@@ -177,8 +210,8 @@ func TestPlayerStatsToDateSeesOnlyGamesBeforeTheSimDate(t *testing.T) {
 		 "season": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 1, "pim": 4, "ppp": 3, "sog": 8, "toi_per_game": "21:32"},
 		 "recent": {"gp": 1, "g": 0, "a": 2, "pts": 2, "plus_minus": -1, "pim": 0, "ppp": 2, "sog": 3, "toi_per_game": "20:59"}},
 		{"id": 201, "name": "Stuart Skinner", "position": "G",
-		 "season": {"gp": 2, "w": 1, "l": 0, "otl": 1, "ga": 4, "gaa": 1.92, "sv_pct": 0.927},
-		 "recent": {"gp": 1, "w": 0, "l": 0, "otl": 1, "ga": 3, "gaa": 2.77, "sv_pct": 0.88}},
+		 "season": {"gp": 3, "w": 1, "l": 1, "otl": 1, "ga": 9, "gaa": 2.92, "sv_pct": 0.892},
+		 "recent": {"gp": 2, "w": 0, "l": 1, "otl": 1, "ga": 8, "gaa": 3.84, "sv_pct": 0.849}},
 		{"id": 102, "name": "Rookie Later", "position": "C",
 		 "season": {"gp": 0, "g": 0, "a": 0, "pts": 0, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"},
 		 "recent": {"gp": 0, "g": 0, "a": 0, "pts": 0, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}}]}`,
@@ -193,6 +226,7 @@ func TestTeamScheduleHidesResultsFromTheSimDateOn(t *testing.T) {
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "team_id": 10, "team": "EDM",
 		"played": [
 			{"date": "2024-11-14", "opponent": "CGY", "home": false, "result": "L", "score": "2-3", "ended": "OT"},
+			{"date": "2024-11-12", "opponent": "CGY", "home": false, "result": "L", "score": "2-5", "ended": "REG"},
 			{"date": "2024-11-10", "opponent": "CGY", "home": true, "result": "W", "score": "4-1", "ended": "REG"}],
 		"scheduled": [
 			{"date": "2024-11-15", "opponent": "VAN", "home": true},
@@ -229,8 +263,8 @@ func TestFreeAgentsSeeOnlyGamesBeforeTheSimDate(t *testing.T) {
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "position": "G", "sort_by": "wins", "window": "recent",
 		"recent_days": 3, "total_matches": 1, "offset": 0, "players": [
 		{"id": 201, "name": "Stuart Skinner", "position": "G",
-		 "season": {"gp": 2, "w": 1, "l": 0, "otl": 1, "ga": 4, "gaa": 1.92, "sv_pct": 0.927},
-		 "recent": {"gp": 1, "w": 0, "l": 0, "otl": 1, "ga": 3, "gaa": 2.77, "sv_pct": 0.88}}]}`,
+		 "season": {"gp": 3, "w": 1, "l": 1, "otl": 1, "ga": 9, "gaa": 2.92, "sv_pct": 0.892},
+		 "recent": {"gp": 2, "w": 0, "l": 1, "otl": 1, "ga": 8, "gaa": 3.84, "sv_pct": 0.849}}]}`,
 		runResearch(t, r, FreeAgentsArgs{Position: "G", Window: strPtr("recent"), RecentDays: ptr64(3)}))
 }
 

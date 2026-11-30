@@ -9,12 +9,23 @@
 -- data.
 
 -- CountSimResearchPlayerNameMatches counts the players whose normalized
--- "first last" name matches pattern, so the search can refuse a name too
--- vague to rank (searchMaxNameMatches) instead of truncating it.
+-- "first last" name matches pattern and who have a regular-season
+-- box-score row before before_date (the players SearchSimResearchPlayers
+-- ranks), so the search can refuse a name too vague to rank
+-- (searchMaxNameMatches) instead of truncating it, and its count never
+-- reveals a player who has not played yet.
 -- name: CountSimResearchPlayerNameMatches :one
 SELECT COUNT(*)::INT AS matches
 FROM players p
-WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE sqlc.arg('pattern')::TEXT;
+WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE sqlc.arg('pattern')::TEXT
+  AND (EXISTS (
+        SELECT 1 FROM game_skater_stats s JOIN games g ON g.id = s.game_id
+        WHERE s.player_id = p.id AND g.game_type = 'regular_season'
+          AND g.game_date < sqlc.arg('before_date')::DATE)
+    OR EXISTS (
+        SELECT 1 FROM game_goalie_stats gs JOIN games g ON g.id = gs.game_id
+        WHERE gs.player_id = p.id AND g.game_type = 'regular_season'
+          AND g.game_date < sqlc.arg('before_date')::DATE));
 
 -- SearchSimResearchPlayers returns the players whose normalized "first
 -- last" name matches pattern (a LIKE pattern the caller escapes) and who

@@ -94,7 +94,9 @@ func (r researcher) searchPlayer(ctx context.Context, a SearchPlayerArgs) (strin
 		return "", err
 	}
 	pattern := "%" + escapeLike(matching.NormalizeName(name)) + "%"
-	matches, err := r.q.CountSimResearchPlayerNameMatches(ctx, pattern)
+	matches, err := r.q.CountSimResearchPlayerNameMatches(ctx, sqlcdb.CountSimResearchPlayerNameMatchesParams{
+		Pattern: pattern, BeforeDate: r.asOf,
+	})
 	if err != nil {
 		return "", fmt.Errorf("simulation: research count name matches: %w", err)
 	}
