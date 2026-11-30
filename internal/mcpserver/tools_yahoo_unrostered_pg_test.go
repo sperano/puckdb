@@ -125,15 +125,16 @@ func seedUnrosteredFixture(t *testing.T, pool *pgxpool.Pool) {
 
 // seedUnrosteredSkaterStats: Free scores 1 goal in each counted game (early,
 // outside, window, as-of) and 10 in each left-out one (after, playoff,
-// another season's); Owned scores in the as-of game. Scorer has more points
-// than Free but fewer goals, so only the points sort puts him first;
-// Noyahoo outscores everyone.
+// another season's); his window game has 1 power-play goal and 2
+// power-play points, so the two sums differ. Owned scores in the as-of
+// game. Scorer has more points than Free but fewer goals, so only the points
+// sort puts him first; Noyahoo outscores everyone.
 func seedUnrosteredSkaterStats(exec func(string, ...any)) {
 	exec(`INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position, goals, assists, points,
 		plus_minus, penalty_minutes, power_play_goals, power_play_points, shots_on_goal, hits, blocked_shots, toi_seconds) VALUES
 		($1, $8, $11, TRUE, 9, 'C', 1, 0, 1, 0, 0, 0, 0, 2, 0, 0, 900),
 		($2, $8, $11, TRUE, 9, 'C', 1, 0, 1, 0, 0, 0, 0, 2, 0, 0, 900),
-		($3, $8, $11, TRUE, 9, 'C', 1, 1, 2, 0, 0, 1, 1, 3, 0, 0, 900),
+		($3, $8, $11, TRUE, 9, 'C', 1, 1, 2, 0, 0, 1, 2, 3, 0, 0, 900),
 		($4, $8, $11, TRUE, 9, 'C', 1, 0, 1, 0, 0, 0, 0, 3, 0, 0, 900),
 		($5, $8, $11, TRUE, 9, 'C', 10, 0, 10, 0, 0, 10, 10, 10, 0, 0, 900),
 		($6, $8, $11, TRUE, 9, 'C', 10, 0, 10, 0, 0, 10, 10, 10, 0, 0, 900),
@@ -148,7 +149,8 @@ func seedUnrosteredSkaterStats(exec func(string, ...any)) {
 
 // seedUnrosteredGoalieStats: Goalie starts early (W, 2 GA on 30) and in the
 // window (L, 4 GA on 25), relieves in the as-of game under the minimum, and
-// wins after the as-of day and in another season's game. Dropped wins the
+// wins after the as-of day, in a playoff game inside the window and in
+// another season's game. Dropped wins the
 // early game (5 GA on 10) and the as-of game, so it has the most wins at a
 // lower save percentage than Goalie; Ahead has Goalie's one win at a lower
 // save percentage and a name sorting first; Noyahoo has the most wins.
@@ -165,10 +167,12 @@ func seedUnrosteredGoalieStats(exec func(string, ...any)) {
 		($12, $8, $9, TRUE, 32, 'W', TRUE, 20, 15, 5, $10),
 		($1, $13, $9, TRUE, 33, 'W', TRUE, 30, 30, 0, $10),
 		($2, $13, $9, TRUE, 33, 'W', TRUE, 30, 30, 0, $10),
-		($3, $13, $9, TRUE, 33, 'W', TRUE, 30, 30, 0, $10)`,
+		($3, $13, $9, TRUE, 33, 'W', TRUE, 30, 30, 0, $10),
+		($14, $6, $9, TRUE, 30, 'W', TRUE, 40, 40, 0, $10)`,
 		pgUnrosteredGameEarly, pgUnrosteredGameWindow, pgUnrosteredGameAsOf, pgUnrosteredGameAfter, pgUnrosteredGameOther,
 		pgUnrosteredFreeGoalie, pgUnrosteredDroppedGoal, pgUnrosteredAheadGoalie, pgUnrosteredNHLTeam,
-		pgUnrosteredFullGameTOI, pgUnrosteredReliefTOI, pgUnrosteredGameOutside, pgUnrosteredNoYahooGoal)
+		pgUnrosteredFullGameTOI, pgUnrosteredReliefTOI, pgUnrosteredGameOutside, pgUnrosteredNoYahooGoal,
+		pgUnrosteredGamePlayoff)
 }
 
 func openUnrosteredFixture(t *testing.T) *sqlcdb.Queries {
@@ -197,12 +201,13 @@ func TestGetUnrosteredSkatersCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	assert.Equal(t, int64(4), free.Goals)
 	assert.Equal(t, int64(5), free.Points)
 	assert.Equal(t, int64(10), free.SOG)
-	assert.Equal(t, int64(1), free.Ppg)
+	assert.Equal(t, int64(1), free.Ppg, "power-play goals, not points")
+	assert.Equal(t, int64(2), free.PPP)
 	assert.Equal(t, int64(2), free.RecentGp, "the window's first day and the as-of day")
 	assert.Equal(t, int64(2), free.RecentGoals)
 	assert.Equal(t, int64(1), free.RecentAssists)
 	assert.Equal(t, int64(3), free.RecentPoints)
-	assert.Equal(t, int64(1), free.RecentPpp)
+	assert.Equal(t, int64(2), free.RecentPpp)
 	assert.Equal(t, int64(6), free.RecentSog)
 }
 
@@ -222,7 +227,7 @@ func TestGetUnrosteredGoaliesCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	assert.Equal(t, "0.800", numericText(t, dropped.SvPct))
 	assert.Equal(t, int64(1), dropped.RecentGp)
 
-	assert.Equal(t, int64(2), goalie.Gp, "the relief stint, the game after the as-of day and another season's are left out")
+	assert.Equal(t, int64(2), goalie.Gp, "the relief stint, the game after the as-of day, the playoff game and another season's are left out")
 	assert.Equal(t, int64(1), goalie.Wins)
 	assert.Equal(t, int64(1), goalie.Losses)
 	assert.Equal(t, int64(6), goalie.Ga)
@@ -230,7 +235,7 @@ func TestGetUnrosteredGoaliesCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	assert.Equal(t, int64(55), goalie.ShotsAgainst)
 	assert.Equal(t, "3.00", numericText(t, goalie.GAA))
 	assert.Equal(t, "0.891", numericText(t, goalie.SvPct))
-	assert.Equal(t, int64(1), goalie.RecentGp)
+	assert.Equal(t, int64(1), goalie.RecentGp, "the playoff game in the window is left out")
 	assert.Equal(t, int64(0), goalie.RecentWins)
 	assert.Equal(t, int64(4), goalie.RecentGa)
 	assert.Equal(t, int64(21), goalie.RecentSaves)
