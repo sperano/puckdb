@@ -22,6 +22,8 @@ import (
 const (
 	pgUnrosteredLeague      int32 = 990791
 	pgUnrosteredLeagueKey         = "466.l.990791"
+	pgUnrosteredOtherLeague int32 = 990792
+	pgUnrosteredOtherKey          = "466.l.990792"
 	pgUnrosteredTeam        int32 = 1
 	pgUnrosteredSeason      int32 = 30083009
 	pgUnrosteredOtherSeason int32 = 30093010
@@ -60,7 +62,7 @@ func cleanupUnrosteredFixture(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `DELETE FROM games WHERE id = ANY($1)`, pgUnrosteredGames)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `DELETE FROM yahoo_leagues WHERE id = $1`, pgUnrosteredLeague)
+	_, err = pool.Exec(ctx, `DELETE FROM yahoo_leagues WHERE id = ANY($1)`, []int32{pgUnrosteredLeague, pgUnrosteredOtherLeague})
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `DELETE FROM players WHERE id = ANY($1)`, pgUnrosteredPlayers)
 	require.NoError(t, err)
@@ -73,23 +75,33 @@ func seedUnrosteredFixture(t *testing.T, pool *pgxpool.Pool) {
 		_, err := pool.Exec(context.Background(), sql, args...)
 		require.NoError(t, err)
 	}
-	exec(`INSERT INTO yahoo_leagues (id, league_key, name, season) VALUES ($1, $2, 'Unrostered test', 3008)`,
-		pgUnrosteredLeague, pgUnrosteredLeagueKey)
-	exec(`INSERT INTO yahoo_teams (league_id, id, team_key, name) VALUES ($1, $2, $3, 'T')`,
-		pgUnrosteredLeague, pgUnrosteredTeam, fmt.Sprintf("%s.t.%d", pgUnrosteredLeagueKey, pgUnrosteredTeam))
+	for _, l := range []struct {
+		id  int32
+		key string
+	}{{pgUnrosteredLeague, pgUnrosteredLeagueKey}, {pgUnrosteredOtherLeague, pgUnrosteredOtherKey}} {
+		exec(`INSERT INTO yahoo_leagues (id, league_key, name, season) VALUES ($1, $2, 'Unrostered test', 3008)`, l.id, l.key)
+		exec(`INSERT INTO yahoo_teams (league_id, id, team_key, name) VALUES ($1, $2, $3, 'T')`,
+			l.id, pgUnrosteredTeam, fmt.Sprintf("%s.t.%d", l.key, pgUnrosteredTeam))
+	}
 	// The two players without a Yahoo ID would top both lists.
 	exec(`INSERT INTO players (id, yahoo_id, first_name, last_name, position) VALUES
 		($1, $1, 'Fay', 'Free', 'C'), ($2, $2, 'Oz', 'Owned', 'C'), ($3, $3, 'Gus', 'Goalie', 'G'), ($4, $4, 'Dot', 'Dropped', 'G'),
 		($5, $5, 'Sal', 'Scorer', 'C'), ($6, NULL, 'Nia', 'Noyahoo', 'C'), ($7, NULL, 'Ned', 'Noyahoo', 'G'), ($8, $8, 'Ada', 'Ahead', 'G')`,
 		pgUnrosteredFreeSkater, pgUnrosteredOwnedSkater, pgUnrosteredFreeGoalie, pgUnrosteredDroppedGoal,
 		pgUnrosteredScorer, pgUnrosteredNoYahooSkt, pgUnrosteredNoYahooGoal, pgUnrosteredAheadGoalie)
-	// Owned is rostered on the as-of day; Dropped only the day before.
+	// Owned is rostered on the as-of day; Dropped only the day before; Free
+	// and Goalie on the as-of day, but in another league.
 	for _, r := range []struct {
-		player int32
-		date   string
-	}{{pgUnrosteredOwnedSkater, pgUnrosteredAsOf}, {pgUnrosteredDroppedGoal, "3008-10-04"}} {
+		league, player int32
+		date           string
+	}{
+		{pgUnrosteredLeague, pgUnrosteredOwnedSkater, pgUnrosteredAsOf},
+		{pgUnrosteredLeague, pgUnrosteredDroppedGoal, "3008-10-04"},
+		{pgUnrosteredOtherLeague, pgUnrosteredFreeSkater, pgUnrosteredAsOf},
+		{pgUnrosteredOtherLeague, pgUnrosteredFreeGoalie, pgUnrosteredAsOf},
+	} {
 		exec(`INSERT INTO yahoo_team_rosters (league_id, team_id, date, player_id, player_key, selected_position)
-			VALUES ($1, $2, $3, $4, $5, 'BN')`, pgUnrosteredLeague, pgUnrosteredTeam, r.date, r.player, fmt.Sprintf("466.p.%d", r.player))
+			VALUES ($1, $2, $3, $4, $5, 'BN')`, r.league, pgUnrosteredTeam, r.date, r.player, fmt.Sprintf("466.p.%d", r.player))
 	}
 	for _, g := range []struct {
 		id         int64
@@ -176,7 +188,8 @@ func TestGetUnrosteredSkatersCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []int64{int64(pgUnrosteredScorer), int64(pgUnrosteredFreeSkater)}, skaterIDs(rows),
-		"sorted by points, not goals; the rostered skater and the one without a Yahoo ID are left out")
+		"sorted by points, not goals; the rostered skater and the one without a Yahoo ID are left out, "+
+			"one rostered only in another league is not")
 	require.Len(t, rows, 2)
 	free := rows[1]
 	assert.Equal(t, pgUnrosteredNHLTeam, free.LastTeamID)
@@ -202,7 +215,7 @@ func TestGetUnrosteredGoaliesCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int64{int64(pgUnrosteredDroppedGoal), int64(pgUnrosteredFreeGoalie), int64(pgUnrosteredAheadGoalie)},
 		goalieIDs(rows), "sorted by wins, then save percentage; a goalie rostered only the day before is unrostered, "+
-			"one without a Yahoo ID is left out")
+			"one rostered only in another league is too, one without a Yahoo ID is left out")
 	require.Len(t, rows, 3)
 	dropped, goalie := rows[0], rows[1]
 	assert.Equal(t, int64(2), dropped.Wins)
