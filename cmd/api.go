@@ -43,6 +43,7 @@ import (
 const (
 	MaxUploadSize = 1 << 32 // 8GB
 	MaxMemory     = 1 << 28 // 256MB
+	buildPath     = "/build"
 	graphQLPath   = "/graphql"
 	// draftBoardPath is where the API mounts the embedded live draft board.
 	draftBoardPath = "/draft"
@@ -313,6 +314,7 @@ func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, session
 	r.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("pong"))
 	})
+	r.Get(buildPath, buildHandler)
 	r.Handle("/metrics", metrics.HandlerFor(metrics.APIRegistry))
 	r.Get("/", homeHandler)
 	r.Mount(draftBoardPath, draftboardui.Handler(draftBoardPath))
@@ -328,6 +330,11 @@ func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, session
 		r.Get("/landed", httpx.YahooLandedHandler)
 	})
 	return r
+}
+
+func buildHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = fmt.Fprint(w, config.BuildNumber)
 }
 
 func graphqlHandler(resolver *graph.Resolver, auth apiAuth) http.Handler {
