@@ -272,7 +272,8 @@ func DraftTools() []llm.Tool {
 
 // DailyTools returns the tool list visible during the daily-management
 // phase (after the draft completes, every calendar day of the regular
-// season).
+// season) in a LineupModeAgent pool; a LineupModeAutopilot pool offers
+// AutopilotDailyTools instead (Agent.DailyToolsFor picks by mode).
 //
 // Order matters for the cache: the LAST entry carries the cache_control
 // marker (see markCacheBoundary). We put `update_notes` last so the
