@@ -189,3 +189,34 @@ func TestCheckResolvedLineupRejectsAMismatch(t *testing.T) {
 	)
 	require.ErrorIs(t, err, errAutopilotPlanMismatch)
 }
+
+// The activity passes the roster's fixed players to the planner: a
+// player with no position (lowest ID in a full C) is never displaced,
+// so the C who plays stays on the full BN and nothing is written.
+func TestSetAutopilotLineupsNeverDisplacesAPlayerWithoutPosition(t *testing.T) {
+	const fixedID, idleC, playingC = 1, 2, 3
+	q := newAutopilotQueriesFake()
+	roster := []sqlcdb.SimRoster{
+		{PlayerID: fixedID, Slot: string(SlotC)},
+		{PlayerID: idleC, Slot: string(SlotC)},
+		{PlayerID: playingC, Slot: string(SlotBN)},
+	}
+	q.getPlayerByID = map[int64]sqlcdb.Player{
+		fixedID: {}, idleC: {Position: position(posC)}, playingC: {Position: position(posC)},
+	}
+	// Fill the rest of BN with idle Cs so the swap must go through a
+	// full BN's displacement.
+	for id := int64(playingC + 1); len(roster) < 2+v1FixedRoster[SlotBN]; id++ {
+		roster = append(roster, sqlcdb.SimRoster{PlayerID: id, Slot: string(SlotBN)})
+		q.getPlayerByID[id] = sqlcdb.Player{Position: position(posC)}
+	}
+	q.listFullRosterByAgent = map[int32][]sqlcdb.SimRoster{autopilotTestAgent: roster}
+	q.playsToday = map[int64]bool{playingC: true}
+
+	res, err := runAutopilotFake(t, q)
+	require.NoError(t, err)
+	assert.Equal(t, SetAutopilotLineupsResult{}, res)
+	assert.Empty(t, q.lineupSets)
+	assert.Empty(t, q.slotWrites)
+	assert.Len(t, q.markerCalls, 1)
+}
