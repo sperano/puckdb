@@ -77,11 +77,10 @@ func callGuardedTool(t *testing.T, tool *server.ServerTool) (result *mcp.CallToo
 	return callTool(t, tool.Handler, args), fmt.Sprintf("unknown league %q", otherLeagueKey)
 }
 
-// rosterYahooQueries records the roster and unrostered queries.
+// rosterYahooQueries records the roster queries.
 type rosterYahooQueries struct {
 	*fakeYahooQueries
-	rosters    []sqlcdb.GetYahooRosterWithPlayersParams
-	unrostered []sqlcdb.GetUnrosteredSkatersParams
+	rosters []sqlcdb.GetYahooRosterWithPlayersParams
 }
 
 func (q *rosterYahooQueries) GetYahooRosterWithPlayers(_ context.Context, arg sqlcdb.GetYahooRosterWithPlayersParams) ([]sqlcdb.YahooRosterPlayer, error) {
@@ -91,11 +90,6 @@ func (q *rosterYahooQueries) GetYahooRosterWithPlayers(_ context.Context, arg sq
 
 func (q *rosterYahooQueries) GetLatestYahooTeamRosterDate(context.Context, sqlcdb.GetLatestYahooTeamRosterDateParams) (pgtype.Date, error) {
 	return pgtype.Date{}, nil
-}
-
-func (q *rosterYahooQueries) GetUnrosteredSkaters(_ context.Context, arg sqlcdb.GetUnrosteredSkatersParams) ([]sqlcdb.SkaterRecentStat, error) {
-	q.unrostered = append(q.unrostered, arg)
-	return nil, nil
 }
 
 func TestYahooRosterToolValidatesTeamID(t *testing.T) {
@@ -128,39 +122,6 @@ func TestYahooRosterToolValidatesTeamID(t *testing.T) {
 			assert.True(t, result.IsError)
 			assert.Contains(t, resultText(t, result), "team_id")
 			assert.Empty(t, q.rosters)
-		})
-	}
-}
-
-func TestUnrosteredToolValidatesSeasonAndLimit(t *testing.T) {
-	q := &rosterYahooQueries{fakeYahooQueries: newFakeYahooQueries()}
-	tool := yahooTestServer(q, nil).GetTool("get_unrostered_skaters")
-	args := map[string]any{leagueIDArg: float64(allowedLeagueID), "season": float64(testSeasonID), "date": "2025-10-08"}
-
-	result := callTool(t, tool.Handler, args)
-	require.False(t, result.IsError, resultText(t, result))
-	require.Len(t, q.unrostered, 1)
-	assert.Equal(t, testSeasonID, q.unrostered[0].Season)
-	assert.Equal(t, int32(defaultResultLimit), q.unrostered[0].Limit)
-
-	q.unrostered = nil
-	result = callTool(t, tool.Handler, withArg(args, "limit", float64(0)))
-	require.False(t, result.IsError, resultText(t, result))
-	require.Len(t, q.unrostered, 1)
-	assert.Zero(t, q.unrostered[0].Limit, "an explicit 0 limit is passed on")
-
-	for name, change := range map[string][2]any{
-		"wrapped season":    {"season", float64(wrappedSeasonID)},
-		"fractional season": {"season", 20252026.9},
-		"negative limit":    {"limit", float64(-1)},
-		"fractional limit":  {"limit", 2.5},
-	} {
-		t.Run(name, func(t *testing.T) {
-			q.unrostered = nil
-			result := callTool(t, tool.Handler, withArg(args, change[0].(string), change[1]))
-			assert.True(t, result.IsError)
-			assert.Contains(t, resultText(t, result), "invalid "+change[0].(string))
-			assert.Empty(t, q.unrostered)
 		})
 	}
 }

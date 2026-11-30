@@ -29,8 +29,8 @@ type yahooQueries interface {
 	GetYahooTeamRostersByPlayer(ctx context.Context, arg sqlcdb.GetYahooTeamRostersByPlayerParams) ([]sqlcdb.YahooTeamRoster, error)
 	GetYahooRotoStandings(ctx context.Context, leagueID int32) ([]sqlcdb.YahooRotoStanding, error)
 	GetYahooSeasonTeamTotals(ctx context.Context, leagueID int32) ([]sqlcdb.YahooSeasonTeamTotal, error)
-	GetUnrosteredSkaters(ctx context.Context, arg sqlcdb.GetUnrosteredSkatersParams) ([]sqlcdb.SkaterRecentStat, error)
-	GetUnrosteredGoalies(ctx context.Context, arg sqlcdb.GetUnrosteredGoaliesParams) ([]sqlcdb.GoalieRecentStat, error)
+	GetUnrosteredSkaters(ctx context.Context, arg sqlcdb.GetUnrosteredSkatersParams) ([]sqlcdb.GetUnrosteredSkatersRow, error)
+	GetUnrosteredGoalies(ctx context.Context, arg sqlcdb.GetUnrosteredGoaliesParams) ([]sqlcdb.GetUnrosteredGoaliesRow, error)
 	GetYahooMatchupsByLeague(ctx context.Context, leagueID int32) ([]sqlcdb.YahooMatchup, error)
 	GetYahooMatchupsByWeek(ctx context.Context, arg sqlcdb.GetYahooMatchupsByWeekParams) ([]sqlcdb.YahooMatchup, error)
 	GetYahooMatchupsByTeam(ctx context.Context, arg sqlcdb.GetYahooMatchupsByTeamParams) ([]sqlcdb.YahooMatchup, error)
@@ -132,66 +132,6 @@ func yahooSeasonTeamTotalsTool(q yahooQueries, guard leagueGuard) server.ServerT
 			return toolResult(q.GetYahooSeasonTeamTotals(ctx, leagueID))
 		}),
 	}
-}
-
-// unrosteredTool builds the waiver-wire tool for one position group; the
-// skater and goalie variants differ only in name, wording and query.
-func unrosteredTool(name, players string, guard leagueGuard, query func(context.Context, unrosteredArgs) (*mcp.CallToolResult, error)) server.ServerTool {
-	return server.ServerTool{
-		Tool: mcp.NewTool(name,
-			mcp.WithDescription("Get "+players+" not rostered in a fantasy league as of a date, sorted by recent performance. Useful for waiver wire analysis."),
-			mcp.WithNumber(leagueIDArg, mcp.Required(), mcp.Description("Yahoo league ID")),
-			mcp.WithNumber("season", mcp.Required(), mcp.Description("Season ID (e.g. 20252026)")),
-			mcp.WithString("date", mcp.Required(), mcp.Description("Reference date in YYYY-MM-DD format")),
-			mcp.WithNumber("limit", mcp.Description("Max number of "+players+" to return (default 100)")),
-		),
-		Handler: guard.scoped(func(ctx context.Context, req mcp.CallToolRequest, leagueID int32) (*mcp.CallToolResult, error) {
-			season, errResult := requireInt[int32](req, seasonParam)
-			if errResult != nil {
-				return errResult, nil
-			}
-			d, errResult := requireDate(req)
-			if errResult != nil {
-				return errResult, nil
-			}
-			limit, errResult := limitOrDefault(req, defaultResultLimit)
-			if errResult != nil {
-				return errResult, nil
-			}
-			return query(ctx, unrosteredArgs{
-				LeagueID: leagueID,
-				Season:   season,
-				Date:     d,
-				Limit:    limit,
-			})
-		}),
-	}
-}
-
-// unrosteredArgs are the shared parameters of the unrostered queries.
-type unrosteredArgs struct {
-	LeagueID int32
-	Season   int32
-	Date     pgtype.Date
-	Limit    int32
-}
-
-func unrosteredSkatersTool(q yahooQueries, guard leagueGuard) server.ServerTool {
-	return unrosteredTool("get_unrostered_skaters", "skaters", guard,
-		func(ctx context.Context, a unrosteredArgs) (*mcp.CallToolResult, error) {
-			return toolResult(q.GetUnrosteredSkaters(ctx, sqlcdb.GetUnrosteredSkatersParams{
-				Season: a.Season, LeagueID: a.LeagueID, Date: a.Date, Limit: a.Limit,
-			}))
-		})
-}
-
-func unrosteredGoaliesTool(q yahooQueries, guard leagueGuard) server.ServerTool {
-	return unrosteredTool("get_unrostered_goalies", "goalies", guard,
-		func(ctx context.Context, a unrosteredArgs) (*mcp.CallToolResult, error) {
-			return toolResult(q.GetUnrosteredGoalies(ctx, sqlcdb.GetUnrosteredGoaliesParams{
-				Season: a.Season, LeagueID: a.LeagueID, Date: a.Date, Limit: a.Limit,
-			}))
-		})
 }
 
 // yahooWeekParam is the optional matchup week filter.
