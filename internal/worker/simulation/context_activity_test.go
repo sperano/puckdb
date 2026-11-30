@@ -52,6 +52,12 @@ type rosterContextQueriesFake struct {
 	listPendingByAgentRows map[int32][]sqlcdb.SimWaiverClaim
 	listPendingByAgentErr  error
 
+	// ListSimWaiverClaimsResolvedByAgent — every call's arguments and
+	// the claims it returns.
+	listResolvedByAgentArgs []sqlcdb.ListSimWaiverClaimsResolvedByAgentParams
+	listResolvedByAgentRows []sqlcdb.SimWaiverClaim
+	listResolvedByAgentErr  error
+
 	// ListSimRosterByPool — pool-wide roster used to drop free agents
 	// another agent rostered after BuildFreeAgentPool snapshotted the pool.
 	listRosterByPoolArgs   []int32
@@ -111,6 +117,14 @@ func (s *rosterContextQueriesFake) ListSimWaiverClaimsPendingByAgent(_ context.C
 	return s.listPendingByAgentRows[arg.AgentID], nil
 }
 
+func (s *rosterContextQueriesFake) ListSimWaiverClaimsResolvedByAgent(_ context.Context, arg sqlcdb.ListSimWaiverClaimsResolvedByAgentParams) ([]sqlcdb.SimWaiverClaim, error) {
+	s.listResolvedByAgentArgs = append(s.listResolvedByAgentArgs, arg)
+	if s.listResolvedByAgentErr != nil {
+		return nil, s.listResolvedByAgentErr
+	}
+	return s.listResolvedByAgentRows, nil
+}
+
 func (s *rosterContextQueriesFake) ListSimRosterByPool(_ context.Context, poolID int32) ([]sqlcdb.SimRoster, error) {
 	s.listRosterByPoolArgs = append(s.listRosterByPoolArgs, poolID)
 	if s.listRosterByPoolErr != nil {
@@ -162,7 +176,7 @@ func TestLoadRosterAndPositionsRendersPlayerColumns(t *testing.T) {
 	assert.Equal(t, []bool{true, false, false},
 		[]bool{rows[0].PlaysToday, rows[1].PlaysToday, rows[2].PlaysToday})
 	assert.Equal(t, []sqlcdb.ListSimPlayersPlayingOnDateParams{
-		{Season: 20242025, SimDate: simDate, PlayerIds: []int64{1, 2, 3}},
+		{Season: 20242025, SimDate: simDate, PlayerIds: []int64{1, 2, 3}, HorizonDays: gamesAheadDays},
 	}, q.playsTodayFake.args)
 }
 

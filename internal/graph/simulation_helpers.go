@@ -381,6 +381,7 @@ func decodeSimPoolBase(p sqlcdb.SimPool) *model.SimPool {
 		StopAfter:       p.StopAfter,
 		MaxSeasonDays:   int(p.MaxSeasonDays),
 		LineupMode:      p.LineupMode,
+		TurnCadence:     p.TurnCadence,
 	}
 	out.SimDate = dateStringPtr(p.SimDate)
 	out.StartDate = dateStringPtr(p.StartDate)
@@ -735,6 +736,7 @@ func (r *Resolver) createSimPoolImpl(ctx context.Context, input model.CreateSimP
 		RosterIR:             int32(settings.rosters[simulation.SlotIR]),
 		StopAfter:            settings.stopAfter.String(),
 		LineupMode:           string(settings.lineupMode),
+		TurnCadence:          string(settings.cadence),
 		MaxSeasonDays:        int32(derefInt(input.MaxSeasonDays)),
 		StartDate:            startDate,
 		EndDate:              endDate,

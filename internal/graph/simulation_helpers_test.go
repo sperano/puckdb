@@ -146,20 +146,23 @@ func TestCreateSimPoolStartsTheStoredWorkflowID(t *testing.T) {
 	stop := "team_name"
 	input.StopAfter = &stop
 	input.LineupMode = strPtr(string(simulation.LineupModeAutopilot))
+	input.TurnCadence = strPtr(string(simulation.TurnCadenceWeekly))
 	created, err := r.createSimPoolImpl(context.Background(), input)
 	require.NoError(t, err)
 	assert.Equal(t, string(simulation.LineupModeAutopilot), created.LineupMode)
+	assert.Equal(t, string(simulation.TurnCadenceWeekly), created.TurnCadence)
 
-	var stored, storedStop, storedLineup string
+	var stored, storedStop, storedLineup, storedCadence string
 	var categories []string
 	var rosterUtil, rosterBN, rosterIR int32
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT workflow_id, stop_after, lineup_mode, categories, roster_util, roster_bn, roster_ir
+		`SELECT workflow_id, stop_after, lineup_mode, turn_cadence, categories, roster_util, roster_bn, roster_ir
 		FROM sim_pools WHERE id = $1`, created.ID).
-		Scan(&stored, &storedStop, &storedLineup, &categories, &rosterUtil, &rosterBN, &rosterIR))
+		Scan(&stored, &storedStop, &storedLineup, &storedCadence, &categories, &rosterUtil, &rosterBN, &rosterIR))
 	assert.Equal(t, stored, started.ID)
 	assert.Equal(t, "team_name", storedStop)
 	assert.Equal(t, "autopilot", storedLineup)
+	assert.Equal(t, "weekly", storedCadence)
 	assert.Equal(t, simulation.SupportedCategories(), categories)
 	assert.Equal(t, []int32{1, 6, 3}, []int32{rosterUtil, rosterBN, rosterIR})
 	var providers []string

@@ -1307,6 +1307,7 @@ type ComplexityRoot struct {
 		Status             func(childComplexity int) int
 		StopAfter          func(childComplexity int) int
 		TotalLlmCostUsd    func(childComplexity int) int
+		TurnCadence        func(childComplexity int) int
 	}
 
 	SimRosterEntry struct {
@@ -7796,6 +7797,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SimPool.TotalLlmCostUsd(childComplexity), true
+	case "SimPool.turnCadence":
+		if e.ComplexityRoot.SimPool.TurnCadence == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimPool.TurnCadence(childComplexity), true
 
 	case "SimRosterEntry.nhlPosition":
 		if e.ComplexityRoot.SimRosterEntry.NhlPosition == nil {
@@ -10693,6 +10700,8 @@ type SimPool {
   endDate: String
   """Who sets the active lineup each day: agent (set_lineup) or autopilot."""
   lineupMode: String!
+  """How often the agents get a roster turn: daily or weekly."""
+  turnCadence: String!
 }
 
 type CurrentDraftAction {
@@ -10903,6 +10912,16 @@ input CreateSimPoolInput {
   Omitted = "agent"; any other value is rejected.
   """
   lineupMode: String
+  """
+  How often the agents get a roster turn (add, drop, claim, notes). One of:
+    daily   — every day of the window (default).
+    weekly  — the window's first day and every 7th day after it.
+              Waivers, the lineup autopilot, stats and standings still
+              run every day. Requires lineupMode autopilot.
+  Omitted or empty = "daily"; any other value is rejected, and so is
+  weekly without lineupMode autopilot.
+  """
+  turnCadence: String
 }
 
 input SimRosterPositionInput {
@@ -13255,6 +13274,8 @@ func (ec *executionContext) childFields_SimPool(ctx context.Context, field graph
 		return ec.fieldContext_SimPool_endDate(ctx, field)
 	case "lineupMode":
 		return ec.fieldContext_SimPool_lineupMode(ctx, field)
+	case "turnCadence":
+		return ec.fieldContext_SimPool_turnCadence(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SimPool", field.Name)
 }
@@ -40372,6 +40393,29 @@ func (ec *executionContext) fieldContext_SimPool_lineupMode(_ context.Context, f
 	return graphql.NewScalarFieldContext("SimPool", field, false, false, "String")
 }
 
+func (ec *executionContext) _SimPool_turnCadence(ctx context.Context, field graphql.CollectedField, obj *model.SimPool) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimPool_turnCadence(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TurnCadence, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimPool_turnCadence(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimPool", field, false, false, "String")
+}
+
 func (ec *executionContext) _SimRosterEntry_playerId(ctx context.Context, field graphql.CollectedField, obj *model.SimRosterEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43821,7 +43865,7 @@ func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "season", "categories", "rosterPositions", "waiverDays", "draftRounds", "maxLlmCostUsdPerPool", "agents", "stopAfter", "maxSeasonDays", "startDate", "endDate", "lineupMode"}
+	fieldsInOrder := [...]string{"name", "season", "categories", "rosterPositions", "waiverDays", "draftRounds", "maxLlmCostUsdPerPool", "agents", "stopAfter", "maxSeasonDays", "startDate", "endDate", "lineupMode", "turnCadence"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -43919,6 +43963,13 @@ func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context
 				return it, err
 			}
 			it.LineupMode = data
+		case "turnCadence":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("turnCadence"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TurnCadence = data
 		}
 	}
 	return it, nil
@@ -53375,6 +53426,11 @@ func (ec *executionContext) _SimPool(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "lineupMode":
 			out.Values[i] = ec._SimPool_lineupMode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "turnCadence":
+			out.Values[i] = ec._SimPool_turnCadence(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

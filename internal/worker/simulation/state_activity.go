@@ -31,8 +31,13 @@ func poolConfigFromRow(p sqlcdb.SimPool) (PoolConfig, error) {
 	if err != nil {
 		return PoolConfig{}, fmt.Errorf("decode lineup_mode: %w", err)
 	}
+	cadence, err := ParseTurnCadence(p.TurnCadence)
+	if err != nil {
+		return PoolConfig{}, fmt.Errorf("decode turn_cadence: %w", err)
+	}
 	return PoolConfig{
 		LineupMode:           lineupMode,
+		TurnCadence:          cadence,
 		Season:               int(p.Season),
 		NumTeams:             int(p.NumTeams),
 		Categories:           append([]string(nil), p.Categories...),

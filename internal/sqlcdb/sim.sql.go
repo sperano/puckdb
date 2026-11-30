@@ -88,34 +88,6 @@ func (q *Queries) CountSimDraftPicks(ctx context.Context, poolID int32) (int64, 
 	return count, err
 }
 
-const countSimGamesNext7Days = `-- name: CountSimGamesNext7Days :one
-SELECT COUNT(*)
-FROM games
-WHERE season = $1
-  AND game_type = 'regular_season'
-  AND game_date > $2
-  AND game_date <= ($2::DATE + INTERVAL '7 days')::DATE
-  AND (home_team_id = $3 OR away_team_id = $3)
-`
-
-type CountSimGamesNext7DaysParams struct {
-	Season     int32       `json:"season"`
-	GameDate   pgtype.Date `json:"game_date"`
-	HomeTeamID int64       `json:"home_team_id"`
-}
-
-// CountSimGamesNext7Days counts regular-season games between sim_date and
-// sim_date+7 (exclusive of sim_date itself:
-// the count is forward-looking from the next calendar day). Counts FUT/LIVE
-// and FINAL alike — replays are deterministic against historical data, so
-// "scheduled" and "played" both indicate a game on the team's calendar.
-func (q *Queries) CountSimGamesNext7Days(ctx context.Context, arg CountSimGamesNext7DaysParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countSimGamesNext7Days, arg.Season, arg.GameDate, arg.HomeTeamID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteSimAgentTurnIdempotent = `-- name: DeleteSimAgentTurnIdempotent :exec
 
 DELETE FROM sim_agent_turns
@@ -360,7 +332,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 FROM sim_pools
 WHERE id = $1
 `
@@ -397,6 +369,7 @@ func (q *Queries) GetSimPool(ctx context.Context, id int32) (SimPool, error) {
 		&i.StartDate,
 		&i.EndDate,
 		&i.LineupMode,
+		&i.TurnCadence,
 	)
 	return i, err
 }
@@ -944,14 +917,14 @@ INSERT INTO sim_pools (
     name, season, status,
     num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
     roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
-    stop_after, max_season_days, start_date, end_date, lineup_mode
+    stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 RETURNING id, name, season, status, sim_date,
           num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
           roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
           total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-          stop_after, max_season_days, start_date, end_date, lineup_mode
+          stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 `
 
 type InsertSimPoolParams struct {
@@ -976,6 +949,7 @@ type InsertSimPoolParams struct {
 	StartDate            pgtype.Date    `json:"start_date"`
 	EndDate              pgtype.Date    `json:"end_date"`
 	LineupMode           string         `json:"lineup_mode"`
+	TurnCadence          string         `json:"turn_cadence"`
 }
 
 // =============================================================================
@@ -1008,6 +982,7 @@ func (q *Queries) InsertSimPool(ctx context.Context, arg InsertSimPoolParams) (S
 		arg.StartDate,
 		arg.EndDate,
 		arg.LineupMode,
+		arg.TurnCadence,
 	)
 	var i SimPool
 	err := row.Scan(
@@ -1039,6 +1014,7 @@ func (q *Queries) InsertSimPool(ctx context.Context, arg InsertSimPoolParams) (S
 		&i.StartDate,
 		&i.EndDate,
 		&i.LineupMode,
+		&i.TurnCadence,
 	)
 	return i, err
 }
@@ -2386,14 +2362,14 @@ WITH box AS (
     SELECT gss.player_id, gss.team_id, g.game_date, g.id AS game_id
     FROM game_skater_stats gss
     JOIN games g ON gss.game_id = g.id
-    WHERE gss.player_id = ANY($3::bigint[])
+    WHERE gss.player_id = ANY($4::bigint[])
       AND g.game_type = 'regular_season'
       AND g.game_date < $2::DATE
     UNION ALL
     SELECT ggs.player_id, ggs.team_id, g.game_date, g.id AS game_id
     FROM game_goalie_stats ggs
     JOIN games g ON ggs.game_id = g.id
-    WHERE ggs.player_id = ANY($3::bigint[])
+    WHERE ggs.player_id = ANY($4::bigint[])
       AND g.game_type = 'regular_season'
       AND g.game_date < $2::DATE
 ), last_team AS (
@@ -2410,34 +2386,51 @@ SELECT
           AND g.game_type = 'regular_season'
           AND g.game_date = $2::DATE
           AND (g.home_team_id = lt.team_id OR g.away_team_id = lt.team_id)
-    ) AS plays_today
+    ) AS plays_today,
+    (
+        SELECT COUNT(*) FROM games g
+        WHERE g.season = $1
+          AND g.game_type = 'regular_season'
+          AND g.game_date >= $2::DATE
+          AND g.game_date < $2::DATE + $3::INT
+          AND (g.home_team_id = lt.team_id OR g.away_team_id = lt.team_id)
+    )::INT AS games_ahead
 FROM last_team lt
 ORDER BY lt.player_id
 `
 
 type ListSimPlayersPlayingOnDateParams struct {
-	Season    int32       `json:"season"`
-	SimDate   pgtype.Date `json:"sim_date"`
-	PlayerIds []int64     `json:"player_ids"`
+	Season      int32       `json:"season"`
+	SimDate     pgtype.Date `json:"sim_date"`
+	HorizonDays int32       `json:"horizon_days"`
+	PlayerIds   []int64     `json:"player_ids"`
 }
 
 type ListSimPlayersPlayingOnDateRow struct {
 	PlayerID   int64 `json:"player_id"`
 	TeamID     int64 `json:"team_id"`
 	PlaysToday bool  `json:"plays_today"`
+	GamesAhead int32 `json:"games_ahead"`
 }
 
 // ListSimPlayersPlayingOnDate tells, for each listed player, the team of
 // their latest regular-season box-score row strictly before sim_date (any
 // season, so a season's first day uses the previous season's team) and
 // whether that team has a regular-season game of the season scheduled on
-// sim_date, whatever its state or result. Nothing on or after sim_date is
+// sim_date, whatever its state or result, and how many such games it has
+// from sim_date through the day before sim_date + horizon_days (the daily
+// context's games_next_7_days). Nothing on or after sim_date is
 // read except the schedule, so neither the lineup autopilot nor the daily
 // context learns who dressed or started that day. A player with no earlier
 // box-score row has no row here (no known team, so no game today). Known
 // gap: a player traded since their last game still counts on the old team.
 func (q *Queries) ListSimPlayersPlayingOnDate(ctx context.Context, arg ListSimPlayersPlayingOnDateParams) ([]ListSimPlayersPlayingOnDateRow, error) {
-	rows, err := q.db.Query(ctx, listSimPlayersPlayingOnDate, arg.Season, arg.SimDate, arg.PlayerIds)
+	rows, err := q.db.Query(ctx, listSimPlayersPlayingOnDate,
+		arg.Season,
+		arg.SimDate,
+		arg.HorizonDays,
+		arg.PlayerIds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2445,7 +2438,12 @@ func (q *Queries) ListSimPlayersPlayingOnDate(ctx context.Context, arg ListSimPl
 	items := []ListSimPlayersPlayingOnDateRow{}
 	for rows.Next() {
 		var i ListSimPlayersPlayingOnDateRow
-		if err := rows.Scan(&i.PlayerID, &i.TeamID, &i.PlaysToday); err != nil {
+		if err := rows.Scan(
+			&i.PlayerID,
+			&i.TeamID,
+			&i.PlaysToday,
+			&i.GamesAhead,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2461,7 +2459,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 FROM sim_pools
 ORDER BY id DESC
 `
@@ -2504,6 +2502,7 @@ func (q *Queries) ListSimPools(ctx context.Context) ([]SimPool, error) {
 			&i.StartDate,
 			&i.EndDate,
 			&i.LineupMode,
+			&i.TurnCadence,
 		); err != nil {
 			return nil, err
 		}
@@ -3115,6 +3114,65 @@ type ListSimWaiverClaimsPendingByAgentParams struct {
 // back the whole daily turn).
 func (q *Queries) ListSimWaiverClaimsPendingByAgent(ctx context.Context, arg ListSimWaiverClaimsPendingByAgentParams) ([]SimWaiverClaim, error) {
 	rows, err := q.db.Query(ctx, listSimWaiverClaimsPendingByAgent, arg.PoolID, arg.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SimWaiverClaim{}
+	for rows.Next() {
+		var i SimWaiverClaim
+		if err := rows.Scan(
+			&i.ID,
+			&i.PoolID,
+			&i.AgentID,
+			&i.PlayerID,
+			&i.DropPlayerID,
+			&i.FiledDate,
+			&i.ProcessDate,
+			&i.Status,
+			&i.ResolvedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSimWaiverClaimsResolvedByAgent = `-- name: ListSimWaiverClaimsResolvedByAgent :many
+SELECT id, pool_id, agent_id, player_id, drop_player_id,
+       filed_date, process_date, status, resolved_at, created_at
+FROM sim_waiver_claims
+WHERE pool_id = $1 AND agent_id = $2
+  AND status <> 'pending'
+  AND resolved_at > $3::DATE
+  AND resolved_at <= $4::DATE
+ORDER BY resolved_at, player_id, id
+`
+
+type ListSimWaiverClaimsResolvedByAgentParams struct {
+	PoolID  int32       `json:"pool_id"`
+	AgentID int32       `json:"agent_id"`
+	Since   pgtype.Date `json:"since"`
+	SimDate pgtype.Date `json:"sim_date"`
+}
+
+// ListSimWaiverClaimsResolvedByAgent returns one agent's claims resolved
+// (won, lost or cancelled) after the agent's previous turn (resolved_at >
+// since) and up to its current one (resolved_at <= sim_date): ProcessWaivers
+// runs before the turns of its day, so a claim resolved on a turn day was
+// already seen at that turn. Feeds the daily context's your_resolved_claims.
+func (q *Queries) ListSimWaiverClaimsResolvedByAgent(ctx context.Context, arg ListSimWaiverClaimsResolvedByAgentParams) ([]SimWaiverClaim, error) {
+	rows, err := q.db.Query(ctx, listSimWaiverClaimsResolvedByAgent,
+		arg.PoolID,
+		arg.AgentID,
+		arg.Since,
+		arg.SimDate,
+	)
 	if err != nil {
 		return nil, err
 	}

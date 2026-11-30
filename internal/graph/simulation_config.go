@@ -57,6 +57,7 @@ type simPoolSettings struct {
 	rosters    map[simulation.RosterSlot]int
 	stopAfter  simulation.StopAfter
 	lineupMode simulation.LineupMode
+	cadence    simulation.TurnCadence
 }
 
 // simPoolValidator collects field errors.
@@ -107,14 +108,26 @@ func validateCreateSimPoolInput(input model.CreateSimPoolInput) (simPoolSettings
 		v.fail("stopAfter", err)
 	}
 	v.int32Field("maxSeasonDays", derefInt(input.MaxSeasonDays), 0)
-	lineupMode, err := simulation.ParseLineupMode(derefString(input.LineupMode))
-	if err != nil {
-		v.fail("lineupMode", err)
+	lineupMode, lineupErr := simulation.ParseLineupMode(derefString(input.LineupMode))
+	if lineupErr != nil {
+		v.fail("lineupMode", lineupErr)
+	}
+	cadence, err := simulation.ParseTurnCadence(derefString(input.TurnCadence))
+	switch {
+	case err != nil:
+		v.fail("turnCadence", err)
+	case lineupErr != nil:
+		// The lineupMode error stands alone: checking the cadence against
+		// ParseLineupMode's fallback would name a mode the user never gave.
+	default:
+		if err := simulation.ValidateTurnCadence(cadence, lineupMode); err != nil {
+			v.fail("turnCadence", err)
+		}
 	}
 	if len(v.fields) > 0 {
 		return simPoolSettings{}, &SimPoolConfigError{Fields: v.fields}
 	}
-	return simPoolSettings{rosters: rosters, stopAfter: stop, lineupMode: lineupMode}, nil
+	return simPoolSettings{rosters: rosters, stopAfter: stop, lineupMode: lineupMode, cadence: cadence}, nil
 }
 
 // rosterPositions flattens the slot list, rejecting a null entry (a bare

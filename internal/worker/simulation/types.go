@@ -176,6 +176,11 @@ type PoolConfig struct {
 	// (empty, from a payload recorded before the field existed) means
 	// LineupModeAgent.
 	LineupMode LineupMode `json:"lineup_mode,omitempty"`
+
+	// TurnCadence — how often the agents get a ManageRoster turn. The
+	// zero value (empty, from a payload recorded before the field
+	// existed) means TurnCadenceDaily.
+	TurnCadence TurnCadence `json:"turn_cadence,omitempty"`
 }
 
 // Autopilot reports whether the pool's lineups are set by the lineup

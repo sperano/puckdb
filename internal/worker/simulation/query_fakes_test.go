@@ -449,10 +449,12 @@ func (s *playerFake) GetPlayersByIDs(_ context.Context, ids []int64) ([]sqlcdb.P
 var _ playsTodayQueries = (*playsTodayFake)(nil)
 
 // playsTodayFake answers, like the real query, one row per requested
-// player with a known team: playsToday[id] is that row's plays_today,
-// and an id absent from the map has no earlier box score (no row).
+// player with a known team: playsToday[id] is that row's plays_today
+// and gamesAhead[id] its games_ahead, and an id absent from playsToday
+// has no earlier box score (no row).
 type playsTodayFake struct {
 	playsToday map[int64]bool
+	gamesAhead map[int64]int32
 	args       []sqlcdb.ListSimPlayersPlayingOnDateParams
 	err        error
 }
@@ -465,7 +467,7 @@ func (s *playsTodayFake) ListSimPlayersPlayingOnDate(_ context.Context, arg sqlc
 	var out []sqlcdb.ListSimPlayersPlayingOnDateRow
 	for _, id := range arg.PlayerIds {
 		if plays, known := s.playsToday[id]; known {
-			out = append(out, sqlcdb.ListSimPlayersPlayingOnDateRow{PlayerID: id, PlaysToday: plays})
+			out = append(out, sqlcdb.ListSimPlayersPlayingOnDateRow{PlayerID: id, PlaysToday: plays, GamesAhead: s.gamesAhead[id]})
 		}
 	}
 	return out, nil

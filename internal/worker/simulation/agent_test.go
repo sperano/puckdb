@@ -178,7 +178,7 @@ func TestDraftMessages_SystemBlockIsCacheable(t *testing.T) {
 	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
 	require.NoError(t, err)
 
-	msgs, err := agent.DraftMessages(LineupModeAgent, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
+	msgs, err := agent.DraftMessages(PoolConfig{LineupMode: LineupModeAgent}, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
 	assert.Equal(t, "system", msgs[0].Role)
@@ -192,7 +192,7 @@ func TestDailyMessages_SystemBlockIsCacheable(t *testing.T) {
 	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
 	require.NoError(t, err)
 
-	msgs, err := agent.DailyMessages(LineupModeAgent, DailyPromptInput{Day: "2025-11-15"})
+	msgs, err := agent.DailyMessages(PoolConfig{LineupMode: LineupModeAgent}, DailyPromptInput{Day: "2025-11-15"})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
 	assert.True(t, msgs[0].Cacheable)
@@ -280,18 +280,43 @@ func TestAgentMessagesAndToolsFollowLineupMode(t *testing.T) {
 		wantPrompt string
 		wantTools  []string
 	}{
-		{LineupModeAgent, BuildSystemPrompt(cfg, 5, LineupModeAgent), toolNames(DailyTools())},
-		{"", BuildSystemPrompt(cfg, 5, LineupModeAgent), toolNames(DailyTools())},
-		{LineupModeAutopilot, BuildSystemPrompt(cfg, 5, LineupModeAutopilot),
+		{LineupModeAgent, BuildSystemPrompt(cfg, 5, LineupModeAgent, TurnCadenceDaily), toolNames(DailyTools())},
+		{"", BuildSystemPrompt(cfg, 5, LineupModeAgent, TurnCadenceDaily), toolNames(DailyTools())},
+		{LineupModeAutopilot, BuildSystemPrompt(cfg, 5, LineupModeAutopilot, TurnCadenceDaily),
 			[]string{ToolAddPlayer, ToolClaimPlayer, ToolDropPlayer, ToolUpdateNotes}},
 	} {
-		daily, err := agent.DailyMessages(tc.mode, DailyPromptInput{Day: "2025-11-15"})
+		pool := PoolConfig{LineupMode: tc.mode}
+		daily, err := agent.DailyMessages(pool, DailyPromptInput{Day: "2025-11-15"})
 		require.NoError(t, err)
-		draft, err := agent.DraftMessages(tc.mode, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
+		draft, err := agent.DraftMessages(pool, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
 		require.NoError(t, err)
 		assert.Equal(t, tc.wantPrompt, daily[0].Content, "mode %q daily", tc.mode)
 		assert.Equal(t, tc.wantPrompt, draft[0].Content, "mode %q draft", tc.mode)
 		assert.Equal(t, tc.wantTools, toolNames(agent.DailyToolsFor(tc.mode)), "mode %q", tc.mode)
+	}
+}
+
+// A weekly pool's agents get the weekly system prompt in both phases,
+// and the autopilot tools; an autopilot pool with the daily (or empty)
+// cadence keeps the autopilot prompt.
+func TestAgentMessagesFollowTurnCadence(t *testing.T) {
+	cfg := AgentConfig{Provider: "anthropic", Model: "claude-haiku-4-5", Strategy: "s"}
+	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
+	require.NoError(t, err)
+
+	weekly := BuildSystemPrompt(cfg, 5, LineupModeAutopilot, TurnCadenceWeekly)
+	autopilot := BuildSystemPrompt(cfg, 5, LineupModeAutopilot, TurnCadenceDaily)
+	require.NotEqual(t, autopilot, weekly)
+	for cadence, want := range map[TurnCadence]string{
+		TurnCadenceWeekly: weekly, TurnCadenceDaily: autopilot, "": autopilot,
+	} {
+		pool := PoolConfig{LineupMode: LineupModeAutopilot, TurnCadence: cadence}
+		daily, err := agent.DailyMessages(pool, DailyPromptInput{Day: "2025-11-15"})
+		require.NoError(t, err)
+		draft, err := agent.DraftMessages(pool, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
+		require.NoError(t, err)
+		assert.Equal(t, want, daily[0].Content, "cadence %q daily", cadence)
+		assert.Equal(t, want, draft[0].Content, "cadence %q draft", cadence)
 	}
 }
 
