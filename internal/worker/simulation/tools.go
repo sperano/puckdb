@@ -298,14 +298,6 @@ func AutopilotDailyTools() []llm.Tool {
 	return markCacheBoundary(rosterTools())
 }
 
-// DailyToolsFor returns the daily tool list of a pool in mode.
-func DailyToolsFor(mode LineupMode) []llm.Tool {
-	if mode == LineupModeAutopilot {
-		return AutopilotDailyTools()
-	}
-	return DailyTools()
-}
-
 // rosterTools are the daily tools other than set_lineup, in their
 // cache-stable order (update_notes last).
 func rosterTools() []llm.Tool {
