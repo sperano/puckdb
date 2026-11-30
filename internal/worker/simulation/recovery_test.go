@@ -91,13 +91,16 @@ func TestMatchToolName_EmptyCandidates(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// All six real tool names must be at distance ≥ 3 from each other so
-// the fuzzy match can't cross-dispatch. Pin this invariant — if a new
-// tool is added at distance ≤ 2 from an existing one, this test fires.
+// Every tool name, action and research tools alike, must be at distance
+// ≥ 3 from every other so the fuzzy match can't cross-dispatch. Pin this
+// invariant — if a new tool is added at distance ≤ 2 from an existing
+// one, this test fires.
 func TestToolNames_AreDistinctEnoughForFuzzyMatching(t *testing.T) {
 	names := []string{
 		ToolDraftPlayer, ToolSetLineup, ToolAddPlayer,
-		ToolClaimPlayer, ToolDropPlayer, ToolUpdateNotes,
+		ToolClaimPlayer, ToolDropPlayer, ToolUpdateNotes, ToolSetTeamName,
+		ToolSearchPlayer, ToolPlayerGameLog, ToolPlayerStatsToDate, ToolTeamSchedule,
+		ToolStandingsAsOf, ToolFreeAgents, ToolPriorSeasonStats,
 	}
 	for i, a := range names {
 		for j, b := range names {

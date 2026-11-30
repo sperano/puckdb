@@ -147,22 +147,27 @@ func TestCreateSimPoolStartsTheStoredWorkflowID(t *testing.T) {
 	input.StopAfter = &stop
 	input.LineupMode = strPtr(string(simulation.LineupModeAutopilot))
 	input.TurnCadence = strPtr(string(simulation.TurnCadenceWeekly))
+	research := true
+	input.ResearchTools = &research
 	created, err := r.createSimPoolImpl(context.Background(), input)
 	require.NoError(t, err)
+	assert.True(t, created.ResearchTools)
 	assert.Equal(t, string(simulation.LineupModeAutopilot), created.LineupMode)
 	assert.Equal(t, string(simulation.TurnCadenceWeekly), created.TurnCadence)
 
 	var stored, storedStop, storedLineup, storedCadence string
+	var storedResearch bool
 	var categories []string
 	var rosterUtil, rosterBN, rosterIR int32
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT workflow_id, stop_after, lineup_mode, turn_cadence, categories, roster_util, roster_bn, roster_ir
+		`SELECT workflow_id, stop_after, lineup_mode, turn_cadence, research_tools, categories, roster_util, roster_bn, roster_ir
 		FROM sim_pools WHERE id = $1`, created.ID).
-		Scan(&stored, &storedStop, &storedLineup, &storedCadence, &categories, &rosterUtil, &rosterBN, &rosterIR))
+		Scan(&stored, &storedStop, &storedLineup, &storedCadence, &storedResearch, &categories, &rosterUtil, &rosterBN, &rosterIR))
 	assert.Equal(t, stored, started.ID)
 	assert.Equal(t, "team_name", storedStop)
 	assert.Equal(t, "autopilot", storedLineup)
 	assert.Equal(t, "weekly", storedCadence)
+	assert.True(t, storedResearch)
 	assert.Equal(t, simulation.SupportedCategories(), categories)
 	assert.Equal(t, []int32{1, 6, 3}, []int32{rosterUtil, rosterBN, rosterIR})
 	var providers []string
@@ -178,6 +183,14 @@ func TestCreateSimPoolStartsTheStoredWorkflowID(t *testing.T) {
 	assert.Equal(t, []string{"anthropic", "ollama"}, providers, "providers are stored lowercased")
 	assert.Equal(t, simulation.WorkflowIDForPool(int32(created.ID)), started.ID)
 	assert.Equal(t, simulation.SimPoolWorkflowName, startedWorkflow)
+
+	// researchTools omitted: stored false.
+	plain, err := r.createSimPoolImpl(context.Background(), validSimPoolInput())
+	require.NoError(t, err)
+	assert.False(t, plain.ResearchTools)
+	require.NoError(t, pool.QueryRow(context.Background(),
+		`SELECT research_tools FROM sim_pools WHERE id = $1`, plain.ID).Scan(&storedResearch))
+	assert.False(t, storedResearch)
 }
 
 // TestDecodeSimTransactionsLoadsLineupMovesInOneQuery pins SIM-U6: the

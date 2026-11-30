@@ -108,6 +108,10 @@ func fakeAgent(client llm.Client, cfg AgentConfig) *Agent {
 
 		autopilotSystemPrompt: "test autopilot system prompt",
 		autopilotDailyTools:   AutopilotDailyTools(),
+
+		researchDraftTools:          withResearchTools(DraftTools(), false),
+		researchDailyTools:          withResearchTools(DailyTools(), true),
+		researchAutopilotDailyTools: withResearchTools(AutopilotDailyTools(), true),
 	}
 }
 
@@ -125,12 +129,13 @@ func fakeAgent(client llm.Client, cfg AgentConfig) *Agent {
 type DraftPickTestSuite struct {
 	suite.Suite
 	testsuite.WorkflowTestSuite
-	env     *testsuite.TestActivityEnvironment
-	queries *draftQueriesFake
-	tx      *stubTransactor[draftPickQueries]
-	llm     *scriptedLLMClient
-	agents  *Activities
-	acts    draftActivity
+	env      *testsuite.TestActivityEnvironment
+	queries  *draftQueriesFake
+	tx       *stubTransactor[draftPickQueries]
+	llm      *scriptedLLMClient
+	agents   *Activities
+	acts     draftActivity
+	research *researchQueriesFake
 }
 
 func (s *DraftPickTestSuite) SetupTest() {
@@ -145,7 +150,8 @@ func (s *DraftPickTestSuite) SetupTest() {
 			return fakeAgent(s.llm, cfg), nil
 		},
 	}
-	s.acts = draftActivity{q: s.queries, tx: s.tx, agents: s.agents}
+	s.research = &researchQueriesFake{}
+	s.acts = draftActivity{q: s.queries, tx: s.tx, agents: s.agents, research: s.research}
 	s.env.RegisterActivity(s.acts.DraftPick)
 }
 

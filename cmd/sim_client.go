@@ -74,6 +74,7 @@ func (c *GraphQLClient) SimPoolStatus(ctx context.Context, poolID int) (*SimPool
 			endDate
 			lineupMode
 			turnCadence
+			researchTools
 			currentDraftAction {
 				round
 				pick

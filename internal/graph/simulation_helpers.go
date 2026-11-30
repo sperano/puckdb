@@ -38,6 +38,10 @@ func derefString(p *string) string {
 	return *p
 }
 
+func derefBool(p *bool) bool {
+	return p != nil && *p
+}
+
 // ============================================================================
 // Simulation resolver helpers — shared utilities for simulation.resolvers.go.
 //
@@ -382,6 +386,7 @@ func decodeSimPoolBase(p sqlcdb.SimPool) *model.SimPool {
 		MaxSeasonDays:   int(p.MaxSeasonDays),
 		LineupMode:      p.LineupMode,
 		TurnCadence:     p.TurnCadence,
+		ResearchTools:   p.ResearchTools,
 	}
 	out.SimDate = dateStringPtr(p.SimDate)
 	out.StartDate = dateStringPtr(p.StartDate)
@@ -737,6 +742,7 @@ func (r *Resolver) createSimPoolImpl(ctx context.Context, input model.CreateSimP
 		StopAfter:            settings.stopAfter.String(),
 		LineupMode:           string(settings.lineupMode),
 		TurnCadence:          string(settings.cadence),
+		ResearchTools:        derefBool(input.ResearchTools),
 		MaxSeasonDays:        int32(derefInt(input.MaxSeasonDays)),
 		StartDate:            startDate,
 		EndDate:              endDate,

@@ -92,6 +92,14 @@ How often the agents get a roster turn is part of the config too:
                   waivers, lineups, stats and standings still run every
                   day. weekly requires lineupMode: autopilot
 
+Whether the agents may research is part of the config as well:
+
+  researchTools   false (default) | true: draft and daily turns also offer
+                  read-only tools (search_player, player_game_log,
+                  player_stats_to_date, team_schedule, standings_as_of,
+                  prior_season_stats; free_agents in daily turns), which
+                  see only games before the turn's sim date
+
 A pool whose LLM spend reaches maxLlmCostUsdPerPool stops with status
 paused. Paused is final: there is no resume; create a new pool.
 
@@ -147,6 +155,7 @@ const simCreateExampleConfig = `  name: Crapettes Sonnet vs Haiku vs Llama
   maxSeasonDays: 0
   lineupMode: agent
   turnCadence: daily
+  researchTools: false
   agents:
     - provider: anthropic
       model: claude-sonnet-4-6
@@ -304,6 +313,7 @@ func renderSimPoolStatus(w io.Writer, r *SimPoolStatusResult) {
 	fmt.Fprintf(w, "  stop_after: %s\n", pool.StopAfter)
 	fmt.Fprintf(w, "  lineup_mode: %s\n", pool.LineupMode)
 	fmt.Fprintf(w, "  turn_cadence: %s\n", pool.TurnCadence)
+	fmt.Fprintf(w, "  research_tools: %t\n", pool.ResearchTools)
 	if pool.MaxSeasonDays > 0 {
 		fmt.Fprintf(w, "  max_season_days: %d\n", pool.MaxSeasonDays)
 	}

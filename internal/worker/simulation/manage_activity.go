@@ -122,9 +122,10 @@ const SkipReasonAlreadyManaged = "already_managed"
 // to the pool total (see recordAbortedTurn).
 func (a *Activities) ManageRoster(ctx context.Context, in ManageRosterInput) (ManageRosterResult, error) {
 	return manageActivity{
-		q:      a.Queries,
-		tx:     narrowTx(a.Tx, func(q SimQueries) manageRosterQueries { return q }),
-		agents: a,
+		q:        a.Queries,
+		tx:       narrowTx(a.Tx, func(q SimQueries) manageRosterQueries { return q }),
+		agents:   a,
+		research: a.Queries,
 	}.ManageRoster(ctx, in)
 }
 
@@ -180,6 +181,9 @@ type manageActivity struct {
 	q      manageRosterQueries
 	tx     Transactor[manageRosterQueries]
 	agents pausingAgentSource
+	// research answers the research tools of a pool that has them;
+	// unused otherwise.
+	research researchQueries
 }
 
 // ManageRoster is (*Activities).ManageRoster's body.
@@ -228,7 +232,7 @@ func (m manageActivity) ManageRoster(ctx context.Context, in ManageRosterInput) 
 		return ManageRosterResult{}, fmt.Errorf("simulation: build agent: %w", err)
 	}
 
-	outcome := runDailyAgent(ctx, agent, in)
+	outcome := runDailyAgent(ctx, agent, in, m.research)
 	// An activity that ended mid-turn keeps only what the turn billed;
 	// its actions and the day marker stay unwritten for the retry.
 	if err := abortIfDone(ctx, abortedTurnTx(m.tx), dailyTurnTelemetry(in, outcome, recordMessages), "daily turn"); err != nil {
@@ -314,14 +318,17 @@ type recordedAction struct {
 // (actions, notes, reasoning, cost, telemetry captures, error markers);
 // never returns an error itself — agent-side failures land in
 // dailyOutcome.errored.
-func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput) dailyOutcome {
+func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput, rq researchQueries) dailyOutcome {
 	logger := activity.GetLogger(ctx)
 	work := newDailyWorkingState(in)
 
 	var outcome dailyOutcome
-	mode := in.PoolConfig.LineupMode
-	tools := agent.DailyToolsFor(mode)
-	exec := makeDailyToolExecutor(work, &outcome, tools, agent.Config)
+	tools := agent.DailyToolsFor(in.PoolConfig)
+	recorder := newLatencyRecordingClient(agent.Client)
+	research := in.PoolConfig.ResearchTools
+	budget := newTurnBudget(research, MaxDailyToolRounds, latencyRound(recorder))
+	exec := makeDailyToolExecutor(work, &outcome, tools, agent.Config, budget,
+		newResearchTurn(research, dailyResearcher(rq, in, work), budget, agent.Config))
 
 	msgs, err := agent.DailyMessages(in.PoolConfig, in.DailyPrompt)
 	if err != nil {
@@ -334,11 +341,10 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput) dail
 		return outcome
 	}
 
-	recorder := newLatencyRecordingClient(agent.Client)
 	outcome.startedAt = time.Now()
 	res, err := agentloop.Run(ctx, recorder, msgs, exec, agentloop.Config{
 		Tools:         tools,
-		MaxToolRounds: MaxDailyToolRounds,
+		MaxToolRounds: budget.roundCap(),
 		MaxTokens:     in.AgentConfig.MaxTokens,
 		Temperature:   in.AgentConfig.Temperature,
 	})
@@ -446,7 +452,12 @@ func newDailyWorkingState(in ManageRosterInput) *dailyWorkingState {
 // puckdb_sim_llm_failures_total with the appropriate reason label
 // — RecoverAction failures = parse_error, validator rejections =
 // tool_use_failure. agentCfg supplies the provider+model labels.
-func makeDailyToolExecutor(work *dailyWorkingState, outcome *dailyOutcome, tools []llm.Tool, agentCfg AgentConfig) agentloop.ToolExecutor {
+//
+// research runs the research tools (nil in a pool without them); budget
+// refuses an action call past the turn's action rounds (research pools
+// only, see turnBudget).
+func makeDailyToolExecutor(work *dailyWorkingState, outcome *dailyOutcome, tools []llm.Tool, agentCfg AgentConfig,
+	budget *turnBudget, research *researchTurn) agentloop.ToolExecutor {
 	failTUF := func() {
 		metrics.IncSimLLMFailure(agentCfg.Provider, agentCfg.Model, metrics.SimFailureToolUseFailure)
 	}
@@ -463,7 +474,7 @@ func makeDailyToolExecutor(work *dailyWorkingState, outcome *dailyOutcome, tools
 		return result, len(outcome.toolCaptures) - 1
 	}
 
-	return func(_ context.Context, call llm.ToolCall) (string, error) {
+	return func(ctx context.Context, call llm.ToolCall) (string, error) {
 		callStart := time.Now()
 		capture := ToolCallCapture{
 			ToolName:     call.Function.Name,
@@ -479,6 +490,19 @@ func makeDailyToolExecutor(work *dailyWorkingState, outcome *dailyOutcome, tools
 			return result, nil
 		}
 		capture.RecoveredName = RecoveredName(call.Function.Name, action, dist)
+
+		if ra, ok := action.(researchAction); ok && research != nil {
+			out := research.execute(ctx, ra, &capture)
+			result, _ := recordCall(capture, callStart, out)
+			return result, nil
+		}
+		if err := budget.admitAction(); err != nil {
+			failTUF()
+			capture.Outcome = ToolCallOutcomeValidationRejected
+			capture.FailureReason = err.Error()
+			result, _ := recordCall(capture, callStart, fmt.Sprintf("error: %v", err))
+			return result, nil
+		}
 
 		switch act := action.(type) {
 		case AddPlayerArgs:

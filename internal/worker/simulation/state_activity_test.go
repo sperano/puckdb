@@ -433,3 +433,11 @@ func TestPoolConfigFromRowDecodesTurnCadence(t *testing.T) {
 	_, err := poolConfigFromRow(sqlcdb.SimPool{StopAfter: "never", LineupMode: "autopilot", TurnCadence: "monthly"})
 	require.EqualError(t, err, `decode turn_cadence: invalid turnCadence "monthly": must be one of daily|weekly`)
 }
+
+func TestPoolConfigFromRowDecodesResearchTools(t *testing.T) {
+	for _, stored := range []bool{false, true} {
+		cfg, err := poolConfigFromRow(sqlcdb.SimPool{StopAfter: "never", LineupMode: "agent", TurnCadence: "daily", ResearchTools: stored})
+		require.NoError(t, err)
+		assert.Equal(t, stored, cfg.ResearchTools)
+	}
+}

@@ -124,9 +124,10 @@ const (
 // total, without a pick (see recordAbortedTurn).
 func (a *Activities) DraftPick(ctx context.Context, in DraftPickInput) (DraftPickResult, error) {
 	return draftActivity{
-		q:      a.Queries,
-		tx:     narrowTx(a.Tx, func(q SimQueries) draftPickQueries { return q }),
-		agents: a,
+		q:        a.Queries,
+		tx:       narrowTx(a.Tx, func(q SimQueries) draftPickQueries { return q }),
+		agents:   a,
+		research: a.Queries,
 	}.DraftPick(ctx, in)
 }
 
@@ -151,6 +152,9 @@ type draftActivity struct {
 	q      draftPickQueries
 	tx     Transactor[draftPickQueries]
 	agents pausingAgentSource
+	// research answers the research tools of a pool that has them;
+	// unused otherwise.
+	research researchQueries
 }
 
 // DraftPick is (*Activities).DraftPick's body.
@@ -348,8 +352,11 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 		acceptedToolCaptureIndex: -1,
 		startedAt:                time.Now(),
 	}
+	tools := agent.DraftToolsFor(in.PoolConfig)
+	budget := newTurnBudget(in.PoolConfig.ResearchTools, MaxDraftToolRounds, latencyRound(recorder))
+	research := newResearchTurn(in.PoolConfig.ResearchTools, draftResearcher(d.research, in, available), budget, in.AgentConfig)
 
-	exec := func(_ context.Context, call llm.ToolCall) (string, error) {
+	exec := func(ctx context.Context, call llm.ToolCall) (string, error) {
 		callStart := time.Now()
 		capture := ToolCallCapture{
 			ToolName:     call.Function.Name,
@@ -360,7 +367,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 			result.toolCaptures = append(result.toolCaptures, capture)
 		}()
 
-		action, dist, recErr := RecoverAction(call, agent.DraftTools())
+		action, dist, recErr := RecoverAction(call, tools)
 		if recErr != nil {
 			metrics.IncSimLLMFailure(in.AgentConfig.Provider, in.AgentConfig.Model, metrics.SimFailureParseError)
 			capture.Outcome = ToolCallOutcomeParseError
@@ -369,6 +376,17 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 			return capture.Result, nil
 		}
 		capture.RecoveredName = RecoveredName(call.Function.Name, action, dist)
+
+		if ra, ok := action.(researchAction); ok && research != nil {
+			return research.execute(ctx, ra, &capture), nil
+		}
+		if err := budget.admitAction(); err != nil {
+			metrics.IncSimLLMFailure(in.AgentConfig.Provider, in.AgentConfig.Model, metrics.SimFailureValidation)
+			capture.Outcome = ToolCallOutcomeValidationRejected
+			capture.FailureReason = err.Error()
+			capture.Result = fmt.Sprintf("error: %v", err)
+			return capture.Result, nil
+		}
 
 		switch a := action.(type) {
 		case UpdateNotesArgs:
@@ -412,8 +430,8 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	}
 
 	res, runErr := agentloop.Run(ctx, recorder, msgs, exec, agentloop.Config{
-		Tools:         agent.DraftTools(),
-		MaxToolRounds: MaxDraftToolRounds,
+		Tools:         tools,
+		MaxToolRounds: budget.roundCap(),
 		MaxTokens:     in.AgentConfig.MaxTokens,
 		Temperature:   in.AgentConfig.Temperature,
 	})
@@ -464,7 +482,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	// with the picked player_id in its arguments. tool_name = "<fallback>"
 	// distinguishes this from LLM-issued calls in dashboards/SQL filters.
 	result.toolCaptures = append(result.toolCaptures, ToolCallCapture{
-		RoundIndex:   MaxDraftToolRounds, // one past the last LLM round
+		RoundIndex:   budget.roundCap(), // one past the last LLM round
 		Sequence:     0,
 		ToolName:     "<fallback>",
 		ArgumentsRaw: fmt.Sprintf(`{"player_id":%d}`, fallbackID),

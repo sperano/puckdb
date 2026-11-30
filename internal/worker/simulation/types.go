@@ -181,6 +181,12 @@ type PoolConfig struct {
 	// zero value (empty, from a payload recorded before the field
 	// existed) means TurnCadenceDaily.
 	TurnCadence TurnCadence `json:"turn_cadence,omitempty"`
+
+	// ResearchTools — whether the agents' draft and daily turns also
+	// offer the read-only research tools (research_tools.go). False
+	// keeps the prompts and tool lists of a pool without them, byte for
+	// byte.
+	ResearchTools bool `json:"research_tools,omitempty"`
 }
 
 // Autopilot reports whether the pool's lineups are set by the lineup

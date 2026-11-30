@@ -165,6 +165,8 @@ func TestSimCreateExampleConfigIsValid(t *testing.T) {
 	assert.Equal(t, "agent", *in.LineupMode)
 	require.NotNil(t, in.TurnCadence, "the example shows the turnCadence key")
 	assert.Equal(t, "daily", *in.TurnCadence)
+	require.NotNil(t, in.ResearchTools, "the example shows the researchTools key")
+	assert.False(t, *in.ResearchTools)
 }
 
 // TestSimCreateRejectsAnInvalidConfigBeforeTheAPI runs the create
@@ -251,7 +253,7 @@ func TestRenderSimPoolStatus_FullSummary(t *testing.T) {
 	simDate := "2024-11-15"
 	pool := &model.SimPool{
 		ID: 7, Name: "Test Pool", Season: 20242025, Status: "running",
-		SimDate: &simDate, TotalLlmCostUsd: 12.34, LineupMode: "autopilot", TurnCadence: "weekly",
+		SimDate: &simDate, TotalLlmCostUsd: 12.34, LineupMode: "autopilot", TurnCadence: "weekly", ResearchTools: true,
 		Agents: []*model.SimAgent{
 			{ID: 1, TeamName: "Sonnet", TotalRotoPoints: 47.0},
 			{ID: 2, TeamName: "Haiku", TotalRotoPoints: 52.5},
@@ -278,6 +280,7 @@ func TestRenderSimPoolStatus_FullSummary(t *testing.T) {
 	assert.Contains(t, out, "llm_cost: $12.34")
 	assert.Contains(t, out, "lineup_mode: autopilot")
 	assert.Contains(t, out, "turn_cadence: weekly")
+	assert.Contains(t, out, "research_tools: true")
 
 	// Progress: Draft is complete (100%), Season has started.
 	assert.Contains(t, out, "Draft")

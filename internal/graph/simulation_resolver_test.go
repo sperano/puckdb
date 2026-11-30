@@ -69,7 +69,9 @@ func TestDecodeSimPoolBase(t *testing.T) {
 	}
 	in.LineupMode = string(simulation.LineupModeAutopilot)
 	in.TurnCadence = string(simulation.TurnCadenceWeekly)
+	in.ResearchTools = true
 	out := decodeSimPoolBase(in)
+	assert.True(t, out.ResearchTools)
 	assert.Equal(t, "autopilot", out.LineupMode)
 	assert.Equal(t, "weekly", out.TurnCadence)
 	assert.Equal(t, 7, out.ID)
