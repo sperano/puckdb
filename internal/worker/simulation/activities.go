@@ -163,6 +163,7 @@ type SimQueries interface {
 	draftPickQueries
 	manageRosterQueries
 	teamNameQueries
+	autopilotQueries
 }
 
 // playerLookupQueries batches player rows by id (loadPlayersByIDs) for

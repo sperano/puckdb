@@ -153,6 +153,7 @@ func TestLiveSmallSeasonOllama(t *testing.T) {
 		RosterG:              1,
 		RosterBN:             1,
 		StopAfter:            StopAfterNever.String(),
+		LineupMode:           string(LineupModeAgent),
 		// Window start from the pool config (migration 000016); the
 		// day count still comes from MaxSeasonDays so the two
 		// mechanisms compose (Layer A exercises start+end instead).

@@ -19,7 +19,7 @@ import (
 func TestBuildSystemPrompt_SubstitutesPlaceholders(t *testing.T) {
 	got := BuildSystemPrompt(AgentConfig{
 		Strategy: "punt PIM, all-in on offense",
-	}, 5)
+	}, 5, LineupModeAgent)
 
 	assert.Contains(t, got, "You are an AI fantasy hockey manager")
 	assert.Contains(t, got, "in a 5-team rotisserie pool")
@@ -27,6 +27,22 @@ func TestBuildSystemPrompt_SubstitutesPlaceholders(t *testing.T) {
 	// No raw placeholders may leak through.
 	assert.NotContains(t, got, "{strategy}")
 	assert.NotContains(t, got, "{N}")
+	assert.NotContains(t, got, "{lineup_rules}")
+}
+
+// TestBuildSystemPrompt_LineupModeBlock: an agent-mode pool is told about
+// set_lineup; an autopilot pool is told its lineup is automatic and never
+// hears of set_lineup, a tool it is not offered.
+func TestBuildSystemPrompt_LineupModeBlock(t *testing.T) {
+	agentMode := BuildSystemPrompt(AgentConfig{}, 5, LineupModeAgent)
+	assert.Contains(t, agentMode, "Lineup moves within set_lineup are applied in array order")
+	assert.NotContains(t, agentMode, "Your lineup is set automatically")
+
+	autopilot := BuildSystemPrompt(AgentConfig{}, 5, LineupModeAutopilot)
+	assert.NotContains(t, autopilot, ToolSetLineup)
+	assert.Contains(t, autopilot, "Your lineup is set automatically every day")
+	assert.Contains(t, autopilot, "IR is never touched")
+	assert.NotContains(t, autopilot, "{lineup_rules}")
 }
 
 // Byte-stability is the WHOLE POINT of caching this block. Different
@@ -35,9 +51,11 @@ func TestBuildSystemPrompt_SubstitutesPlaceholders(t *testing.T) {
 // assert string equality.
 func TestBuildSystemPrompt_IsByteStable(t *testing.T) {
 	agent := AgentConfig{Strategy: "balance all categories"}
-	a := BuildSystemPrompt(agent, 5)
-	b := BuildSystemPrompt(agent, 5)
-	assert.Equal(t, a, b, "two calls with identical inputs must produce byte-identical strings")
+	for _, mode := range []LineupMode{LineupModeAgent, LineupModeAutopilot} {
+		a := BuildSystemPrompt(agent, 5, mode)
+		b := BuildSystemPrompt(agent, 5, mode)
+		assert.Equal(t, a, b, "two calls with identical inputs must produce byte-identical strings (%s)", mode)
+	}
 }
 
 // Nothing in the system prompt should reference the current day, today's
@@ -50,15 +68,17 @@ func TestSystemPromptTemplate_HasNoTimeVaryingMarkers(t *testing.T) {
 		"{round}", "{pick}", "{standings}",
 	}
 	for _, f := range forbidden {
-		assert.NotContains(t, systemPromptTemplate, f,
-			"system prompt must stay byte-stable; %q is per-turn data and belongs in the daily/draft context", f)
+		for _, text := range []string{systemPromptTemplate, agentLineupRules, autopilotLineupRules} {
+			assert.NotContains(t, text, f,
+				"system prompt must stay byte-stable; %q is per-turn data and belongs in the daily/draft context", f)
+		}
 	}
 }
 
 // Empty strategy must not fail or include garbage; the line just reads
 // "Your strategy: " with nothing after. Pin both behaviors.
 func TestBuildSystemPrompt_EmptyStrategy(t *testing.T) {
-	got := BuildSystemPrompt(AgentConfig{}, 5)
+	got := BuildSystemPrompt(AgentConfig{}, 5, LineupModeAgent)
 	assert.Contains(t, got, "Your strategy: \n", "empty strategy must leave the line stub intact")
 	assert.NotContains(t, got, "{strategy}")
 }

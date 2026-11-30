@@ -52,6 +52,7 @@ func TestSerializedNamesArePinned(t *testing.T) {
 		"activityNameRecordDraftOrder":         "RecordDraftOrder",
 		"activityNamePickTeamName":             "PickTeamName",
 		"activityNameRecordDayDuration":        "RecordDayDuration",
+		"activityNameSetAutopilotLineups":      "SetAutopilotLineups",
 	}
 
 	gotNames := map[string]string{
@@ -68,6 +69,7 @@ func TestSerializedNamesArePinned(t *testing.T) {
 		"activityNameRecordDraftOrder":         activityNameRecordDraftOrder,
 		"activityNamePickTeamName":             activityNamePickTeamName,
 		"activityNameRecordDayDuration":        activityNameRecordDayDuration,
+		"activityNameSetAutopilotLineups":      activityNameSetAutopilotLineups,
 	}
 
 	require.Equal(t, wantActivityNames, gotNames)

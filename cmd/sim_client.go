@@ -72,6 +72,7 @@ func (c *GraphQLClient) SimPoolStatus(ctx context.Context, poolID int) (*SimPool
 			maxSeasonDays
 			startDate
 			endDate
+			lineupMode
 			currentDraftAction {
 				round
 				pick

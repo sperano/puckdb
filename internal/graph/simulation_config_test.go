@@ -68,6 +68,21 @@ func TestValidateCreateSimPoolInputAcceptsTheSupportedShape(t *testing.T) {
 	assert.Equal(t, simulation.StopAfterDraft, settings.stopAfter)
 }
 
+func TestValidateCreateSimPoolInputLineupMode(t *testing.T) {
+	t.Parallel()
+	settings, err := validateCreateSimPoolInput(validSimPoolInput())
+	require.NoError(t, err)
+	assert.Equal(t, simulation.LineupModeAgent, settings.lineupMode, "an omitted lineupMode is agent")
+
+	for _, mode := range []simulation.LineupMode{simulation.LineupModeAgent, simulation.LineupModeAutopilot} {
+		in := validSimPoolInput()
+		in.LineupMode = strPtr(string(mode))
+		settings, err := validateCreateSimPoolInput(in)
+		require.NoError(t, err)
+		assert.Equal(t, mode, settings.lineupMode)
+	}
+}
+
 // The boundaries every range check accepts: one draft round, one agent,
 // math.MaxInt32 in each int32 column, and each provider's allowed apiBase.
 func TestValidateCreateSimPoolInputAcceptsTheBoundaries(t *testing.T) {
@@ -151,6 +166,7 @@ func TestValidateCreateSimPoolInputRejectsEachBadField(t *testing.T) {
 		{"max tokens beyond int32", func(in *model.CreateSimPoolInput) { in.Agents[0].MaxTokens = intPtr(math.MaxInt32 + 1) }, "agents[0].maxTokens", "out of range"},
 		{"unknown stopAfter", func(in *model.CreateSimPoolInput) { s := "sometimes"; in.StopAfter = &s }, "stopAfter", `invalid stop_after "sometimes"`},
 		{"negative maxSeasonDays", func(in *model.CreateSimPoolInput) { in.MaxSeasonDays = intPtr(-1) }, "maxSeasonDays", "out of range"},
+		{"unknown lineupMode", func(in *model.CreateSimPoolInput) { in.LineupMode = strPtr("Autopilot") }, "lineupMode", `invalid lineupMode "Autopilot": must be one of agent|autopilot`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

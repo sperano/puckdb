@@ -154,10 +154,17 @@ type dailyActionQueries interface {
 	InsertSimTransactionAdd(ctx context.Context, arg sqlcdb.InsertSimTransactionAddParams) (sqlcdb.SimTransaction, error)
 	InsertSimWaiverClaim(ctx context.Context, arg sqlcdb.InsertSimWaiverClaimParams) (sqlcdb.SimWaiverClaim, error)
 	InsertSimTransactionClaim(ctx context.Context, arg sqlcdb.InsertSimTransactionClaimParams) (sqlcdb.SimTransaction, error)
+	lineupWriteQueries
+	rosterDropQueries
+}
+
+// lineupWriteQueries writes one lineup_set transaction with its moves
+// (applyLineupSet), for a daily turn's set_lineup and for the lineup
+// autopilot.
+type lineupWriteQueries interface {
 	InsertSimTransactionLineupSet(ctx context.Context, arg sqlcdb.InsertSimTransactionLineupSetParams) (sqlcdb.SimTransaction, error)
 	UpdateSimRosterSlot(ctx context.Context, arg sqlcdb.UpdateSimRosterSlotParams) error
 	InsertSimLineupMove(ctx context.Context, arg sqlcdb.InsertSimLineupMoveParams) error
-	rosterDropQueries
 }
 
 // dailyMarkerQueries writes the no-action audit row of a daily turn
@@ -312,9 +319,11 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput) dail
 	work := newDailyWorkingState(in)
 
 	var outcome dailyOutcome
-	exec := makeDailyToolExecutor(work, &outcome, agent.DailyTools(), agent.Config)
+	mode := in.PoolConfig.LineupMode
+	tools := agent.DailyToolsFor(mode)
+	exec := makeDailyToolExecutor(work, &outcome, tools, agent.Config)
 
-	msgs, err := agent.DailyMessages(in.DailyPrompt)
+	msgs, err := agent.DailyMessages(mode, in.DailyPrompt)
 	if err != nil {
 		logger.Error("ManageRoster build daily messages failed", "error", err)
 		outcome.errored = true
@@ -328,7 +337,7 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput) dail
 	recorder := newLatencyRecordingClient(agent.Client)
 	outcome.startedAt = time.Now()
 	res, err := agentloop.Run(ctx, recorder, msgs, exec, agentloop.Config{
-		Tools:         agent.DailyTools(),
+		Tools:         tools,
 		MaxToolRounds: MaxDailyToolRounds,
 		MaxTokens:     in.AgentConfig.MaxTokens,
 		Temperature:   in.AgentConfig.Temperature,
@@ -798,7 +807,7 @@ func applyAction(ctx context.Context, q dailyActionQueries, in ManageRosterInput
 	case DropPlayerArgs:
 		return applyDrop(ctx, q, in, a.Reason, a)
 	case SetLineupArgs:
-		return applyLineupSet(ctx, q, in, a.Reason, act.resolvedLineup)
+		return applyLineupSet(ctx, q, in.TurnScope, a.Reason, act.resolvedLineup)
 	default:
 		return 0, fmt.Errorf("simulation: unhandled action type %T", act.args)
 	}
@@ -895,7 +904,7 @@ func applyDrop(ctx context.Context, q dailyActionQueries, in ManageRosterInput, 
 //
 // Sequence is the move's index in the resolved list — preserves the
 // agent's intended ordering for displaced-player tracing.
-func applyLineupSet(ctx context.Context, q dailyActionQueries, in ManageRosterInput, reasoning string, resolved []ResolvedLineupMove) (int32, error) {
+func applyLineupSet(ctx context.Context, q lineupWriteQueries, in TurnScope, reasoning string, resolved []ResolvedLineupMove) (int32, error) {
 	parent, err := q.InsertSimTransactionLineupSet(ctx, sqlcdb.InsertSimTransactionLineupSetParams{
 		PoolID:    in.PoolID,
 		AgentID:   in.AgentID,

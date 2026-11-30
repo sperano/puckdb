@@ -40,6 +40,8 @@ type SimPool {
   startDate: String
   """Simulation window end (YYYY-MM-DD, inclusive). Null = season standings end."""
   endDate: String
+  """Who sets the active lineup each day: agent (set_lineup) or autopilot."""
+  lineupMode: String!
 }
 
 type CurrentDraftAction {
@@ -238,6 +240,17 @@ input CreateSimPoolInput {
   range. maxSeasonDays still caps the window when both are set.
   """
   endDate: String
+  """
+  Who sets each team's active lineup every day. One of:
+    agent      — the agent, with its set_lineup tool (default).
+    autopilot  — the simulator: after the agents' turns, players whose
+                 team has a regular-season game scheduled that day fill
+                 the active slots, best season-to-date first, the others
+                 go to BN (IR untouched). Agents are not offered
+                 set_lineup.
+  Omitted = "agent"; any other value is rejected.
+  """
+  lineupMode: String
 }
 
 input SimRosterPositionInput {

@@ -34,6 +34,12 @@ type Agent struct {
 	systemPrompt string
 	draftTools   []llm.Tool
 	dailyTools   []llm.Tool
+
+	// autopilotSystemPrompt / autopilotDailyTools replace systemPrompt /
+	// dailyTools in a LineupModeAutopilot pool (no set_lineup). Both
+	// are byte-stable like their agent-mode counterparts.
+	autopilotSystemPrompt string
+	autopilotDailyTools   []llm.Tool
 }
 
 // NewAgent builds an Agent from one AgentConfig (one sim_agents row).
@@ -82,9 +88,12 @@ func NewAgent(agentID int32, agent AgentConfig, providerConfigs map[llm.Provider
 		ID:           agentID,
 		Config:       agent,
 		Client:       instrumented,
-		systemPrompt: BuildSystemPrompt(agent, numTeams),
+		systemPrompt: BuildSystemPrompt(agent, numTeams, LineupModeAgent),
 		draftTools:   DraftTools(),
 		dailyTools:   DailyTools(),
+
+		autopilotSystemPrompt: BuildSystemPrompt(agent, numTeams, LineupModeAutopilot),
+		autopilotDailyTools:   AutopilotDailyTools(),
 	}, nil
 }
 
@@ -97,36 +106,54 @@ func (a *Agent) SystemPrompt() string { return a.systemPrompt }
 // Returns the cached slice — callers MUST NOT mutate it.
 func (a *Agent) DraftTools() []llm.Tool { return a.draftTools }
 
-// DailyTools returns the per-agent tool list for the daily phase.
-// Returns the cached slice — callers MUST NOT mutate it.
+// DailyTools returns the per-agent tool list for the daily phase of a
+// LineupModeAgent pool. Returns the cached slice — callers MUST NOT
+// mutate it.
 func (a *Agent) DailyTools() []llm.Tool { return a.dailyTools }
 
+// systemPromptFor returns the cached system prompt of a pool in mode.
+func (a *Agent) systemPromptFor(mode LineupMode) string {
+	if mode == LineupModeAutopilot {
+		return a.autopilotSystemPrompt
+	}
+	return a.systemPrompt
+}
+
+// DailyToolsFor returns the cached daily tool list of a pool in mode:
+// without set_lineup in an autopilot pool. Callers MUST NOT mutate it.
+func (a *Agent) DailyToolsFor(mode LineupMode) []llm.Tool {
+	if mode == LineupModeAutopilot {
+		return a.autopilotDailyTools
+	}
+	return a.dailyTools
+}
+
 // DraftMessages assembles the [system, user] message pair for one
-// draft pick. The system message carries Cacheable=true so the
+// draft pick, with the system prompt of a pool in mode. The system message carries Cacheable=true so the
 // Anthropic translator places the cache_control marker on the trailing
 // cacheable tool (set on agentloop.Config.Tools when calling Run).
 //
 // The returned slice is freshly allocated; callers may extend it.
-func (a *Agent) DraftMessages(input DraftPromptInput) ([]llm.Message, error) {
+func (a *Agent) DraftMessages(mode LineupMode, input DraftPromptInput) ([]llm.Message, error) {
 	user, err := BuildDraftPrompt(input)
 	if err != nil {
 		return nil, err
 	}
 	return []llm.Message{
-		{Role: "system", Content: a.systemPrompt, Cacheable: true},
+		{Role: "system", Content: a.systemPromptFor(mode), Cacheable: true},
 		{Role: "user", Content: user},
 	}, nil
 }
 
 // DailyMessages is the daily-management counterpart to DraftMessages.
 // Same Cacheable contract.
-func (a *Agent) DailyMessages(input DailyPromptInput) ([]llm.Message, error) {
+func (a *Agent) DailyMessages(mode LineupMode, input DailyPromptInput) ([]llm.Message, error) {
 	user, err := BuildDailyPrompt(input)
 	if err != nil {
 		return nil, err
 	}
 	return []llm.Message{
-		{Role: "system", Content: a.systemPrompt, Cacheable: true},
+		{Role: "system", Content: a.systemPromptFor(mode), Cacheable: true},
 		{Role: "user", Content: user},
 	}, nil
 }

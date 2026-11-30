@@ -2107,6 +2107,7 @@ type SimPool struct {
 	MaxSeasonDays        int32              `json:"max_season_days"`
 	StartDate            pgtype.Date        `json:"start_date"`
 	EndDate              pgtype.Date        `json:"end_date"`
+	LineupMode           string             `json:"lineup_mode"`
 }
 
 type SimRoster struct {

@@ -1297,6 +1297,7 @@ type ComplexityRoot struct {
 		CurrentDraftAction func(childComplexity int) int
 		EndDate            func(childComplexity int) int
 		ID                 func(childComplexity int) int
+		LineupMode         func(childComplexity int) int
 		MaxSeasonDays      func(childComplexity int) int
 		Name               func(childComplexity int) int
 		Season             func(childComplexity int) int
@@ -7735,6 +7736,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SimPool.ID(childComplexity), true
+	case "SimPool.lineupMode":
+		if e.ComplexityRoot.SimPool.LineupMode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimPool.LineupMode(childComplexity), true
 	case "SimPool.maxSeasonDays":
 		if e.ComplexityRoot.SimPool.MaxSeasonDays == nil {
 			break
@@ -10684,6 +10691,8 @@ type SimPool {
   startDate: String
   """Simulation window end (YYYY-MM-DD, inclusive). Null = season standings end."""
   endDate: String
+  """Who sets the active lineup each day: agent (set_lineup) or autopilot."""
+  lineupMode: String!
 }
 
 type CurrentDraftAction {
@@ -10882,6 +10891,17 @@ input CreateSimPoolInput {
   range. maxSeasonDays still caps the window when both are set.
   """
   endDate: String
+  """
+  Who sets each team's active lineup every day. One of:
+    agent      — the agent, with its set_lineup tool (default).
+    autopilot  — the simulator: after the agents' turns, players whose
+                 team has a regular-season game scheduled that day fill
+                 the active slots, best season-to-date first, the others
+                 go to BN (IR untouched). Agents are not offered
+                 set_lineup.
+  Omitted = "agent"; any other value is rejected.
+  """
+  lineupMode: String
 }
 
 input SimRosterPositionInput {
@@ -13232,6 +13252,8 @@ func (ec *executionContext) childFields_SimPool(ctx context.Context, field graph
 		return ec.fieldContext_SimPool_startDate(ctx, field)
 	case "endDate":
 		return ec.fieldContext_SimPool_endDate(ctx, field)
+	case "lineupMode":
+		return ec.fieldContext_SimPool_lineupMode(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SimPool", field.Name)
 }
@@ -40326,6 +40348,29 @@ func (ec *executionContext) fieldContext_SimPool_endDate(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("SimPool", field, false, false, "String")
 }
 
+func (ec *executionContext) _SimPool_lineupMode(ctx context.Context, field graphql.CollectedField, obj *model.SimPool) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimPool_lineupMode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LineupMode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimPool_lineupMode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimPool", field, false, false, "String")
+}
+
 func (ec *executionContext) _SimRosterEntry_playerId(ctx context.Context, field graphql.CollectedField, obj *model.SimRosterEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43775,7 +43820,7 @@ func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "season", "categories", "rosterPositions", "waiverDays", "draftRounds", "maxLlmCostUsdPerPool", "agents", "stopAfter", "maxSeasonDays", "startDate", "endDate"}
+	fieldsInOrder := [...]string{"name", "season", "categories", "rosterPositions", "waiverDays", "draftRounds", "maxLlmCostUsdPerPool", "agents", "stopAfter", "maxSeasonDays", "startDate", "endDate", "lineupMode"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -43866,6 +43911,13 @@ func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context
 				return it, err
 			}
 			it.EndDate = data
+		case "lineupMode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("lineupMode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.LineupMode = data
 		}
 	}
 	return it, nil
@@ -53318,6 +53370,11 @@ func (ec *executionContext) _SimPool(ctx context.Context, sel ast.SelectionSet, 
 		case "endDate":
 			out.Values[i] = ec._SimPool_endDate(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "lineupMode":
+			out.Values[i] = ec._SimPool_lineupMode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:

@@ -82,6 +82,7 @@ func TestIntegrationSchemaSmoke(t *testing.T) {
 		RosterBN:             5,
 		RosterIR:             2,
 		StopAfter:            StopAfterNever.String(),
+		LineupMode:           string(LineupModeAgent),
 	})
 	require.NoError(t, err, "InsertSimPool")
 	assert.NotZero(t, pool1.ID, "auto-generated id")

@@ -145,18 +145,21 @@ func TestCreateSimPoolStartsTheStoredWorkflowID(t *testing.T) {
 	input := validSimPoolInput()
 	stop := "team_name"
 	input.StopAfter = &stop
+	input.LineupMode = strPtr(string(simulation.LineupModeAutopilot))
 	created, err := r.createSimPoolImpl(context.Background(), input)
 	require.NoError(t, err)
+	assert.Equal(t, string(simulation.LineupModeAutopilot), created.LineupMode)
 
-	var stored, storedStop string
+	var stored, storedStop, storedLineup string
 	var categories []string
 	var rosterUtil, rosterBN, rosterIR int32
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`SELECT workflow_id, stop_after, categories, roster_util, roster_bn, roster_ir
+		`SELECT workflow_id, stop_after, lineup_mode, categories, roster_util, roster_bn, roster_ir
 		FROM sim_pools WHERE id = $1`, created.ID).
-		Scan(&stored, &storedStop, &categories, &rosterUtil, &rosterBN, &rosterIR))
+		Scan(&stored, &storedStop, &storedLineup, &categories, &rosterUtil, &rosterBN, &rosterIR))
 	assert.Equal(t, stored, started.ID)
 	assert.Equal(t, "team_name", storedStop)
+	assert.Equal(t, "autopilot", storedLineup)
 	assert.Equal(t, simulation.SupportedCategories(), categories)
 	assert.Equal(t, []int32{1, 6, 3}, []int32{rosterUtil, rosterBN, rosterIR})
 	var providers []string

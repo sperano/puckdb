@@ -23,6 +23,7 @@ import (
 //	   is already set).
 //	2. Season: day loop. Each iteration processes one CALENDAR day:
 //	     ProcessWaivers → BuildFreeAgentPool → ManageRoster (per agent)
+//	     → SetAutopilotLineups (autopilot pools)
 //	     → if FINAL games: CollectDayStats → UpdateStandings
 //	   The loop runs until the window's end date, the MaxSeasonDays
 //	   cap, or a ManageRoster result reporting the cost cap reached.
@@ -659,11 +660,12 @@ func daysElapsed(start, current pgtype.Date) int {
 //  2. BuildFreeAgentPoolActivity (one query, shared across agents)
 //  3. BuildManageRosterContextActivity then ManageRosterActivity per
 //     agent, sequentially in randomized order
-//  4. CollectDayStatsActivity (skipped result when no FINAL games)
-//  5. UpdateStandingsActivity (only if step 4 scored the day)
+//  4. SetAutopilotLineupsActivity, in a LineupModeAutopilot pool only
+//  5. CollectDayStatsActivity (skipped result when no FINAL games)
+//  6. UpdateStandingsActivity (only if step 5 scored the day)
 //
 // The bool return is true when an agent's ManageRoster reported the
-// cost cap reached: the day stops right there (steps 4-5 are skipped)
+// cost cap reached: the day stops right there (steps 4-6 are skipped)
 // and the caller exits paused.
 func processOneDay(
 	ctx workflow.Context,
@@ -720,6 +722,19 @@ func processOneDay(
 			workflow.GetLogger(ctx).Info("Daily loop exit (cost cap reached)",
 				"sim_date", simDate.Time, "agent_id", agentID)
 			return true, nil
+		}
+	}
+
+	// Lineup autopilot: after every agent's turn (their adds land on BN
+	// and get slotted here), before the day is scored.
+	if state.PoolConfig.Autopilot() {
+		if err := workflow.ExecuteActivity(dbCtx, activityNameSetAutopilotLineups, SetAutopilotLineupsInput{
+			PoolID:     state.PoolID,
+			SimDate:    simDate,
+			PoolConfig: state.PoolConfig,
+			AgentIDs:   state.AgentIDs,
+		}).Get(ctx, nil); err != nil {
+			return false, fmt.Errorf("set autopilot lineups: %w", err)
 		}
 	}
 

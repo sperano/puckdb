@@ -27,7 +27,12 @@ func poolConfigFromRow(p sqlcdb.SimPool) (PoolConfig, error) {
 	if err != nil {
 		return PoolConfig{}, fmt.Errorf("decode stop_after: %w", err)
 	}
+	lineupMode, err := ParseLineupMode(p.LineupMode)
+	if err != nil {
+		return PoolConfig{}, fmt.Errorf("decode lineup_mode: %w", err)
+	}
 	return PoolConfig{
+		LineupMode:           lineupMode,
 		Season:               int(p.Season),
 		NumTeams:             int(p.NumTeams),
 		Categories:           append([]string(nil), p.Categories...),

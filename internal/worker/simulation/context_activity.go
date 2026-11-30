@@ -76,6 +76,9 @@ type rosterContextQueries interface {
 	// unique index.
 	ListSimWaiverClaimsPendingByAgent(ctx context.Context, arg sqlcdb.ListSimWaiverClaimsPendingByAgentParams) ([]sqlcdb.SimWaiverClaim, error)
 	playerLookupQueries
+	// playsTodayQueries fills the roster rows' plays_today, from the
+	// schedule as the lineup autopilot reads it.
+	playsTodayQueries
 }
 
 // rosterContextActivity runs BuildManageRosterContext over its own
@@ -97,7 +100,7 @@ func (b rosterContextActivity) BuildManageRosterContext(ctx context.Context, in 
 		return ManageRosterInput{}, err
 	}
 
-	roster, positions, rosterRows, err := b.loadRosterAndPositions(ctx, in.PoolID, in.AgentID, in.PoolConfig)
+	roster, positions, rosterRows, err := b.loadRosterAndPositions(ctx, in.TurnScope)
 	if err != nil {
 		return ManageRosterInput{}, err
 	}
@@ -250,10 +253,10 @@ func (b rosterContextActivity) loadAgentNotes(ctx context.Context, agentID int32
 // any active slot (set_lineup will return a clear "position lookup" error).
 func (b rosterContextActivity) loadRosterAndPositions(
 	ctx context.Context,
-	poolID, agentID int32,
-	cfg PoolConfig,
+	scope TurnScope,
 ) (RosterState, map[int64]sqlcdb.PlayerPosition, []RosterRow, error) {
 	logger := activity.GetLogger(ctx)
+	poolID, agentID, cfg := scope.PoolID, scope.AgentID, scope.PoolConfig
 	rows, err := b.q.ListSimRosterByAgent(ctx, sqlcdb.ListSimRosterByAgentParams{
 		PoolID: poolID, AgentID: agentID,
 	})
@@ -268,6 +271,10 @@ func (b rosterContextActivity) loadRosterAndPositions(
 	players, err := loadPlayersByIDs(ctx, b.q, ids)
 	if err != nil {
 		return RosterState{}, nil, nil, fmt.Errorf("simulation: batch load roster (agent %d): %w", agentID, err)
+	}
+	plays, err := loadPlaysToday(ctx, b.q, int32(cfg.Season), scope.SimDate, ids)
+	if err != nil {
+		return RosterState{}, nil, nil, fmt.Errorf("simulation: roster plays today (agent %d): %w", agentID, err)
 	}
 
 	placements := make(map[int64]RosterSlot, len(rows))
@@ -296,11 +303,12 @@ func (b rosterContextActivity) loadRosterAndPositions(
 			Slot:        RosterSlot(r.Slot),
 			// The raw team ID; its abbreviation needs a season_teams
 			// join (not populated yet).
-			Team: pgconv.FormatInt8(p.TeamID),
-			// Last7 / Season / PlaysToday / GamesNext7Days are not
-			// populated yet — would need additional queries against game
-			// stats + schedule. Empty values are valid (the LLM
-			// sees zeros and treats them as "no recent data").
+			Team:       pgconv.FormatInt8(p.TeamID),
+			PlaysToday: plays[r.PlayerID],
+			// Last7 / Season / GamesNext7Days are not populated yet —
+			// would need additional queries against game stats +
+			// schedule. Empty values are valid (the LLM sees zeros and
+			// treats them as "no recent data").
 		})
 	}
 

@@ -56,6 +56,10 @@ const (
 	TransactionTypePass           TransactionType = "pass"
 	TransactionTypeError          TransactionType = "error"
 	TransactionTypeCostCapReached TransactionType = "cost_cap_reached"
+	// TransactionTypeAutopilotLineupDone is the lineup autopilot's
+	// per-(pool, agent, day) idempotency marker; it carries no other
+	// column.
+	TransactionTypeAutopilotLineupDone TransactionType = "autopilot_lineup_done"
 )
 
 // WaiverClaimStatus is the value stored in sim_waiver_claims.status.
@@ -167,6 +171,45 @@ type PoolConfig struct {
 	// small-sample debugging: maxSeasonDays=10 lets a sim complete
 	// in minutes instead of running the full ~180-day NHL season.
 	MaxSeasonDays int `json:"max_season_days"`
+
+	// LineupMode — who sets the active lineup each day. The zero value
+	// (empty, from a payload recorded before the field existed) means
+	// LineupModeAgent.
+	LineupMode LineupMode `json:"lineup_mode,omitempty"`
+}
+
+// Autopilot reports whether the pool's lineups are set by the lineup
+// autopilot rather than by its agents.
+func (c PoolConfig) Autopilot() bool {
+	return c.LineupMode == LineupModeAutopilot
+}
+
+// LineupMode is the value stored in sim_pools.lineup_mode (wiki
+// puckdb/simulation.md > "Lineup autopilot").
+type LineupMode string
+
+const (
+	// LineupModeAgent — each agent sets its own lineup with set_lineup.
+	// Default.
+	LineupModeAgent LineupMode = "agent"
+	// LineupModeAutopilot — agents are not offered set_lineup; the
+	// SetAutopilotLineups activity sets every agent's active lineup each
+	// day from who plays that day.
+	LineupModeAutopilot LineupMode = "autopilot"
+)
+
+// ParseLineupMode accepts the stored and GraphQL/YAML labels. Empty
+// input (an omitted field) is LineupModeAgent.
+func ParseLineupMode(s string) (LineupMode, error) {
+	switch LineupMode(s) {
+	case "", LineupModeAgent:
+		return LineupModeAgent, nil
+	case LineupModeAutopilot:
+		return LineupModeAutopilot, nil
+	default:
+		return LineupModeAgent, fmt.Errorf("invalid lineupMode %q: must be one of %s|%s",
+			s, LineupModeAgent, LineupModeAutopilot)
+	}
 }
 
 // StopAfter enumerates the config-time stop points for the workflow.

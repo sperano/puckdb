@@ -94,6 +94,9 @@ func fakeAgent(client llm.Client, cfg AgentConfig) *Agent {
 		systemPrompt: "test system prompt",
 		draftTools:   DraftTools(),
 		dailyTools:   DailyTools(),
+
+		autopilotSystemPrompt: "test autopilot system prompt",
+		autopilotDailyTools:   AutopilotDailyTools(),
 	}
 }
 

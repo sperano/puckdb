@@ -67,7 +67,8 @@ func insertWaiverTestPool(t *testing.T, ctx context.Context, pgPool *pgxpool.Poo
 		NumTeams: waiverRaceAgents, WaiverDays: waiverRaceDays, DraftRounds: 1,
 		MaxLLMCostUsdPerPool: costCap, Categories: []string{"G", "A"},
 		RosterC: roster.C, RosterBN: roster.BN, RosterIR: roster.IR, StopAfter: StopAfterNever.String(),
-		StartDate: mustPgDate(startDate), EndDate: mustPgDate(endDate),
+		LineupMode: string(LineupModeAgent),
+		StartDate:  mustPgDate(startDate), EndDate: mustPgDate(endDate),
 	})
 	require.NoError(t, err)
 	for range waiverRaceAgents {

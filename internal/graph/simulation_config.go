@@ -54,8 +54,9 @@ func (e *SimPoolConfigError) Unwrap() []error {
 
 // simPoolSettings is what createSimPool stores from a validated input.
 type simPoolSettings struct {
-	rosters   map[simulation.RosterSlot]int
-	stopAfter simulation.StopAfter
+	rosters    map[simulation.RosterSlot]int
+	stopAfter  simulation.StopAfter
+	lineupMode simulation.LineupMode
 }
 
 // simPoolValidator collects field errors.
@@ -106,10 +107,14 @@ func validateCreateSimPoolInput(input model.CreateSimPoolInput) (simPoolSettings
 		v.fail("stopAfter", err)
 	}
 	v.int32Field("maxSeasonDays", derefInt(input.MaxSeasonDays), 0)
+	lineupMode, err := simulation.ParseLineupMode(derefString(input.LineupMode))
+	if err != nil {
+		v.fail("lineupMode", err)
+	}
 	if len(v.fields) > 0 {
 		return simPoolSettings{}, &SimPoolConfigError{Fields: v.fields}
 	}
-	return simPoolSettings{rosters: rosters, stopAfter: stop}, nil
+	return simPoolSettings{rosters: rosters, stopAfter: stop, lineupMode: lineupMode}, nil
 }
 
 // rosterPositions flattens the slot list, rejecting a null entry (a bare
