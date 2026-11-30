@@ -79,7 +79,28 @@ func (c PoolConfig) IsTurnDay(windowStart, simDate pgtype.Date) bool {
 	return daysElapsed(windowStart, simDate)%c.TurnIntervalDays() == 0
 }
 
+// LastWindowDay is the last day the day loop runs: windowEnd, or the
+// window's MaxSeasonDays-th day when that comes first. Invalid when
+// neither bounds the window.
+func (c PoolConfig) LastWindowDay(windowStart, windowEnd pgtype.Date) pgtype.Date {
+	last := windowEnd
+	if c.MaxSeasonDays > 0 && windowStart.Valid {
+		capped := addDays(windowStart, c.MaxSeasonDays-1)
+		if !last.Valid || capped.Time.Before(last.Time) {
+			last = capped
+		}
+	}
+	return last
+}
+
 // NextTurnDate is the date of the pool's turn after the one on simDate.
-func (c PoolConfig) NextTurnDate(simDate pgtype.Date) pgtype.Date {
-	return addDays(simDate, c.TurnIntervalDays())
+// ok is false when that date is after lastDay (the window's last day,
+// LastWindowDay; an invalid one bounds nothing): the turn on simDate is
+// then the pool's last.
+func (c PoolConfig) NextTurnDate(simDate, lastDay pgtype.Date) (next pgtype.Date, ok bool) {
+	next = addDays(simDate, c.TurnIntervalDays())
+	if lastDay.Valid && next.Time.After(lastDay.Time) {
+		return pgtype.Date{}, false
+	}
+	return next, true
 }

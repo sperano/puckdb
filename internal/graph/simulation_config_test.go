@@ -196,6 +196,12 @@ func TestValidateCreateSimPoolInputRejectsEachBadField(t *testing.T) {
 			in.TurnCadence = strPtr("weekly")
 			in.LineupMode = strPtr("agent")
 		}, "turnCadence", "turnCadence weekly requires lineupMode autopilot (got lineupMode agent)"},
+		// The cadence is not checked against the fallback of a lineupMode
+		// that did not parse: only the lineupMode error is reported.
+		{"weekly with an unknown lineupMode", func(in *model.CreateSimPoolInput) {
+			in.TurnCadence = strPtr("weekly")
+			in.LineupMode = strPtr("Autopilot")
+		}, "lineupMode", `invalid lineupMode "Autopilot": must be one of agent|autopilot`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

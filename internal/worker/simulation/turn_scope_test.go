@@ -63,8 +63,8 @@ func TestTurnInputs_KeepLegacyTopLevelKeys(t *testing.T) {
 		"BuildManageRosterContextInput": {
 			in: BuildManageRosterContextInput{TurnScope: scope},
 			want: []string{
-				"agent_config", "agent_id", "free_agents", "pool_config",
-				"pool_id", "sim_date",
+				"agent_config", "agent_id", "free_agents", "last_day",
+				"pool_config", "pool_id", "sim_date",
 			},
 		},
 		"ManageRosterInput": {

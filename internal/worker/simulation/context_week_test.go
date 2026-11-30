@@ -79,6 +79,18 @@ func (s *BuildContextTestSuite) TestContext_RosterStatsErrorPropagates() {
 	assert.Contains(s.T(), err.Error(), "simulation: roster stats (agent 7): list roster skater stats: stats down")
 }
 
+// So does a failed roster goalie stats read.
+func (s *BuildContextTestSuite) TestContext_RosterGoalieStatsErrorPropagates() {
+	in := s.minimalInput()
+	s.queries.listFullRosterByAgent = map[int32][]sqlcdb.SimRoster{in.AgentID: {{PlayerID: 1, Slot: string(SlotG)}}}
+	s.queries.getPlayerByID = map[int64]sqlcdb.Player{1: {FirstName: "A", LastName: "B", Position: nullPos(sqlcdb.PlayerPositionG)}}
+	s.queries.listFreeAgentGoalieStatsErr = errors.New("goalie stats down")
+
+	_, err := s.buildContext(in)
+	require.Error(s.T(), err)
+	assert.Contains(s.T(), err.Error(), "simulation: roster stats (agent 7): list roster goalie stats: goalie stats down")
+}
+
 // The ranked free agents carry plays_today and games_next_7_days from
 // one schedule read over both lists.
 func (s *BuildContextTestSuite) TestContext_TopFreeAgentsCarrySchedule() {
@@ -155,6 +167,10 @@ func (s *BuildContextTestSuite) TestContext_ResolvedClaimsErrors() {
 	}{
 		"query": {func(q *rosterContextQueriesFake) { q.listResolvedByAgentErr = errors.New("claims down") },
 			"simulation: load resolved claims: claims down"},
+		"player batch": {func(q *rosterContextQueriesFake) {
+			q.listResolvedByAgentRows = []sqlcdb.SimWaiverClaim{{PlayerID: 9, Status: "lost"}}
+			q.getPlayerErr = errors.New("players down")
+		}, "simulation: load resolved claims: batch load resolved-claim players: players down"},
 		"missing player": {func(q *rosterContextQueriesFake) {
 			q.listResolvedByAgentRows = []sqlcdb.SimWaiverClaim{{PlayerID: 9, Status: "lost"}}
 		}, "simulation: load resolved claims: get claimed player 9: not found"},
@@ -171,8 +187,8 @@ func (s *BuildContextTestSuite) TestContext_ResolvedClaimsErrors() {
 	}
 }
 
-// A weekly pool's context names the next turn, 7 days on; a daily
-// pool's leaves it out.
+// A weekly pool's context names the next turn, 7 days on, unless it
+// falls after the window's last day; a daily pool's leaves it out.
 func (s *BuildContextTestSuite) TestContext_NextTurnInWeeklyPoolsOnly() {
 	t := s.T()
 	in := s.minimalInput()
@@ -181,6 +197,12 @@ func (s *BuildContextTestSuite) TestContext_NextTurnInWeeklyPoolsOnly() {
 	got, err := s.buildContext(in)
 	require.NoError(t, err)
 	assert.Equal(t, "2025-01-17", got.DailyPrompt.NextTurn)
+
+	s.SetupTest()
+	in.LastDay = pgDate(t, "2025-01-16")
+	got, err = s.buildContext(in)
+	require.NoError(t, err)
+	assert.Empty(t, got.DailyPrompt.NextTurn, "no next turn past the window's last day")
 
 	s.SetupTest()
 	got, err = s.buildContext(s.minimalInput())

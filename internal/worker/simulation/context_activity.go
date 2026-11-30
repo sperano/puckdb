@@ -51,6 +51,9 @@ type BuildManageRosterContextInput struct {
 	TurnScope
 
 	FreeAgents []int64 `json:"free_agents"`
+	// LastDay is the window's last day (PoolConfig.LastWindowDay):
+	// next_turn is left out when the next turn would fall after it.
+	LastDay pgtype.Date `json:"last_day"`
 }
 
 // BuildManageRosterContext returns a fully-populated
@@ -181,7 +184,9 @@ func (b rosterContextActivity) BuildManageRosterContext(ctx context.Context, in 
 	}
 
 	if in.PoolConfig.Weekly() {
-		prompt.NextTurn = pgconv.FormatDate(in.PoolConfig.NextTurnDate(in.SimDate))
+		if next, ok := in.PoolConfig.NextTurnDate(in.SimDate, in.LastDay); ok {
+			prompt.NextTurn = pgconv.FormatDate(next)
+		}
 	}
 
 	return ManageRosterInput{

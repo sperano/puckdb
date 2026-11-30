@@ -10918,8 +10918,8 @@ input CreateSimPoolInput {
     weekly  — the window's first day and every 7th day after it.
               Waivers, the lineup autopilot, stats and standings still
               run every day. Requires lineupMode autopilot.
-  Omitted = "daily"; any other value is rejected, and so is weekly
-  without lineupMode autopilot.
+  Omitted or empty = "daily"; any other value is rejected, and so is
+  weekly without lineupMode autopilot.
   """
   turnCadence: String
 }

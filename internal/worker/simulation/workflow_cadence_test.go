@@ -11,19 +11,35 @@ import (
 
 // cadenceDayLog records, per activity, the sim dates it ran for.
 type cadenceDayLog struct {
-	contexts  []string
-	turns     []string
-	autopilot []string
-	collected []string
+	waivers    []string
+	freeAgents []string
+	contexts   []string
+	lastDays   []string
+	turns      []string
+	autopilot  []string
+	collected  []string
 }
 
-// recordCadenceDays scripts BuildManageRosterContext, ManageRoster,
-// SetAutopilotLineups and CollectDayStats to log the dates they ran for.
+// recordCadenceDays scripts ProcessWaivers, BuildFreeAgentPool,
+// BuildManageRosterContext, ManageRoster, SetAutopilotLineups and
+// CollectDayStats to log the dates they ran for, and the window's last
+// day each context was built with.
 func (s *SimPoolWorkflowTestSuite) recordCadenceDays() *cadenceDayLog {
 	log := &cadenceDayLog{}
+	s.env.OnActivity(s.acts.ProcessWaivers, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in ProcessWaiversInput) (ProcessWaiversResult, error) {
+			log.waivers = append(log.waivers, in.SimDate.Time.Format(time.DateOnly))
+			return ProcessWaiversResult{Skipped: true}, nil
+		}).Maybe()
+	s.env.OnActivity(s.acts.BuildFreeAgentPool, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in BuildFreeAgentPoolInput) (BuildFreeAgentPoolResult, error) {
+			log.freeAgents = append(log.freeAgents, in.SimDate.Time.Format(time.DateOnly))
+			return BuildFreeAgentPoolResult{}, nil
+		}).Maybe()
 	s.env.OnActivity(s.acts.BuildManageRosterContext, mock.Anything, mock.Anything).Return(
 		func(_ context.Context, in BuildManageRosterContextInput) (ManageRosterInput, error) {
 			log.contexts = append(log.contexts, in.SimDate.Time.Format(time.DateOnly))
+			log.lastDays = append(log.lastDays, in.LastDay.Time.Format(time.DateOnly))
 			return ManageRosterInput{TurnScope: in.TurnScope}, nil
 		}).Maybe()
 	s.env.OnActivity(s.acts.ManageRoster, mock.Anything, mock.Anything).Return(
@@ -67,7 +83,8 @@ func weeklyState(days int) LoadPoolStateResult {
 
 // A weekly pool whose window starts on a Wednesday gives its agents a
 // turn on the first day and every 7th day after it (Wednesdays), while
-// the autopilot and the day's scoring run every day.
+// waivers, the free-agent pool, the autopilot and the day's scoring run
+// every day; each context carries the window's last day.
 func (s *SimPoolWorkflowTestSuite) TestWeeklyPool_TurnsOnlyOnTurnDaysWhileDaysRunDaily() {
 	t := s.T()
 	const days = 15
@@ -83,6 +100,10 @@ func (s *SimPoolWorkflowTestSuite) TestWeeklyPool_TurnsOnlyOnTurnDaysWhileDaysRu
 	assert.Equal(t, []string{turnDays[0], turnDays[0], turnDays[1], turnDays[1], turnDays[2], turnDays[2]},
 		log.turns, "both agents, on turn days only")
 	assert.Equal(t, log.turns, log.contexts, "no context is built on other days")
+	lastDay := everyDay[days-1]
+	assert.Equal(t, []string{lastDay, lastDay, lastDay, lastDay, lastDay, lastDay}, log.lastDays)
+	assert.Equal(t, everyDay, log.waivers)
+	assert.Equal(t, everyDay, log.freeAgents)
 	assert.Equal(t, everyDay, log.autopilot)
 	assert.Equal(t, everyDay, log.collected)
 }

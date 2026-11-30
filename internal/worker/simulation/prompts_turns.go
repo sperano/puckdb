@@ -6,10 +6,11 @@ package simulation
 const weeklyTurnRules = `
 
 Turns are weekly: you get a turn on the pool's first day and then every 7 days, not
-every day; next_turn in the context is the date of your next one. Between turns everything
-else still runs every day: waiver claims resolve on their resolves_on date, the lineup is
-set automatically, and every game counts. A claim you file now resolves on its date; you
-see the outcome in your_resolved_claims at your next turn. In the context,
+every day; next_turn in the context is the date of your next one (absent at your last
+turn). Between turns everything else still runs every day: waiver claims resolve on their
+resolves_on date, the lineup is set automatically, and every game counts. A claim you file
+now resolves on its date; you see the outcome in your_resolved_claims at your first turn
+on or after that date. In the context,
 games_next_7_days counts each player's games from today until your next turn, and last_7
 covers the 7 days since your last turn.`
 

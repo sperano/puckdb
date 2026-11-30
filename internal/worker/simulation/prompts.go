@@ -314,7 +314,8 @@ type WaiverPlayerRow struct {
 type DailyPromptInput struct {
 	Day string `json:"day"`
 	// NextTurn is the date of the agent's next turn, set in a
-	// TurnCadenceWeekly pool only (a daily pool's next turn is tomorrow).
+	// TurnCadenceWeekly pool only (a daily pool's next turn is tomorrow),
+	// and left out at the pool's last turn.
 	NextTurn       string            `json:"next_turn,omitempty"`
 	Standings      []StandingRow     `json:"standings"`
 	YourRoster     []RosterRow       `json:"your_roster"`

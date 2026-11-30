@@ -738,6 +738,7 @@ func runAgentTurns(ctx workflow.Context, state *simState, simDate pgtype.Date, f
 		if err := workflow.ExecuteActivity(dbCtx, activityNameBuildManageRosterContext, BuildManageRosterContextInput{
 			TurnScope:  state.turnScope(agentID, simDate),
 			FreeAgents: freeAgents,
+			LastDay:    state.PoolConfig.LastWindowDay(state.SeasonStartDate, state.SeasonEndDate),
 		}).Get(ctx, &input); err != nil {
 			return false, fmt.Errorf("build daily context (agent %d): %w", agentID, err)
 		}

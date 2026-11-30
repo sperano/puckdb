@@ -66,7 +66,8 @@ func TestListSimWaiverClaimsResolvedByAgentWindow(t *testing.T) {
 		{f.agentID, apCenterHome, "won", ptr("2024-10-12")},
 		{f.agentID, apCenterIdle, "lost", ptr("2024-10-06")},
 		{f.agentID, apDefenseAway, "cancelled", ptr("2024-10-05")}, // the since day: seen at that turn
-		{f.agentID, apDebutToday, "lost", ptr("2024-10-13")},       // after the sim date
+		{f.agentID, apGoalieIdle, "cancelled", ptr("2024-10-07")},
+		{f.agentID, apDebutToday, "lost", ptr("2024-10-13")}, // after the sim date
 		{f.agentID, apInjured, "pending", nil},
 		{f.idleAgent, apWingIdle, "won", ptr("2024-10-08")},
 	} {
@@ -82,7 +83,7 @@ func TestListSimWaiverClaimsResolvedByAgentWindow(t *testing.T) {
 	for i, r := range rows {
 		got[i] = [2]any{r.PlayerID, r.Status}
 	}
-	assert.Equal(t, [][2]any{{int64(apCenterIdle), "lost"}, {int64(apCenterHome), "won"}}, got)
+	assert.Equal(t, [][2]any{{int64(apCenterIdle), "lost"}, {int64(apGoalieIdle), "cancelled"}, {int64(apCenterHome), "won"}}, got)
 }
 
 // The database refuses a weekly pool whose lineups the agents set.
