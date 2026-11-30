@@ -87,7 +87,7 @@ func executeSeasonSync(ctx workflow.Context, tracker *shared.ReportTracker, inpu
 	if err != nil {
 		return err
 	}
-	setSeasonSyncOutcome(ctx, tracker, len(groups.yahooSeasons), nhlCount, upcomingSeason, groups.rangeLabel)
+	setSeasonSyncOutcome(ctx, tracker, groups.yahooSeasons, nhlCount, upcomingSeason, groups.rangeLabel)
 	return nil
 }
 
@@ -140,19 +140,6 @@ func normalizeSeasonsInput(input *model.SeasonsInput) *model.SeasonsInput {
 		return &model.SeasonsInput{}
 	}
 	return input
-}
-
-func formatSeasonRange(input *model.SeasonsInput) string {
-	switch {
-	case input.StartSeason != nil && input.EndSeason != nil:
-		return fmt.Sprintf("seasons %d-%d", *input.StartSeason, *input.EndSeason)
-	case input.StartSeason != nil:
-		return fmt.Sprintf("seasons %d onward", *input.StartSeason)
-	case input.EndSeason != nil:
-		return fmt.Sprintf("seasons through %d", *input.EndSeason)
-	default:
-		return "all seasons"
-	}
 }
 
 func newSeasonSyncProgressReport(mode seasonSyncMode) *shared.ProgressReport {
@@ -220,11 +207,11 @@ func yahooCompletionMessage(mode seasonSyncMode, seasons []YahooSeasonWorkflowIn
 	var unavailable []string
 	for i, result := range results {
 		for _, resourceName := range result.UnavailableResources {
-			unavailable = append(unavailable, fmt.Sprintf("%d %s", seasons[i].StartYear, resourceName))
+			unavailable = append(unavailable, fmt.Sprintf("%s %s", seasonLabel(seasons[i].StartYear), resourceName))
 		}
 	}
-	message := fmt.Sprintf("%s Yahoo metadata for %d seasons in %s (%s).",
-		seasonSyncPastVerb(mode), len(seasons), elapsed, rangeLabel)
+	message := fmt.Sprintf("%s Yahoo metadata for %s in %s (%s).",
+		seasonSyncPastVerb(mode), yahooSeasonsSummary(seasons, ""), elapsed, rangeLabel)
 	if len(unavailable) > 0 {
 		message += " Temporarily unavailable: " + strings.Join(unavailable, ", ") + "."
 	}
@@ -297,18 +284,24 @@ func nhlSeasonSourceKey(mode seasonSyncMode) shared.ProgressSourceKeyFunc {
 	return WorkflowIDFetchNHLSeason
 }
 
-func setSeasonSyncOutcome(ctx workflow.Context, tracker *shared.ReportTracker, yahooCount, nhlCount,
-	upcomingSeason int, rangeLabel string) {
-	if yahooCount == 0 && nhlCount == 0 && upcomingSeason == seasonYearUnset {
-		tracker.SetMessage(ctx, fmt.Sprintf(
+func setSeasonSyncOutcome(ctx workflow.Context, tracker *shared.ReportTracker, yahooSeasons []YahooSeasonWorkflowInput,
+	nhlCount, upcomingSeason int, rangeLabel string) {
+	tracker.SetMessage(ctx, seasonSyncOutcomeMessage(yahooSeasons, nhlCount, upcomingSeason, rangeLabel))
+}
+
+// seasonSyncOutcomeMessage is the season sync's final message: what it did
+// for the selected range, or that nothing matched it.
+func seasonSyncOutcomeMessage(yahooSeasons []YahooSeasonWorkflowInput, nhlCount, upcomingSeason int,
+	rangeLabel string) string {
+	if len(yahooSeasons) == 0 && nhlCount == 0 && upcomingSeason == seasonYearUnset {
+		return fmt.Sprintf(
 			"No work matched %s: no configured Yahoo season matches the range and no started NHL season matches the range.",
-			rangeLabel))
-		return
+			rangeLabel)
 	}
-	message := fmt.Sprintf("Completed %s: %d Yahoo season(s), %d started NHL season(s)",
-		rangeLabel, yahooCount, nhlCount)
+	message := fmt.Sprintf("Completed %s: %s, %s", rangeLabel,
+		yahooSeasonsSummary(yahooSeasons, "Yahoo"), countNoun(nhlCount, "started NHL season", "started NHL seasons"))
 	if upcomingSeason != seasonYearUnset {
-		message += fmt.Sprintf(", upcoming NHL season %d rosters", upcomingSeason)
+		message += fmt.Sprintf(", upcoming NHL season %s rosters", seasonLabel(upcomingSeason))
 	}
-	tracker.SetMessage(ctx, message+".")
+	return message + "."
 }

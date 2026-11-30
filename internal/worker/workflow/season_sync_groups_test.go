@@ -135,7 +135,7 @@ func TestFetchSeasonsWorkflow_RunsYahooAndNHLGroupsConcurrently(t *testing.T) {
 		assert.False(t, finished.Before(tl.completed[id]), "parent finished before %s completed", id)
 	}
 	report := queryProgress(t, env)
-	assert.Contains(t, report.Message, "1 Yahoo season(s), 1 started NHL season(s)")
+	assert.Contains(t, report.Message, "1 Yahoo season (1 league), 1 started NHL season")
 	env.AssertExpectations(t)
 }
 
@@ -151,7 +151,7 @@ func TestFetchSeasonsWorkflow_ConcurrentYahooFailureFailsSync(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, errGroupsYahooDown.Error())
 	report := queryProgress(t, env)
-	assert.Contains(t, report.Message, "Yahoo metadata partially completed for seasons 2026 onward")
+	assert.Contains(t, report.Message, "Yahoo metadata partially completed for seasons 2026-27 onward")
 	assert.NotZero(t, report.Groups[groupNHLSeasons].CompletedAt, "NHL group finished")
 	assert.Zero(t, report.Groups[groupYahooMetadata].CompletedAt)
 	assert.NotContains(t, tl.activity, groupsUpcomingActivity)
@@ -187,7 +187,7 @@ func TestFetchSeasonsWorkflow_ConcurrentBothFailReportsBoth(t *testing.T) {
 	assert.ErrorContains(t, err, errGroupsYahooDown.Error())
 	assert.NotContains(t, err.Error(), errGroupsNHLDown.Error())
 	report := queryProgress(t, env)
-	assert.Contains(t, report.Message, "Yahoo metadata and NHL data both failed for seasons 2026 onward")
+	assert.Contains(t, report.Message, "Yahoo metadata and NHL data both failed for seasons 2026-27 onward")
 	assert.Contains(t, report.Message, errGroupsYahooDown.Error())
 	assert.Contains(t, report.Message, errGroupsNHLDown.Error())
 	env.AssertExpectations(t)

@@ -341,6 +341,6 @@ func TestImportPlayerLogsScanErrorFailsBeforeAnyChild(t *testing.T) {
 func TestScanSummary(t *testing.T) {
 	assert.Equal(t, "Listed 3 season skaters from 2 seasons in 1s.",
 		scanSummary([]worknhl.SeasonSkaterManifest{{PlayerIDs: []int64{1}}, {PlayerIDs: []int64{1, 2}}}, "1s"))
-	assert.Equal(t, "Listed 0 season skaters from 1 seasons in 1s. 1 unreadable schedules. 2 boxscores not cached. 3 unreadable boxscores.",
+	assert.Equal(t, "Listed 0 season skaters from 1 season in 1s. 1 unreadable schedules. 2 boxscores not cached. 3 unreadable boxscores.",
 		scanSummary([]worknhl.SeasonSkaterManifest{{UnreadableSchedules: 1, MissingBoxscores: 2, UnreadableBoxscores: 3}}, "1s"))
 }

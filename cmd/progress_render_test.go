@@ -375,7 +375,7 @@ func TestFormatProgressReport(t *testing.T) {
 
 func TestFormatProgressReport_IncludesWorkflowMessage(t *testing.T) {
 	t.Parallel()
-	message := "No work matched seasons 2026 onward"
+	message := "No work matched seasons 2026-27 onward"
 	report := &model.ProgressReport{
 		Message: &message,
 		Groups: []*model.ProgressGroup{{

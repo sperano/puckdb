@@ -244,7 +244,7 @@ func applyCurrentSeason(cmd *cobra.Command, current func() int) error {
 	}
 	season := current()
 	viper.Set(config.FlagSeasonYear, season)
-	fmt.Printf("Current season: %d\n", season)
+	fmt.Fprintf(cmd.OutOrStdout(), "Current season: %s\n", nhl.SeasonInfo{ID: nhl.NewSeason(season)}.Label())
 	return nil
 }
 

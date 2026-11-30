@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -71,11 +72,16 @@ func TestApplyCurrentSeason_SelectsTheCurrentSeason(t *testing.T) {
 	resetSeasonSelection(t)
 	viper.Set(config.FlagCurrentSeason, true)
 
-	require.NoError(t, applyCurrentSeason(seasonRangeCommand(), func() int { return currentSeasonTestYear }))
+	cmd := seasonRangeCommand()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+
+	require.NoError(t, applyCurrentSeason(cmd, func() int { return currentSeasonTestYear }))
 
 	start, end := config.GetSeasonRange()
 	assert.Equal(t, currentSeasonTestYear, start)
 	assert.Equal(t, currentSeasonTestYear, end)
+	assert.Equal(t, "Current season: 2031-32\n", out.String())
 }
 
 func TestApplyCurrentSeason_UnsetLeavesTheSelection(t *testing.T) {
