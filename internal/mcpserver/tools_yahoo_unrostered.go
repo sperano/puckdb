@@ -35,7 +35,8 @@ func unrosteredTool(name, players, sortedBy string, guard leagueGuard, query fun
 		Tool: mcp.NewTool(name,
 			mcp.WithDescription("Get "+players+" not rostered in a fantasy league on a date (waiver wire). "+
 				"The unprefixed columns are season-to-date regular-season totals through the date (inclusive); "+
-				"the recent_* columns cover only the recent_days days ending at the date. "+
+				"the recent_* columns cover only the recent_days days ending at the date; "+
+				"last_team_id is the NHL club of the last game counted. "+
 				"Sorted by season-to-date "+sortedBy+"."),
 			mcp.WithNumber(leagueIDArg, mcp.Required(), mcp.Description("Yahoo league ID")),
 			mcp.WithNumber("season", mcp.Required(), mcp.Description("Season ID (e.g. 20252026)")),
@@ -86,7 +87,7 @@ func unrosteredSkatersTool(q yahooQueries, guard leagueGuard) server.ServerTool 
 
 func unrosteredGoaliesTool(q yahooQueries, guard leagueGuard) server.ServerTool {
 	return unrosteredTool(unrosteredGoaliesToolName, "goalies",
-		"wins (appearances under five minutes are left out)", guard,
+		"wins, then save percentage (appearances under five minutes are left out)", guard,
 		func(ctx context.Context, a unrosteredArgs) (*mcp.CallToolResult, error) {
 			return toolResult(q.GetUnrosteredGoalies(ctx, sqlcdb.GetUnrosteredGoaliesParams{
 				Season: a.Season, LeagueID: a.LeagueID, AsOf: a.Date, RecentDays: a.RecentDays,

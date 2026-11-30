@@ -45,7 +45,7 @@ func TestUnrosteredSkatersToolPassesDefaults(t *testing.T) {
 	}}, q.skaters)
 }
 
-func TestUnrosteredGoaliesToolLeavesOutReliefStints(t *testing.T) {
+func TestUnrosteredGoaliesToolPassesMinToiAndRecentDays(t *testing.T) {
 	const recentDays = 14
 	q := &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries()}
 	tool := yahooTestServer(q, nil).GetTool(unrosteredGoaliesToolName)

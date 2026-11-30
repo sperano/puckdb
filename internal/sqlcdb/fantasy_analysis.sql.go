@@ -792,6 +792,7 @@ SELECT gss.player_id,
        sum(gss.penalty_minutes) AS pim,
        sum(gss.shots_on_goal) AS sog,
        sum(gss.power_play_points) AS ppp,
+       sum(gss.power_play_goals) AS ppg,
        sum(gss.hits) AS hits,
        sum(gss.blocked_shots) AS blocks,
        round(sum(gss.toi_seconds)::numeric / count(DISTINCT gss.game_id) / 60, 1) AS avg_toi_min,
@@ -840,6 +841,7 @@ type GetUnrosteredSkatersRow struct {
 	PIM           int64              `json:"pim"`
 	SOG           int64              `json:"sog"`
 	PPP           int64              `json:"ppp"`
+	Ppg           int64              `json:"ppg"`
 	Hits          int64              `json:"hits"`
 	Blocks        int64              `json:"blocks"`
 	AvgToiMin     pgtype.Numeric     `json:"avg_toi_min"`
@@ -859,6 +861,7 @@ type GetUnrosteredSkatersRow struct {
 // as recent_*, their totals over the recent_days calendar days ending at
 // as_of. Unlike skater_recent_stats/goalie_recent_stats, whose only window is
 // the 30 days before CURRENT_DATE, both windows end at the reference date.
+// last_team_id is the club of the player's last counted game.
 func (q *Queries) GetUnrosteredSkaters(ctx context.Context, arg GetUnrosteredSkatersParams) ([]GetUnrosteredSkatersRow, error) {
 	rows, err := q.db.Query(ctx, getUnrosteredSkaters,
 		arg.AsOf,
@@ -889,6 +892,7 @@ func (q *Queries) GetUnrosteredSkaters(ctx context.Context, arg GetUnrosteredSka
 			&i.PIM,
 			&i.SOG,
 			&i.PPP,
+			&i.Ppg,
 			&i.Hits,
 			&i.Blocks,
 			&i.AvgToiMin,
