@@ -111,26 +111,90 @@ LIMIT $2;
 -- =============================================================================
 
 -- name: GetUnrosteredSkaters :many
-SELECT s.* FROM skater_recent_stats s
-WHERE s.yahoo_id IS NOT NULL
-  AND s.season = $1
-  AND s.yahoo_id NOT IN (
-    SELECT yahoo_player_id FROM yahoo_roster_players
-    WHERE league_id = $2 AND date = $3
+-- Players with a Yahoo ID that no team of the league rosters on as_of, with
+-- their season-to-date regular-season totals through as_of (inclusive) and,
+-- as recent_*, their totals over the recent_days calendar days ending at
+-- as_of. Unlike skater_recent_stats/goalie_recent_stats, whose only window is
+-- the 30 days before CURRENT_DATE, both windows end at the reference date.
+SELECT gss.player_id,
+       p.first_name,
+       p.last_name,
+       p.yahoo_id,
+       p.position,
+       (array_agg(gss.team_id ORDER BY g.game_date DESC, g.id DESC))[1]::bigint AS last_team_id,
+       count(DISTINCT gss.game_id) AS gp,
+       sum(gss.goals) AS goals,
+       sum(gss.assists) AS assists,
+       sum(gss.points) AS points,
+       sum(gss.plus_minus) AS plus_minus,
+       sum(gss.penalty_minutes) AS pim,
+       sum(gss.shots_on_goal) AS sog,
+       sum(gss.power_play_points) AS ppp,
+       sum(gss.hits) AS hits,
+       sum(gss.blocked_shots) AS blocks,
+       round(sum(gss.toi_seconds)::numeric / count(DISTINCT gss.game_id) / 60, 1) AS avg_toi_min,
+       count(DISTINCT gss.game_id) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer) AS recent_gp,
+       coalesce(sum(gss.goals) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_goals,
+       coalesce(sum(gss.assists) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_assists,
+       coalesce(sum(gss.points) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_points,
+       coalesce(sum(gss.power_play_points) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_ppp,
+       coalesce(sum(gss.shots_on_goal) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_sog
+FROM game_skater_stats gss
+JOIN games g ON g.id = gss.game_id
+JOIN players p ON p.id = gss.player_id
+WHERE g.season = sqlc.arg(season)
+  AND g.game_type = 'regular_season'
+  AND g.game_date <= sqlc.arg(as_of)::date
+  AND p.yahoo_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM yahoo_team_rosters r
+    WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(as_of)::date AND r.player_id = p.yahoo_id
   )
-ORDER BY s.points DESC
-LIMIT $4;
+GROUP BY gss.player_id, p.first_name, p.last_name, p.yahoo_id, p.position
+ORDER BY points DESC, goals DESC, p.last_name, p.first_name, gss.player_id
+LIMIT sqlc.arg(result_limit);
 
 -- name: GetUnrosteredGoalies :many
-SELECT g.* FROM goalie_recent_stats g
-WHERE g.yahoo_id IS NOT NULL
-  AND g.season = $1
-  AND g.yahoo_id NOT IN (
-    SELECT yahoo_player_id FROM yahoo_roster_players
-    WHERE league_id = $2 AND date = $3
+-- As GetUnrosteredSkaters. Appearances shorter than min_toi_seconds (relief stints) are left out, as
+-- in goalie_season_stats.
+SELECT ggs.player_id,
+       p.first_name,
+       p.last_name,
+       p.yahoo_id,
+       (array_agg(ggs.team_id ORDER BY g.game_date DESC, g.id DESC))[1]::bigint AS last_team_id,
+       count(DISTINCT ggs.game_id) AS gp,
+       count(*) FILTER (WHERE ggs.decision = 'W') AS wins,
+       count(*) FILTER (WHERE ggs.decision = 'L') AS losses,
+       count(*) FILTER (WHERE ggs.decision = 'OTL') AS ot_losses,
+       sum(ggs.goals_against) AS ga,
+       sum(ggs.saves) AS saves,
+       sum(ggs.shots_against) AS shots_against,
+       round(sum(ggs.goals_against)::numeric / NULLIF(sum(ggs.toi_seconds), 0) * 3600, 2) AS gaa,
+       round(sum(ggs.saves)::numeric / NULLIF(sum(ggs.shots_against), 0), 3) AS sv_pct,
+       count(DISTINCT ggs.game_id) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer) AS recent_gp,
+       count(*) FILTER (WHERE ggs.decision = 'W' AND g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer) AS recent_wins,
+       coalesce(sum(ggs.goals_against) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_ga,
+       coalesce(sum(ggs.saves) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_saves,
+       coalesce(sum(ggs.shots_against) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0)::bigint AS recent_shots_against,
+       round(sum(ggs.goals_against) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer)::numeric
+             / NULLIF(sum(ggs.toi_seconds) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0) * 3600, 2) AS recent_gaa,
+       round(sum(ggs.saves) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer)::numeric
+             / NULLIF(sum(ggs.shots_against) FILTER (WHERE g.game_date > sqlc.arg(as_of)::date - sqlc.arg(recent_days)::integer), 0), 3) AS recent_sv_pct
+FROM game_goalie_stats ggs
+JOIN games g ON g.id = ggs.game_id
+JOIN players p ON p.id = ggs.player_id
+WHERE g.season = sqlc.arg(season)
+  AND g.game_type = 'regular_season'
+  AND g.game_date <= sqlc.arg(as_of)::date
+  AND ggs.toi_seconds >= sqlc.arg(min_toi_seconds)::integer
+  AND p.yahoo_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM yahoo_team_rosters r
+    WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(as_of)::date AND r.player_id = p.yahoo_id
   )
-ORDER BY g.wins DESC
-LIMIT $4;
+GROUP BY ggs.player_id, p.first_name, p.last_name, p.yahoo_id
+ORDER BY wins DESC, sv_pct DESC NULLS LAST, p.last_name, p.first_name, ggs.player_id
+LIMIT sqlc.arg(result_limit);
 
 -- =============================================================================
 -- Recent Form

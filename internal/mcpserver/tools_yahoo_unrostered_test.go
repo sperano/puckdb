@@ -1,0 +1,94 @@
+package mcpserver
+
+import (
+	"context"
+	"testing"
+
+	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// unrosteredYahooQueries records the unrostered queries.
+type unrosteredYahooQueries struct {
+	*fakeYahooQueries
+	skaters []sqlcdb.GetUnrosteredSkatersParams
+	goalies []sqlcdb.GetUnrosteredGoaliesParams
+}
+
+func (q *unrosteredYahooQueries) GetUnrosteredSkaters(_ context.Context, arg sqlcdb.GetUnrosteredSkatersParams) ([]sqlcdb.GetUnrosteredSkatersRow, error) {
+	q.skaters = append(q.skaters, arg)
+	return nil, nil
+}
+
+func (q *unrosteredYahooQueries) GetUnrosteredGoalies(_ context.Context, arg sqlcdb.GetUnrosteredGoaliesParams) ([]sqlcdb.GetUnrosteredGoaliesRow, error) {
+	q.goalies = append(q.goalies, arg)
+	return nil, nil
+}
+
+// unrosteredTestDate is the reference date the tests pass.
+const unrosteredTestDate = "2025-10-08"
+
+func unrosteredTestArgs() map[string]any {
+	return map[string]any{leagueIDArg: float64(allowedLeagueID), "season": float64(testSeasonID), "date": unrosteredTestDate}
+}
+
+func TestUnrosteredSkatersToolPassesDefaults(t *testing.T) {
+	q := &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries()}
+	tool := yahooTestServer(q, nil).GetTool(unrosteredSkatersToolName)
+
+	result := callTool(t, tool.Handler, unrosteredTestArgs())
+	require.False(t, result.IsError, resultText(t, result))
+	assert.Equal(t, []sqlcdb.GetUnrosteredSkatersParams{{
+		AsOf: mustDate(unrosteredTestDate), RecentDays: defaultRecentFormDays, Season: testSeasonID,
+		LeagueID: allowedLeagueID, ResultLimit: defaultResultLimit,
+	}}, q.skaters)
+}
+
+func TestUnrosteredGoaliesToolLeavesOutReliefStints(t *testing.T) {
+	const recentDays = 14
+	q := &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries()}
+	tool := yahooTestServer(q, nil).GetTool(unrosteredGoaliesToolName)
+
+	result := callTool(t, tool.Handler, withArg(unrosteredTestArgs(), unrosteredRecentDaysArg, float64(recentDays)))
+	require.False(t, result.IsError, resultText(t, result))
+	assert.Equal(t, []sqlcdb.GetUnrosteredGoaliesParams{{
+		AsOf: mustDate(unrosteredTestDate), RecentDays: recentDays, Season: testSeasonID,
+		MinToiSeconds: minGoalieAppearanceSeconds, LeagueID: allowedLeagueID, ResultLimit: defaultResultLimit,
+	}}, q.goalies)
+}
+
+func TestUnrosteredToolPassesExplicitZeroLimit(t *testing.T) {
+	q := &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries()}
+	tool := yahooTestServer(q, nil).GetTool(unrosteredSkatersToolName)
+
+	result := callTool(t, tool.Handler, withArg(unrosteredTestArgs(), "limit", float64(0)))
+	require.False(t, result.IsError, resultText(t, result))
+	require.Len(t, q.skaters, 1)
+	assert.Zero(t, q.skaters[0].ResultLimit, "an explicit 0 limit is passed on")
+}
+
+func TestUnrosteredToolsRejectInvalidArguments(t *testing.T) {
+	for _, name := range []string{unrosteredSkatersToolName, unrosteredGoaliesToolName} {
+		for argName, change := range map[string][2]any{
+			"wrapped season":         {"season", float64(wrappedSeasonID)},
+			"fractional season":      {"season", 20252026.9},
+			"negative limit":         {"limit", float64(-1)},
+			"fractional limit":       {"limit", 2.5},
+			"zero recent_days":       {unrosteredRecentDaysArg, float64(0)},
+			"fractional recent_days": {unrosteredRecentDaysArg, 7.5},
+			"oversized recent_days":  {unrosteredRecentDaysArg, float64(maxRecentFormDays + 1)},
+			"malformed date":         {"date", "2025-02-30"},
+		} {
+			t.Run(name+"/"+argName, func(t *testing.T) {
+				q := &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries()}
+				tool := yahooTestServer(q, nil).GetTool(name)
+				result := callTool(t, tool.Handler, withArg(unrosteredTestArgs(), change[0].(string), change[1]))
+				assert.True(t, result.IsError)
+				assert.Contains(t, resultText(t, result), change[0].(string))
+				assert.Empty(t, q.skaters)
+				assert.Empty(t, q.goalies)
+			})
+		}
+	}
+}

@@ -652,53 +652,119 @@ func (q *Queries) GetSkaterSeasonStatsBySort(ctx context.Context, arg GetSkaterS
 }
 
 const getUnrosteredGoalies = `-- name: GetUnrosteredGoalies :many
-SELECT g.player_id, g.first_name, g.last_name, g.yahoo_id, g.current_team_id, g.season, g.gp, g.wins, g.losses, g.ga, g.saves, g.shots_against, g.gaa, g.sv_pct FROM goalie_recent_stats g
-WHERE g.yahoo_id IS NOT NULL
-  AND g.season = $1
-  AND g.yahoo_id NOT IN (
-    SELECT yahoo_player_id FROM yahoo_roster_players
-    WHERE league_id = $2 AND date = $3
+SELECT ggs.player_id,
+       p.first_name,
+       p.last_name,
+       p.yahoo_id,
+       (array_agg(ggs.team_id ORDER BY g.game_date DESC, g.id DESC))[1]::bigint AS last_team_id,
+       count(DISTINCT ggs.game_id) AS gp,
+       count(*) FILTER (WHERE ggs.decision = 'W') AS wins,
+       count(*) FILTER (WHERE ggs.decision = 'L') AS losses,
+       count(*) FILTER (WHERE ggs.decision = 'OTL') AS ot_losses,
+       sum(ggs.goals_against) AS ga,
+       sum(ggs.saves) AS saves,
+       sum(ggs.shots_against) AS shots_against,
+       round(sum(ggs.goals_against)::numeric / NULLIF(sum(ggs.toi_seconds), 0) * 3600, 2) AS gaa,
+       round(sum(ggs.saves)::numeric / NULLIF(sum(ggs.shots_against), 0), 3) AS sv_pct,
+       count(DISTINCT ggs.game_id) FILTER (WHERE g.game_date > $1::date - $2::integer) AS recent_gp,
+       count(*) FILTER (WHERE ggs.decision = 'W' AND g.game_date > $1::date - $2::integer) AS recent_wins,
+       coalesce(sum(ggs.goals_against) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_ga,
+       coalesce(sum(ggs.saves) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_saves,
+       coalesce(sum(ggs.shots_against) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_shots_against,
+       round(sum(ggs.goals_against) FILTER (WHERE g.game_date > $1::date - $2::integer)::numeric
+             / NULLIF(sum(ggs.toi_seconds) FILTER (WHERE g.game_date > $1::date - $2::integer), 0) * 3600, 2) AS recent_gaa,
+       round(sum(ggs.saves) FILTER (WHERE g.game_date > $1::date - $2::integer)::numeric
+             / NULLIF(sum(ggs.shots_against) FILTER (WHERE g.game_date > $1::date - $2::integer), 0), 3) AS recent_sv_pct
+FROM game_goalie_stats ggs
+JOIN games g ON g.id = ggs.game_id
+JOIN players p ON p.id = ggs.player_id
+WHERE g.season = $3
+  AND g.game_type = 'regular_season'
+  AND g.game_date <= $1::date
+  AND ggs.toi_seconds >= $4::integer
+  AND p.yahoo_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM yahoo_team_rosters r
+    WHERE r.league_id = $5 AND r.date = $1::date AND r.player_id = p.yahoo_id
   )
-ORDER BY g.wins DESC
-LIMIT $4
+GROUP BY ggs.player_id, p.first_name, p.last_name, p.yahoo_id
+ORDER BY wins DESC, sv_pct DESC NULLS LAST, p.last_name, p.first_name, ggs.player_id
+LIMIT $6
 `
 
 type GetUnrosteredGoaliesParams struct {
-	Season   int32       `json:"season"`
-	LeagueID int32       `json:"league_id"`
-	Date     pgtype.Date `json:"date"`
-	Limit    int32       `json:"limit"`
+	AsOf          pgtype.Date `json:"as_of"`
+	RecentDays    int32       `json:"recent_days"`
+	Season        int32       `json:"season"`
+	MinToiSeconds int32       `json:"min_toi_seconds"`
+	LeagueID      int32       `json:"league_id"`
+	ResultLimit   int32       `json:"result_limit"`
 }
 
-func (q *Queries) GetUnrosteredGoalies(ctx context.Context, arg GetUnrosteredGoaliesParams) ([]GoalieRecentStat, error) {
+type GetUnrosteredGoaliesRow struct {
+	PlayerID           int64          `json:"player_id"`
+	FirstName          string         `json:"first_name"`
+	LastName           string         `json:"last_name"`
+	YahooID            pgtype.Int8    `json:"yahoo_id"`
+	LastTeamID         int64          `json:"last_team_id"`
+	Gp                 int64          `json:"gp"`
+	Wins               int64          `json:"wins"`
+	Losses             int64          `json:"losses"`
+	OtLosses           int64          `json:"ot_losses"`
+	Ga                 int64          `json:"ga"`
+	Saves              int64          `json:"saves"`
+	ShotsAgainst       int64          `json:"shots_against"`
+	GAA                pgtype.Numeric `json:"gaa"`
+	SvPct              pgtype.Numeric `json:"sv_pct"`
+	RecentGp           int64          `json:"recent_gp"`
+	RecentWins         int64          `json:"recent_wins"`
+	RecentGa           int64          `json:"recent_ga"`
+	RecentSaves        int64          `json:"recent_saves"`
+	RecentShotsAgainst int64          `json:"recent_shots_against"`
+	RecentGaa          pgtype.Numeric `json:"recent_gaa"`
+	RecentSvPct        pgtype.Numeric `json:"recent_sv_pct"`
+}
+
+// As GetUnrosteredSkaters. Appearances shorter than min_toi_seconds (relief stints) are left out, as
+// in goalie_season_stats.
+func (q *Queries) GetUnrosteredGoalies(ctx context.Context, arg GetUnrosteredGoaliesParams) ([]GetUnrosteredGoaliesRow, error) {
 	rows, err := q.db.Query(ctx, getUnrosteredGoalies,
+		arg.AsOf,
+		arg.RecentDays,
 		arg.Season,
+		arg.MinToiSeconds,
 		arg.LeagueID,
-		arg.Date,
-		arg.Limit,
+		arg.ResultLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []GoalieRecentStat{}
+	items := []GetUnrosteredGoaliesRow{}
 	for rows.Next() {
-		var i GoalieRecentStat
+		var i GetUnrosteredGoaliesRow
 		if err := rows.Scan(
 			&i.PlayerID,
 			&i.FirstName,
 			&i.LastName,
 			&i.YahooID,
-			&i.CurrentTeamID,
-			&i.Season,
+			&i.LastTeamID,
 			&i.Gp,
 			&i.Wins,
 			&i.Losses,
+			&i.OtLosses,
 			&i.Ga,
 			&i.Saves,
 			&i.ShotsAgainst,
 			&i.GAA,
 			&i.SvPct,
+			&i.RecentGp,
+			&i.RecentWins,
+			&i.RecentGa,
+			&i.RecentSaves,
+			&i.RecentShotsAgainst,
+			&i.RecentGaa,
+			&i.RecentSvPct,
 		); err != nil {
 			return nil, err
 		}
@@ -712,49 +778,109 @@ func (q *Queries) GetUnrosteredGoalies(ctx context.Context, arg GetUnrosteredGoa
 
 const getUnrosteredSkaters = `-- name: GetUnrosteredSkaters :many
 
-SELECT s.player_id, s.first_name, s.last_name, s.yahoo_id, s.position, s.current_team_id, s.season, s.gp, s.goals, s.assists, s.points, s.plus_minus, s.pim, s.sog, s.ppp, s.ppg, s.hits, s.blocks, s.avg_toi_min FROM skater_recent_stats s
-WHERE s.yahoo_id IS NOT NULL
-  AND s.season = $1
-  AND s.yahoo_id NOT IN (
-    SELECT yahoo_player_id FROM yahoo_roster_players
-    WHERE league_id = $2 AND date = $3
+SELECT gss.player_id,
+       p.first_name,
+       p.last_name,
+       p.yahoo_id,
+       p.position,
+       (array_agg(gss.team_id ORDER BY g.game_date DESC, g.id DESC))[1]::bigint AS last_team_id,
+       count(DISTINCT gss.game_id) AS gp,
+       sum(gss.goals) AS goals,
+       sum(gss.assists) AS assists,
+       sum(gss.points) AS points,
+       sum(gss.plus_minus) AS plus_minus,
+       sum(gss.penalty_minutes) AS pim,
+       sum(gss.shots_on_goal) AS sog,
+       sum(gss.power_play_points) AS ppp,
+       sum(gss.hits) AS hits,
+       sum(gss.blocked_shots) AS blocks,
+       round(sum(gss.toi_seconds)::numeric / count(DISTINCT gss.game_id) / 60, 1) AS avg_toi_min,
+       count(DISTINCT gss.game_id) FILTER (WHERE g.game_date > $1::date - $2::integer) AS recent_gp,
+       coalesce(sum(gss.goals) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_goals,
+       coalesce(sum(gss.assists) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_assists,
+       coalesce(sum(gss.points) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_points,
+       coalesce(sum(gss.power_play_points) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_ppp,
+       coalesce(sum(gss.shots_on_goal) FILTER (WHERE g.game_date > $1::date - $2::integer), 0)::bigint AS recent_sog
+FROM game_skater_stats gss
+JOIN games g ON g.id = gss.game_id
+JOIN players p ON p.id = gss.player_id
+WHERE g.season = $3
+  AND g.game_type = 'regular_season'
+  AND g.game_date <= $1::date
+  AND p.yahoo_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM yahoo_team_rosters r
+    WHERE r.league_id = $4 AND r.date = $1::date AND r.player_id = p.yahoo_id
   )
-ORDER BY s.points DESC
-LIMIT $4
+GROUP BY gss.player_id, p.first_name, p.last_name, p.yahoo_id, p.position
+ORDER BY points DESC, goals DESC, p.last_name, p.first_name, gss.player_id
+LIMIT $5
 `
 
 type GetUnrosteredSkatersParams struct {
-	Season   int32       `json:"season"`
-	LeagueID int32       `json:"league_id"`
-	Date     pgtype.Date `json:"date"`
-	Limit    int32       `json:"limit"`
+	AsOf        pgtype.Date `json:"as_of"`
+	RecentDays  int32       `json:"recent_days"`
+	Season      int32       `json:"season"`
+	LeagueID    int32       `json:"league_id"`
+	ResultLimit int32       `json:"result_limit"`
+}
+
+type GetUnrosteredSkatersRow struct {
+	PlayerID      int64              `json:"player_id"`
+	FirstName     string             `json:"first_name"`
+	LastName      string             `json:"last_name"`
+	YahooID       pgtype.Int8        `json:"yahoo_id"`
+	Position      NullPlayerPosition `json:"position"`
+	LastTeamID    int64              `json:"last_team_id"`
+	Gp            int64              `json:"gp"`
+	Goals         int64              `json:"goals"`
+	Assists       int64              `json:"assists"`
+	Points        int64              `json:"points"`
+	PlusMinus     int64              `json:"plus_minus"`
+	PIM           int64              `json:"pim"`
+	SOG           int64              `json:"sog"`
+	PPP           int64              `json:"ppp"`
+	Hits          int64              `json:"hits"`
+	Blocks        int64              `json:"blocks"`
+	AvgToiMin     pgtype.Numeric     `json:"avg_toi_min"`
+	RecentGp      int64              `json:"recent_gp"`
+	RecentGoals   int64              `json:"recent_goals"`
+	RecentAssists int64              `json:"recent_assists"`
+	RecentPoints  int64              `json:"recent_points"`
+	RecentPpp     int64              `json:"recent_ppp"`
+	RecentSog     int64              `json:"recent_sog"`
 }
 
 // =============================================================================
 // Waiver Wire Analysis
 // =============================================================================
-func (q *Queries) GetUnrosteredSkaters(ctx context.Context, arg GetUnrosteredSkatersParams) ([]SkaterRecentStat, error) {
+// Players with a Yahoo ID that no team of the league rosters on as_of, with
+// their season-to-date regular-season totals through as_of (inclusive) and,
+// as recent_*, their totals over the recent_days calendar days ending at
+// as_of. Unlike skater_recent_stats/goalie_recent_stats, whose only window is
+// the 30 days before CURRENT_DATE, both windows end at the reference date.
+func (q *Queries) GetUnrosteredSkaters(ctx context.Context, arg GetUnrosteredSkatersParams) ([]GetUnrosteredSkatersRow, error) {
 	rows, err := q.db.Query(ctx, getUnrosteredSkaters,
+		arg.AsOf,
+		arg.RecentDays,
 		arg.Season,
 		arg.LeagueID,
-		arg.Date,
-		arg.Limit,
+		arg.ResultLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []SkaterRecentStat{}
+	items := []GetUnrosteredSkatersRow{}
 	for rows.Next() {
-		var i SkaterRecentStat
+		var i GetUnrosteredSkatersRow
 		if err := rows.Scan(
 			&i.PlayerID,
 			&i.FirstName,
 			&i.LastName,
 			&i.YahooID,
 			&i.Position,
-			&i.CurrentTeamID,
-			&i.Season,
+			&i.LastTeamID,
 			&i.Gp,
 			&i.Goals,
 			&i.Assists,
@@ -763,10 +889,15 @@ func (q *Queries) GetUnrosteredSkaters(ctx context.Context, arg GetUnrosteredSka
 			&i.PIM,
 			&i.SOG,
 			&i.PPP,
-			&i.Ppg,
 			&i.Hits,
 			&i.Blocks,
 			&i.AvgToiMin,
+			&i.RecentGp,
+			&i.RecentGoals,
+			&i.RecentAssists,
+			&i.RecentPoints,
+			&i.RecentPpp,
+			&i.RecentSog,
 		); err != nil {
 			return nil, err
 		}
