@@ -17,6 +17,8 @@ func TestBuildSystemPrompt_TurnCadenceBlock(t *testing.T) {
 	assert.Contains(t, weekly, "You will be shown the current game state at each of your weekly turns.")
 	assert.Contains(t, weekly, "you get a turn on the pool's first day and then every 7 days")
 	assert.Contains(t, weekly, "Your lineup is set automatically every day")
+	assert.Contains(t, weekly, "a claim resolving after your last turn is never shown",
+		"no turn follows the last one, so its outcome is never reported")
 
 	daily := BuildSystemPrompt(AgentConfig{}, 5, LineupModeAutopilot, TurnCadenceDaily)
 	assert.NotContains(t, daily, "Turns are weekly")
