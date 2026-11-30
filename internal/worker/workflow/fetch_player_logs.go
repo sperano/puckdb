@@ -73,5 +73,5 @@ func countSeasonBoxscorePlayers(ctx workflow.Context, season nhl.SeasonInfo) (in
 
 // fetchPlayerLogsCompletion is the player-log fetch group's completion message.
 func fetchPlayerLogsCompletion(n int, elapsed string, counts core.OriginCounts) string {
-	return counts.AppendSummary(fmt.Sprintf("Fetched player logs for %d seasons in %s.", n, elapsed), "player logs")
+	return counts.AppendSummary(fmt.Sprintf("Fetched player logs for %s in %s.", seasonCount(n), elapsed), "player logs")
 }

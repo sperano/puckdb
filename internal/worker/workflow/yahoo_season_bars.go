@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/sperano/nhl-api-go/nhl"
 	"github.com/sperano/puckdb/internal/worker/shared"
 	"go.temporal.io/sdk/workflow"
 )
@@ -28,7 +27,7 @@ func addYahooSeasonBars(tracker *shared.ReportTracker, seasons []YahooSeasonWork
 	ranges := make([]shared.BarRange, len(seasons))
 	next := 0
 	for i, season := range seasons {
-		seasonLabel := nhl.SeasonInfo{ID: nhl.NewSeason(season.StartYear)}.Label()
+		seasonLabel := seasonLabel(season.StartYear)
 		ranges[i] = shared.BarRange{Start: next, Count: len(season.Season.Leagues)}
 		for leagueIdx, league := range season.Season.Leagues {
 			tracker.AddBar(groupYahooMetadata, shared.ProgressBar{

@@ -127,7 +127,7 @@ func scanSummary(manifests []worknhl.SeasonSkaterManifest, elapsed string) strin
 		missing += m.MissingBoxscores
 		unreadable += m.UnreadableBoxscores
 	}
-	msg := fmt.Sprintf("Listed %d season skaters from %d seasons in %s.", skaters, len(manifests), elapsed)
+	msg := fmt.Sprintf("Listed %s from %s in %s.", countNoun(skaters, "season skater", "season skaters"), seasonCount(len(manifests)), elapsed)
 	if schedules > 0 {
 		msg += fmt.Sprintf(" %d unreadable schedules.", schedules)
 	}

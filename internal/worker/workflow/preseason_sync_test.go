@@ -118,9 +118,9 @@ func TestFetchSeasonsWorkflow_PreseasonRunsYahooWithoutNHL(t *testing.T) {
 	require.NoError(t, env.GetWorkflowError())
 	report := queryProgress(t, env)
 	require.Len(t, report.Groups, 3)
-	assert.Contains(t, report.Groups[groupYahooMetadata].CompletedMsg, "Fetched Yahoo metadata for 1 seasons")
+	assert.Contains(t, report.Groups[groupYahooMetadata].CompletedMsg, "Fetched Yahoo metadata for 1 season (1 league)")
 	assert.Contains(t, report.Groups[groupNHLSeasons].CompletedMsg, "no started NHL seasons")
-	assert.Contains(t, report.Message, "1 Yahoo season(s), 0 started NHL season(s)")
+	assert.Contains(t, report.Message, "1 Yahoo season (1 league), 0 started NHL seasons")
 	env.AssertExpectations(t)
 }
 
@@ -145,7 +145,7 @@ func TestImportSeasonsWorkflow_PreseasonRunsYahooWithoutNHL(t *testing.T) {
 
 	require.NoError(t, env.GetWorkflowError())
 	report := queryProgress(t, env)
-	assert.Contains(t, report.Groups[groupYahooMetadata].CompletedMsg, "Imported Yahoo metadata for 1 seasons")
+	assert.Contains(t, report.Groups[groupYahooMetadata].CompletedMsg, "Imported Yahoo metadata for 1 season (1 league)")
 	assert.Contains(t, report.Groups[groupNHLSeasons].CompletedMsg, "no started NHL seasons")
 	env.AssertExpectations(t)
 }
@@ -178,7 +178,7 @@ func TestFetchSeasonsWorkflow_StartedSeasonRunsBothDomains(t *testing.T) {
 
 	require.NoError(t, env.GetWorkflowError())
 	report := queryProgress(t, env)
-	assert.Contains(t, report.Message, "1 Yahoo season(s), 1 started NHL season(s)")
+	assert.Contains(t, report.Message, "1 Yahoo season (1 league), 1 started NHL season")
 	env.AssertExpectations(t)
 }
 
@@ -198,7 +198,7 @@ func TestFetchSeasonsWorkflow_MissingYahooConfigReportsNoWork(t *testing.T) {
 
 	require.NoError(t, env.GetWorkflowError())
 	report := queryProgress(t, env)
-	assert.Contains(t, report.Message, "No work matched seasons 2026 onward")
+	assert.Contains(t, report.Message, "No work matched seasons 2026-27 onward")
 	assert.Contains(t, report.Groups[groupYahooMetadata].CompletedMsg, "no configured Yahoo seasons")
 	env.AssertExpectations(t)
 }
@@ -238,7 +238,7 @@ func TestFetchSeasonsWorkflow_ReportsTemporarilyUnavailableYahooResources(t *tes
 	require.NoError(t, env.GetWorkflowError())
 	report := queryProgress(t, env)
 	assert.Contains(t, report.Groups[groupYahooMetadata].CompletedMsg,
-		"Temporarily unavailable: 2026 league 1001 draft results")
+		"Temporarily unavailable: 2026-27 league 1001 draft results")
 	env.AssertExpectations(t)
 }
 

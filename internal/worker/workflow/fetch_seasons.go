@@ -51,7 +51,7 @@ func FetchSeasonsWorkflow(ctx workflow.Context, input *model.SeasonsInput) error
 
 // SeasonGroupConfig configures how processSeasonGroup processes a group of seasons.
 // After a successful pool the group is completed with Completion's message
-// or, without one, the standard "<GroupLabel> <n> seasons in <elapsed>."
+// or, without one, the standard "<GroupLabel> <n> season(s) in <elapsed>." (singular for one)
 // message followed by the CountLabel summary; with neither, the group is
 // left for the caller to complete. Completion excludes GroupLabel and
 // CountLabel.
@@ -92,7 +92,7 @@ func (cfg SeasonGroupConfig) completionMessage(n int, elapsed string, counts cor
 	case cfg.Completion != nil:
 		return cfg.Completion(n, elapsed, counts), true
 	case cfg.GroupLabel != "":
-		msg := fmt.Sprintf("%s %d seasons in %s.", cfg.GroupLabel, n, elapsed)
+		msg := fmt.Sprintf("%s %s in %s.", cfg.GroupLabel, seasonCount(n), elapsed)
 		if summary := counts.Summary(cfg.CountLabel); summary != "" {
 			msg += " " + summary
 		}

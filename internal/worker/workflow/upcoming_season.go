@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/sperano/nhl-api-go/nhl"
 	"github.com/sperano/puckdb/internal/graph/model"
 	worknhl "github.com/sperano/puckdb/internal/worker/nhl"
 	"github.com/sperano/puckdb/internal/worker/shared"
@@ -41,8 +40,8 @@ func upcomingSeasonMessage(result worknhl.UpcomingSeasonRostersResult, mode seas
 	if result.Season == seasonYearUnset {
 		return fmt.Sprintf("Skipped upcoming NHL season: none in %s has yet to start.", rangeLabel)
 	}
-	label := nhl.SeasonInfo{ID: nhl.NewSeason(result.Season)}.Label()
-	prior := nhl.SeasonInfo{ID: nhl.NewSeason(result.Season - 1)}.Label()
+	label := seasonLabel(result.Season)
+	prior := seasonLabel(result.Season - 1)
 	return fmt.Sprintf("%s %s rosters for %d of %d clubs carried forward from %s in %s.",
 		seasonSyncPastVerb(mode), label, result.TeamsWithRosters, result.Teams, prior, elapsed)
 }
