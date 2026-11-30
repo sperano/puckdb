@@ -32,6 +32,10 @@ import (
 //     add_player).
 //   - on_waivers — the players currently in their waiver-clearing
 //     window, each carrying a valid player id for claim_player.
+//   - your_roster and top_free_agents rows carry plays_today and
+//     games_next_7_days; roster rows carry last_7 and season stats.
+//   - your_resolved_claims — the agent's claims resolved since its
+//     previous turn; next_turn — a weekly pool's next turn date.
 //
 // Not populated yet (wiki puckdb/simulation.md > "Daily context"):
 //   - todays_schedule — needs ListSimDayGames + GetTeamGoalsPerGame
@@ -75,9 +79,13 @@ type rosterContextQueries interface {
 	// action error instead of violating the pending-one-per-agent-player
 	// unique index.
 	ListSimWaiverClaimsPendingByAgent(ctx context.Context, arg sqlcdb.ListSimWaiverClaimsPendingByAgentParams) ([]sqlcdb.SimWaiverClaim, error)
+	// ListSimWaiverClaimsResolvedByAgent feeds your_resolved_claims: the
+	// agent's claims resolved since its previous turn.
+	ListSimWaiverClaimsResolvedByAgent(ctx context.Context, arg sqlcdb.ListSimWaiverClaimsResolvedByAgentParams) ([]sqlcdb.SimWaiverClaim, error)
 	playerLookupQueries
-	// playsTodayQueries fills the roster rows' plays_today, from the
-	// schedule as the lineup autopilot reads it.
+	// playsTodayQueries fills the roster and free-agent rows'
+	// plays_today and games_next_7_days, from the schedule as the lineup
+	// autopilot reads it.
 	playsTodayQueries
 }
 
@@ -154,6 +162,10 @@ func (b rosterContextActivity) BuildManageRosterContext(ctx context.Context, in 
 	if err != nil {
 		return ManageRosterInput{}, fmt.Errorf("simulation: load pending claims: %w", err)
 	}
+	resolvedClaims, err := b.loadResolvedClaims(ctx, in.TurnScope)
+	if err != nil {
+		return ManageRosterInput{}, fmt.Errorf("simulation: load resolved claims: %w", err)
+	}
 
 	prompt := DailyPromptInput{
 		Day:            pgconv.FormatDate(in.SimDate),
@@ -163,8 +175,13 @@ func (b rosterContextActivity) BuildManageRosterContext(ctx context.Context, in 
 		TopFreeAgents:  topFreeAgents,
 		OnWaivers:      waiverRows,
 		PendingClaims:  pendingClaimRows,
+		ResolvedClaims: resolvedClaims,
 		YourNotes:      notes,
 		YourAnalysis:   DailyAnalysis{},
+	}
+
+	if in.PoolConfig.Weekly() {
+		prompt.NextTurn = pgconv.FormatDate(in.PoolConfig.NextTurnDate(in.SimDate))
 	}
 
 	return ManageRosterInput{
@@ -272,7 +289,7 @@ func (b rosterContextActivity) loadRosterAndPositions(
 	if err != nil {
 		return RosterState{}, nil, nil, fmt.Errorf("simulation: batch load roster (agent %d): %w", agentID, err)
 	}
-	plays, err := loadPlaysToday(ctx, b.q, int32(cfg.Season), scope.SimDate, ids)
+	sched, err := loadSchedule(ctx, b.q, int32(cfg.Season), scope.SimDate, ids)
 	if err != nil {
 		return RosterState{}, nil, nil, fmt.Errorf("simulation: roster plays today (agent %d): %w", agentID, err)
 	}
@@ -303,13 +320,13 @@ func (b rosterContextActivity) loadRosterAndPositions(
 			Slot:        RosterSlot(r.Slot),
 			// The raw team ID; its abbreviation needs a season_teams
 			// join (not populated yet).
-			Team:       pgconv.FormatInt8(p.TeamID),
-			PlaysToday: plays[r.PlayerID],
-			// Last7 / Season / GamesNext7Days are not populated yet —
-			// would need additional queries against game stats +
-			// schedule. Empty values are valid (the LLM sees zeros and
-			// treats them as "no recent data").
+			Team:           pgconv.FormatInt8(p.TeamID),
+			PlaysToday:     sched[r.PlayerID].playsToday,
+			GamesNext7Days: sched[r.PlayerID].gamesAhead,
 		})
+	}
+	if err := fillRosterStats(ctx, b.q, scope, rosterRows, players); err != nil {
+		return RosterState{}, nil, nil, fmt.Errorf("simulation: roster stats (agent %d): %w", agentID, err)
 	}
 
 	limits := make(map[RosterSlot]int, len(cfg.RosterPositions))

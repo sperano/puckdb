@@ -83,6 +83,29 @@ func TestValidateCreateSimPoolInputLineupMode(t *testing.T) {
 	}
 }
 
+func TestValidateCreateSimPoolInputTurnCadence(t *testing.T) {
+	t.Parallel()
+	settings, err := validateCreateSimPoolInput(validSimPoolInput())
+	require.NoError(t, err)
+	assert.Equal(t, simulation.TurnCadenceDaily, settings.cadence, "an omitted turnCadence is daily")
+
+	for _, tc := range []struct {
+		cadence simulation.TurnCadence
+		mode    simulation.LineupMode
+	}{
+		{simulation.TurnCadenceDaily, simulation.LineupModeAgent},
+		{simulation.TurnCadenceDaily, simulation.LineupModeAutopilot},
+		{simulation.TurnCadenceWeekly, simulation.LineupModeAutopilot},
+	} {
+		in := validSimPoolInput()
+		in.TurnCadence = strPtr(string(tc.cadence))
+		in.LineupMode = strPtr(string(tc.mode))
+		settings, err := validateCreateSimPoolInput(in)
+		require.NoError(t, err)
+		assert.Equal(t, tc.cadence, settings.cadence)
+	}
+}
+
 // The boundaries every range check accepts: one draft round, one agent,
 // math.MaxInt32 in each int32 column, and each provider's allowed apiBase.
 func TestValidateCreateSimPoolInputAcceptsTheBoundaries(t *testing.T) {
@@ -167,6 +190,12 @@ func TestValidateCreateSimPoolInputRejectsEachBadField(t *testing.T) {
 		{"unknown stopAfter", func(in *model.CreateSimPoolInput) { s := "sometimes"; in.StopAfter = &s }, "stopAfter", `invalid stop_after "sometimes"`},
 		{"negative maxSeasonDays", func(in *model.CreateSimPoolInput) { in.MaxSeasonDays = intPtr(-1) }, "maxSeasonDays", "out of range"},
 		{"unknown lineupMode", func(in *model.CreateSimPoolInput) { in.LineupMode = strPtr("Autopilot") }, "lineupMode", `invalid lineupMode "Autopilot": must be one of agent|autopilot`},
+		{"unknown turnCadence", func(in *model.CreateSimPoolInput) { in.TurnCadence = strPtr("monthly") }, "turnCadence", `invalid turnCadence "monthly": must be one of daily|weekly`},
+		{"weekly with lineupMode omitted", func(in *model.CreateSimPoolInput) { in.TurnCadence = strPtr("weekly") }, "turnCadence", "turnCadence weekly requires lineupMode autopilot (got lineupMode agent)"},
+		{"weekly with agent lineups", func(in *model.CreateSimPoolInput) {
+			in.TurnCadence = strPtr("weekly")
+			in.LineupMode = strPtr("agent")
+		}, "turnCadence", "turnCadence weekly requires lineupMode autopilot (got lineupMode agent)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

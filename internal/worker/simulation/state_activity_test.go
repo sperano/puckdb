@@ -422,3 +422,14 @@ func TestPoolConfigFromRowDecodesLineupMode(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `decode lineup_mode: invalid lineupMode "manual"`)
 }
+
+func TestPoolConfigFromRowDecodesTurnCadence(t *testing.T) {
+	for stored, want := range map[string]TurnCadence{"daily": TurnCadenceDaily, "weekly": TurnCadenceWeekly} {
+		cfg, err := poolConfigFromRow(sqlcdb.SimPool{StopAfter: "never", LineupMode: "autopilot", TurnCadence: stored})
+		require.NoError(t, err)
+		assert.Equal(t, want, cfg.TurnCadence)
+		assert.Equal(t, want == TurnCadenceWeekly, cfg.Weekly())
+	}
+	_, err := poolConfigFromRow(sqlcdb.SimPool{StopAfter: "never", LineupMode: "autopilot", TurnCadence: "monthly"})
+	require.EqualError(t, err, `decode turn_cadence: invalid turnCadence "monthly": must be one of daily|weekly`)
+}

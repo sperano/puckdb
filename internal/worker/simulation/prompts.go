@@ -8,8 +8,9 @@ import (
 )
 
 // systemPromptTemplate is the agents' system prompt (wiki puckdb/simulation.md
-// > "Agent turns"). Three placeholders — {strategy}, {N} and
-// {lineup_rules} (agentLineupRules or autopilotLineupRules). We use plain
+// > "Agent turns"). Placeholders — {strategy}, {N}, {lineup_rules}
+// (agentLineupRules or autopilotLineupRules), {turn_rules} (empty, or
+// weeklyTurnRules) and {turn_when} (inside autopilotLineupRules). We use plain
 // string substitution rather than text/template so a casual reader
 // doesn't have to learn template syntax to verify the rendered text.
 //
@@ -56,7 +57,7 @@ Rules:
 - Only active players who appear in a game's boxscore accumulate stats
 - Players can fill slots matching their NHL position (C, LW, RW, D, or G), or Util (any skater), or BN/IR
 - Goalies can only fill G, BN, or IR slots (no Util)
-{lineup_rules}
+{lineup_rules}{turn_rules}
 
 Free agents (never owned or cleared waivers) can be picked up instantly with add_player.
 Recently dropped players are on waivers — use claim_player to file a claim. Claims are
@@ -96,7 +97,7 @@ const autopilotLineupRules = `- Your lineup is set automatically every day, afte
   season-to-date first; the others go to BN. IR is never touched. You cannot set the lineup
   yourself; plays_today in your roster shows who has a game today.
 
-You will be shown the current game state each day. You may add/drop free agents,
+You will be shown the current game state {turn_when}. You may add/drop free agents,
 claim players on waivers, or do nothing if you're satisfied. If you have no changes
 to make, just explain your reasoning — no tool calls needed.
 
@@ -116,18 +117,25 @@ Added and claimed players land on BN; the automatic lineup moves them into activ
 // "Your strategy:" with nothing after, which is harmless.
 //
 // mode picks the lineup block: an autopilot pool's agents are told the
-// lineup is automatic and are not told about set_lineup.
-func BuildSystemPrompt(agent AgentConfig, numTeams int, mode LineupMode) string {
+// lineup is automatic and are not told about set_lineup. cadence adds
+// the weekly-turn block (weeklyTurnRules) to a TurnCadenceWeekly pool's
+// prompt; a daily pool's prompt has none.
+func BuildSystemPrompt(agent AgentConfig, numTeams int, mode LineupMode, cadence TurnCadence) string {
 	rules := agentLineupRules
 	if mode == LineupModeAutopilot {
 		rules = autopilotLineupRules
+	}
+	turnRules, turnWhen := "", "each day"
+	if cadence == TurnCadenceWeekly {
+		turnRules, turnWhen = weeklyTurnRules, "at each of your weekly turns"
 	}
 	r := strings.NewReplacer(
 		"{strategy}", agent.Strategy,
 		"{N}", fmt.Sprintf("%d", numTeams),
 		"{lineup_rules}", rules,
+		"{turn_rules}", turnRules,
 	)
-	return r.Replace(systemPromptTemplate)
+	return strings.ReplaceAll(r.Replace(systemPromptTemplate), "{turn_when}", turnWhen)
 }
 
 // ============================================================================
@@ -304,15 +312,21 @@ type WaiverPlayerRow struct {
 // in the rendered prompt (wiki puckdb/simulation.md > "Daily context"
 // lists the blocks).
 type DailyPromptInput struct {
-	Day            string            `json:"day"`
+	Day string `json:"day"`
+	// NextTurn is the date of the agent's next turn, set in a
+	// TurnCadenceWeekly pool only (a daily pool's next turn is tomorrow).
+	NextTurn       string            `json:"next_turn,omitempty"`
 	Standings      []StandingRow     `json:"standings"`
 	YourRoster     []RosterRow       `json:"your_roster"`
 	TodaysSchedule []ScheduleGameRow `json:"todays_schedule"`
 	TopFreeAgents  TopFreeAgents     `json:"top_free_agents"`
 	OnWaivers      []WaiverPlayerRow `json:"on_waivers"`
 	PendingClaims  []PendingClaimRow `json:"your_pending_claims"`
-	YourNotes      string            `json:"your_notes"`
-	YourAnalysis   DailyAnalysis     `json:"your_analysis"`
+	// ResolvedClaims are the agent's claims resolved since its previous
+	// turn (loadResolvedClaims).
+	ResolvedClaims []ResolvedClaimRow `json:"your_resolved_claims"`
+	YourNotes      string             `json:"your_notes"`
+	YourAnalysis   DailyAnalysis      `json:"your_analysis"`
 }
 
 // BuildDailyPrompt renders the daily context as a compact JSON string.

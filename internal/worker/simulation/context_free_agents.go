@@ -103,7 +103,8 @@ func (b rosterContextActivity) dropRosteredFreeAgents(ctx context.Context, poolI
 // loadTopFreeAgents builds the daily prompt's top_free_agents block:
 // the free-agent pool split into skaters and goalies, each with their
 // last-7-day and season-to-date stats, ranked through the pure
-// RankFreeAgentSkaters / RankFreeAgentGoalies helpers.
+// RankFreeAgentSkaters / RankFreeAgentGoalies helpers; the ranked rows
+// then get their plays_today and games_next_7_days.
 //
 // The returned candidates carry the player id the add_player tool
 // validates against, so the agent is shown exactly the ids it may act
@@ -129,10 +130,14 @@ func (b rosterContextActivity) loadTopFreeAgents(ctx context.Context, in BuildMa
 		return TopFreeAgents{}, err
 	}
 
-	return TopFreeAgents{
+	top := TopFreeAgents{
 		Skaters: RankFreeAgentSkaters(skaters, MaxTopFreeAgentSkaters),
 		Goalies: RankFreeAgentGoalies(goalies, MaxTopFreeAgentGoalies),
-	}, nil
+	}
+	if err := fillFreeAgentSchedule(ctx, b.q, in.TurnScope, &top); err != nil {
+		return TopFreeAgents{}, fmt.Errorf("simulation: free agent schedule: %w", err)
+	}
+	return top, nil
 }
 
 // partitionFreeAgentIDs splits the free-agent pool into skaters and
@@ -189,26 +194,13 @@ func (b rosterContextActivity) loadFreeAgentSkaters(
 		if !ok {
 			continue // stats row with no players row — data gap
 		}
+		last7, season := skaterStatsFromRow(r)
 		out = append(out, FreeAgentSkaterCandidate{
 			Player:      p.FirstName + " " + p.LastName,
 			ID:          r.PlayerID,
 			NHLPosition: pgconv.FormatPlayerPosition(p.Position),
-			Last7: SkaterStats{
-				G:         int(r.RecentGoals),
-				A:         int(r.RecentAssists),
-				PlusMinus: int(r.RecentPlusMinus),
-				PIM:       int(r.RecentPim),
-				PPP:       int(r.RecentPpp),
-				SOG:       int(r.RecentSog),
-			},
-			Season: SkaterStats{
-				G:         int(r.SeasonGoals),
-				A:         int(r.SeasonAssists),
-				PlusMinus: int(r.SeasonPlusMinus),
-				PIM:       int(r.SeasonPim),
-				PPP:       int(r.SeasonPpp),
-				SOG:       int(r.SeasonSog),
-			},
+			Last7:       last7,
+			Season:      season,
 		})
 	}
 	return out, nil
@@ -247,21 +239,14 @@ func (b rosterContextActivity) loadFreeAgentGoalies(
 		if !ok {
 			continue // stats row with no players row — data gap
 		}
+		last7, season := goalieStatsFromRow(r)
 		out = append(out, FreeAgentGoalieCandidate{
 			Player:      p.FirstName + " " + p.LastName,
 			ID:          r.PlayerID,
 			NHLPosition: pgconv.FormatPlayerPosition(p.Position),
-			Last7: GoalieStats{
-				W:   int(r.RecentWins),
-				GA:  int(r.RecentGa),
-				GAA: goalsAgainstAverage(int(r.RecentGa), int(r.RecentToi)),
-			},
-			Season: GoalieStats{
-				W:   int(r.SeasonWins),
-				GA:  int(r.SeasonGa),
-				GAA: goalsAgainstAverage(int(r.SeasonGa), int(r.SeasonToi)),
-			},
-			RecentTOI: int(r.RecentToi),
+			Last7:       last7,
+			Season:      season,
+			RecentTOI:   int(r.RecentToi),
 		})
 	}
 	return out, nil

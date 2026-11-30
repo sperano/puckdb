@@ -42,6 +42,8 @@ type SimPool {
   endDate: String
   """Who sets the active lineup each day: agent (set_lineup) or autopilot."""
   lineupMode: String!
+  """How often the agents get a roster turn: daily or weekly."""
+  turnCadence: String!
 }
 
 type CurrentDraftAction {
@@ -252,6 +254,16 @@ input CreateSimPoolInput {
   Omitted = "agent"; any other value is rejected.
   """
   lineupMode: String
+  """
+  How often the agents get a roster turn (add, drop, claim, notes). One of:
+    daily   — every day of the window (default).
+    weekly  — the window's first day and every 7th day after it.
+              Waivers, the lineup autopilot, stats and standings still
+              run every day. Requires lineupMode autopilot.
+  Omitted = "daily"; any other value is rejected, and so is weekly
+  without lineupMode autopilot.
+  """
+  turnCadence: String
 }
 
 input SimRosterPositionInput {

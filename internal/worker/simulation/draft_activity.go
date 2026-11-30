@@ -338,7 +338,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	}
 
 	available := setOf(in.AvailableIDs)
-	msgs, err := agent.DraftMessages(in.PoolConfig.LineupMode, in.DraftPrompt)
+	msgs, err := agent.DraftMessages(in.PoolConfig, in.DraftPrompt)
 	if err != nil {
 		return chooseResult{}, fmt.Errorf("simulation: build draft messages: %w", err)
 	}

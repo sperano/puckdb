@@ -323,7 +323,7 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput) dail
 	tools := agent.DailyToolsFor(mode)
 	exec := makeDailyToolExecutor(work, &outcome, tools, agent.Config)
 
-	msgs, err := agent.DailyMessages(mode, in.DailyPrompt)
+	msgs, err := agent.DailyMessages(in.PoolConfig, in.DailyPrompt)
 	if err != nil {
 		logger.Error("ManageRoster build daily messages failed", "error", err)
 		outcome.errored = true

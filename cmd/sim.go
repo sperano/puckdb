@@ -85,6 +85,13 @@ Who sets each team's active lineup is part of the config as well:
                   the active slots left over), IR is untouched, and
                   agents are not offered set_lineup
 
+How often the agents get a roster turn is part of the config too:
+
+  turnCadence     daily (default): a turn every day | weekly: a turn on
+                  the window's first day and every 7th day after it;
+                  waivers, lineups, stats and standings still run every
+                  day. weekly requires lineupMode: autopilot
+
 A pool whose LLM spend reaches maxLlmCostUsdPerPool stops with status
 paused. Paused is final: there is no resume; create a new pool.
 
@@ -139,6 +146,7 @@ const simCreateExampleConfig = `  name: Crapettes Sonnet vs Haiku vs Llama
   stopAfter: never
   maxSeasonDays: 0
   lineupMode: agent
+  turnCadence: daily
   agents:
     - provider: anthropic
       model: claude-sonnet-4-6
@@ -295,6 +303,7 @@ func renderSimPoolStatus(w io.Writer, r *SimPoolStatusResult) {
 	fmt.Fprintf(w, "  llm_cost: $%.2f\n", pool.TotalLlmCostUsd)
 	fmt.Fprintf(w, "  stop_after: %s\n", pool.StopAfter)
 	fmt.Fprintf(w, "  lineup_mode: %s\n", pool.LineupMode)
+	fmt.Fprintf(w, "  turn_cadence: %s\n", pool.TurnCadence)
 	if pool.MaxSeasonDays > 0 {
 		fmt.Fprintf(w, "  max_season_days: %d\n", pool.MaxSeasonDays)
 	}

@@ -243,19 +243,14 @@ func loadLineupCandidates(ctx context.Context, q autopilotQueries, in SetAutopil
 // regular-season game of season scheduled on simDate (wiki
 // puckdb/simulation.md > "Player team" for how the team is found).
 func loadPlaysToday(ctx context.Context, q playsTodayQueries, season int32, simDate pgtype.Date, ids []int64) (map[int64]bool, error) {
-	out := make(map[int64]bool, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := q.ListSimPlayersPlayingOnDate(ctx, sqlcdb.ListSimPlayersPlayingOnDateParams{
-		Season: season, SimDate: simDate, PlayerIds: ids,
-	})
+	sched, err := loadSchedule(ctx, q, season, simDate, ids)
 	if err != nil {
-		return nil, fmt.Errorf("list players playing on date: %w", err)
+		return nil, err
 	}
-	for _, r := range rows {
-		if r.PlaysToday {
-			out[r.PlayerID] = true
+	out := make(map[int64]bool, len(sched))
+	for id, s := range sched {
+		if s.playsToday {
+			out[id] = true
 		}
 	}
 	return out, nil

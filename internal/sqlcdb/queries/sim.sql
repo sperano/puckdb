@@ -12,21 +12,21 @@ INSERT INTO sim_pools (
     name, season, status,
     num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
     roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
-    stop_after, max_season_days, start_date, end_date, lineup_mode
+    stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 RETURNING id, name, season, status, sim_date,
           num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
           roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
           total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-          stop_after, max_season_days, start_date, end_date, lineup_mode;
+          stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence;
 
 -- name: GetSimPool :one
 SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 FROM sim_pools
 WHERE id = $1;
 
@@ -35,7 +35,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
 FROM sim_pools
 ORDER BY id DESC;
 
@@ -610,6 +610,21 @@ FROM sim_waiver_claims
 WHERE pool_id = $1 AND agent_id = $2 AND status = 'pending'
 ORDER BY player_id;
 
+-- ListSimWaiverClaimsResolvedByAgent returns one agent's claims resolved
+-- (won, lost or cancelled) after the agent's previous turn (resolved_at >
+-- since) and up to its current one (resolved_at <= sim_date): ProcessWaivers
+-- runs before the turns of its day, so a claim resolved on a turn day was
+-- already seen at that turn. Feeds the daily context's your_resolved_claims.
+-- name: ListSimWaiverClaimsResolvedByAgent :many
+SELECT id, pool_id, agent_id, player_id, drop_player_id,
+       filed_date, process_date, status, resolved_at, created_at
+FROM sim_waiver_claims
+WHERE pool_id = sqlc.arg('pool_id') AND agent_id = sqlc.arg('agent_id')
+  AND status <> 'pending'
+  AND resolved_at > sqlc.arg('since')::DATE
+  AND resolved_at <= sqlc.arg('sim_date')::DATE
+ORDER BY resolved_at, player_id, id;
+
 -- CancelSimWaiverClaimsForPlayer marks every still-pending claim on a player as
 -- cancelled EXCEPT the one named in $4 (the winning claim, already flipped to
 -- 'won'). Called in the resolution tx after a win so a later-dated pending claim
@@ -680,7 +695,9 @@ LIMIT 1;
 -- their latest regular-season box-score row strictly before sim_date (any
 -- season, so a season's first day uses the previous season's team) and
 -- whether that team has a regular-season game of the season scheduled on
--- sim_date, whatever its state or result. Nothing on or after sim_date is
+-- sim_date, whatever its state or result, and how many such games it has
+-- from sim_date through the day before sim_date + horizon_days (the daily
+-- context's games_next_7_days). Nothing on or after sim_date is
 -- read except the schedule, so neither the lineup autopilot nor the daily
 -- context learns who dressed or started that day. A player with no earlier
 -- box-score row has no row here (no known team, so no game today). Known
@@ -714,7 +731,15 @@ SELECT
           AND g.game_type = 'regular_season'
           AND g.game_date = sqlc.arg('sim_date')::DATE
           AND (g.home_team_id = lt.team_id OR g.away_team_id = lt.team_id)
-    ) AS plays_today
+    ) AS plays_today,
+    (
+        SELECT COUNT(*) FROM games g
+        WHERE g.season = sqlc.arg('season')
+          AND g.game_type = 'regular_season'
+          AND g.game_date >= sqlc.arg('sim_date')::DATE
+          AND g.game_date < sqlc.arg('sim_date')::DATE + sqlc.arg('horizon_days')::INT
+          AND (g.home_team_id = lt.team_id OR g.away_team_id = lt.team_id)
+    )::INT AS games_ahead
 FROM last_team lt
 ORDER BY lt.player_id;
 
@@ -732,20 +757,6 @@ WHERE season = $1
   AND game_type = 'regular_season'
   AND game_state IN ('OFF', 'FINAL')
 ORDER BY id;
-
--- CountSimGamesNext7Days counts regular-season games between sim_date and
--- sim_date+7 (exclusive of sim_date itself:
--- the count is forward-looking from the next calendar day). Counts FUT/LIVE
--- and FINAL alike — replays are deterministic against historical data, so
--- "scheduled" and "played" both indicate a game on the team's calendar.
--- name: CountSimGamesNext7Days :one
-SELECT COUNT(*)
-FROM games
-WHERE season = $1
-  AND game_type = 'regular_season'
-  AND game_date > $2
-  AND game_date <= ($2::DATE + INTERVAL '7 days')::DATE
-  AND (home_team_id = $3 OR away_team_id = $3);
 
 -- ListSimFreeAgentSkaterStats aggregates each free-agent skater's
 -- season-to-date and last-7-day counting categories in one pass. The

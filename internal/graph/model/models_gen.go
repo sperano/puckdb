@@ -89,6 +89,14 @@ type CreateSimPoolInput struct {
 	//                set_lineup.
 	// Omitted = "agent"; any other value is rejected.
 	LineupMode *string `json:"lineupMode,omitempty"`
+	// How often the agents get a roster turn (add, drop, claim, notes). One of:
+	//   daily   — every day of the window (default).
+	//   weekly  — the window's first day and every 7th day after it.
+	//             Waivers, the lineup autopilot, stats and standings still
+	//             run every day. Requires lineupMode autopilot.
+	// Omitted = "daily"; any other value is rejected, and so is weekly
+	// without lineupMode autopilot.
+	TurnCadence *string `json:"turnCadence,omitempty"`
 }
 
 type CurrentDraftAction struct {
@@ -1609,6 +1617,8 @@ type SimPool struct {
 	EndDate *string `json:"endDate,omitempty"`
 	// Who sets the active lineup each day: agent (set_lineup) or autopilot.
 	LineupMode string `json:"lineupMode"`
+	// How often the agents get a roster turn: daily or weekly.
+	TurnCadence string `json:"turnCadence"`
 }
 
 type SimRosterEntry struct {

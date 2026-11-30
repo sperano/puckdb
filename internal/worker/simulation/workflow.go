@@ -22,7 +22,8 @@ import (
 //	   Phases 0 and 1 are skipped on ContinueAsNew resume (input.SimDate
 //	   is already set).
 //	2. Season: day loop. Each iteration processes one CALENDAR day:
-//	     ProcessWaivers → BuildFreeAgentPool → ManageRoster (per agent)
+//	     ProcessWaivers → BuildFreeAgentPool → ManageRoster (per agent,
+//	     on turn days: every day, or every 7th in a weekly pool)
 //	     → SetAutopilotLineups (autopilot pools)
 //	     → if FINAL games: CollectDayStats → UpdateStandings
 //	   The loop runs until the window's end date, the MaxSeasonDays
@@ -659,7 +660,9 @@ func daysElapsed(start, current pgtype.Date) int {
 //  1. ProcessWaiversActivity (claims due today)
 //  2. BuildFreeAgentPoolActivity (one query, shared across agents)
 //  3. BuildManageRosterContextActivity then ManageRosterActivity per
-//     agent, sequentially in randomized order
+//     agent, sequentially in randomized order, on a turn day only
+//     (PoolConfig.IsTurnDay: every day, or every 7th day of a weekly
+//     pool)
 //  4. SetAutopilotLineupsActivity, in a LineupModeAutopilot pool only
 //  5. CollectDayStatsActivity (skipped result when no FINAL games)
 //  6. UpdateStandingsActivity (only if step 5 scored the day)
@@ -673,7 +676,6 @@ func processOneDay(
 	simDate pgtype.Date,
 ) (bool, error) {
 	dbCtx := workflow.WithActivityOptions(ctx, defaultActivityOptions())
-	llmCtx := workflow.WithActivityOptions(ctx, llmActivityOptions())
 
 	if err := workflow.ExecuteActivity(dbCtx, activityNameProcessWaivers, ProcessWaiversInput{
 		PoolID:  state.PoolID,
@@ -692,6 +694,37 @@ func processOneDay(
 		return false, fmt.Errorf("build free agent pool: %w", err)
 	}
 
+	if state.PoolConfig.IsTurnDay(state.SeasonStartDate, simDate) {
+		costCapReached, err := runAgentTurns(ctx, state, simDate, faRes.PlayerIDs)
+		if err != nil || costCapReached {
+			return costCapReached, err
+		}
+	}
+
+	// Lineup autopilot: after every agent's turn (their adds land on BN
+	// and get slotted here), before the day is scored.
+	if state.PoolConfig.Autopilot() {
+		if err := workflow.ExecuteActivity(dbCtx, activityNameSetAutopilotLineups, SetAutopilotLineupsInput{
+			PoolID:     state.PoolID,
+			SimDate:    simDate,
+			PoolConfig: state.PoolConfig,
+			AgentIDs:   state.AgentIDs,
+		}).Get(ctx, nil); err != nil {
+			return false, fmt.Errorf("set autopilot lineups: %w", err)
+		}
+	}
+
+	return false, collectAndScoreDay(ctx, state, simDate)
+}
+
+// runAgentTurns gives every agent its ManageRoster turn of simDate,
+// sequentially in a randomized order. The bool return is true when an
+// agent's turn reported the cost cap reached; the remaining agents are
+// then skipped.
+func runAgentTurns(ctx workflow.Context, state *simState, simDate pgtype.Date, freeAgents []int64) (bool, error) {
+	dbCtx := workflow.WithActivityOptions(ctx, defaultActivityOptions())
+	llmCtx := workflow.WithActivityOptions(ctx, llmActivityOptions())
+
 	// Randomize agent processing order — same SideEffect mechanism
 	// as Phase 1. The "kind" string differentiates this seed in the
 	// event history from the draft-order one.
@@ -704,7 +737,7 @@ func processOneDay(
 		var input ManageRosterInput
 		if err := workflow.ExecuteActivity(dbCtx, activityNameBuildManageRosterContext, BuildManageRosterContextInput{
 			TurnScope:  state.turnScope(agentID, simDate),
-			FreeAgents: faRes.PlayerIDs,
+			FreeAgents: freeAgents,
 		}).Get(ctx, &input); err != nil {
 			return false, fmt.Errorf("build daily context (agent %d): %w", agentID, err)
 		}
@@ -724,19 +757,13 @@ func processOneDay(
 			return true, nil
 		}
 	}
+	return false, nil
+}
 
-	// Lineup autopilot: after every agent's turn (their adds land on BN
-	// and get slotted here), before the day is scored.
-	if state.PoolConfig.Autopilot() {
-		if err := workflow.ExecuteActivity(dbCtx, activityNameSetAutopilotLineups, SetAutopilotLineupsInput{
-			PoolID:     state.PoolID,
-			SimDate:    simDate,
-			PoolConfig: state.PoolConfig,
-			AgentIDs:   state.AgentIDs,
-		}).Get(ctx, nil); err != nil {
-			return false, fmt.Errorf("set autopilot lineups: %w", err)
-		}
-	}
+// collectAndScoreDay scores simDate: CollectDayStats, then
+// UpdateStandings when the day had games to score.
+func collectAndScoreDay(ctx workflow.Context, state *simState, simDate pgtype.Date) error {
+	dbCtx := workflow.WithActivityOptions(ctx, defaultActivityOptions())
 
 	// CollectDayStats + UpdateStandings only fire if FINAL games
 	// landed on this date. CollectDayStats's own no-games branch
@@ -750,7 +777,7 @@ func processOneDay(
 		SimDate:  simDate,
 		AgentIDs: state.AgentIDs,
 	}).Get(ctx, &collectRes); err != nil {
-		return false, fmt.Errorf("collect day stats: %w", err)
+		return fmt.Errorf("collect day stats: %w", err)
 	}
 	if !collectRes.Skipped {
 		if err := workflow.ExecuteActivity(dbCtx, activityNameUpdateStandings, UpdateStandingsInput{
@@ -758,10 +785,10 @@ func processOneDay(
 			SimDate:  simDate,
 			AgentIDs: state.AgentIDs,
 		}).Get(ctx, nil); err != nil {
-			return false, fmt.Errorf("update standings: %w", err)
+			return fmt.Errorf("update standings: %w", err)
 		}
 	}
-	return false, nil
+	return nil
 }
 
 // shuffleAgents Fisher-Yates-shuffles ids in place using a seed

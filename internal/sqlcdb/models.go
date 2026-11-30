@@ -2108,6 +2108,7 @@ type SimPool struct {
 	StartDate            pgtype.Date        `json:"start_date"`
 	EndDate              pgtype.Date        `json:"end_date"`
 	LineupMode           string             `json:"lineup_mode"`
+	TurnCadence          string             `json:"turn_cadence"`
 }
 
 type SimRoster struct {
