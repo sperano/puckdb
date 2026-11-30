@@ -93,11 +93,18 @@ func (r researcher) searchPlayer(ctx context.Context, a SearchPlayerArgs) (strin
 	if err != nil {
 		return "", err
 	}
+	pattern := "%" + escapeLike(matching.NormalizeName(name)) + "%"
+	matches, err := r.q.CountSimResearchPlayerNameMatches(ctx, pattern)
+	if err != nil {
+		return "", fmt.Errorf("simulation: research count name matches: %w", err)
+	}
+	if matches > searchMaxNameMatches {
+		return "", argErrorf("name %q matches %d players, more than %d: give more of the name", name, matches, searchMaxNameMatches)
+	}
 	rows, err := r.q.SearchSimResearchPlayers(ctx, sqlcdb.SearchSimResearchPlayersParams{
-		Pattern:        "%" + escapeLike(matching.NormalizeName(name)) + "%",
-		CandidateLimit: searchCandidateLimit,
-		BeforeDate:     r.asOf,
-		MaxRows:        limit,
+		Pattern:    pattern,
+		BeforeDate: r.asOf,
+		MaxRows:    limit,
 	})
 	if err != nil {
 		return "", fmt.Errorf("simulation: research search players: %w", err)

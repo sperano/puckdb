@@ -11,6 +11,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countSimResearchPlayerNameMatches = `-- name: CountSimResearchPlayerNameMatches :one
+
+SELECT COUNT(*)::INT AS matches
+FROM players p
+WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE $1::TEXT
+`
+
+// Point-in-time reads behind the simulation's research tools (wiki
+// puckdb/simulation.md > "Research tools"). before_date is always the
+// turn's sim date: every query reads only regular-season games with
+// game_date < before_date, so neither the results of the sim date itself
+// (turns run before that day's games) nor anything later is visible. The
+// one exception is ListSimResearchTeamUpcomingGames, which reads the
+// schedule (date, opponents) of later games and never their score.
+// Nothing here reads player_season_totals, player_awards, Edge or landing
+// data.
+// CountSimResearchPlayerNameMatches counts the players whose normalized
+// "first last" name matches pattern, so the search can refuse a name too
+// vague to rank (searchMaxNameMatches) instead of truncating it.
+func (q *Queries) CountSimResearchPlayerNameMatches(ctx context.Context, pattern string) (int32, error) {
+	row := q.db.QueryRow(ctx, countSimResearchPlayerNameMatches, pattern)
+	var matches int32
+	err := row.Scan(&matches)
+	return matches, err
+}
+
 const listSimResearchGoalieGameLog = `-- name: ListSimResearchGoalieGameLog :many
 SELECT g.id AS game_id, g.game_date, s.team_id, s.is_home,
        (CASE WHEN s.is_home THEN g.away_team_id ELSE g.home_team_id END)::BIGINT AS opponent_id,
@@ -741,23 +767,15 @@ func (q *Queries) ListSimResearchTeamUpcomingGames(ctx context.Context, arg List
 }
 
 const searchSimResearchPlayers = `-- name: SearchSimResearchPlayers :many
-
-WITH matched AS (
-    SELECT p.id, p.first_name, p.last_name, p.position
-    FROM players p
-    WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE $3::TEXT
-    ORDER BY p.last_name, p.first_name, p.id
-    LIMIT $4::INT
-)
-SELECT m.id AS player_id, m.first_name, m.last_name, m.position,
+SELECT p.id AS player_id, p.first_name, p.last_name, p.position,
        lr.team_id, lr.game_date AS last_game_date
-FROM matched m
+FROM players p
 JOIN LATERAL (
     SELECT r.team_id, g.game_date
     FROM (
-        SELECT s.game_id, s.team_id FROM game_skater_stats s WHERE s.player_id = m.id
+        SELECT s.game_id, s.team_id FROM game_skater_stats s WHERE s.player_id = p.id
         UNION ALL
-        SELECT gs.game_id, gs.team_id FROM game_goalie_stats gs WHERE gs.player_id = m.id
+        SELECT gs.game_id, gs.team_id FROM game_goalie_stats gs WHERE gs.player_id = p.id
     ) r
     JOIN games g ON g.id = r.game_id
     WHERE g.game_type = 'regular_season'
@@ -765,15 +783,15 @@ JOIN LATERAL (
     ORDER BY g.game_date DESC, g.id DESC
     LIMIT 1
 ) lr ON TRUE
-ORDER BY lr.game_date DESC, m.last_name, m.first_name, m.id
-LIMIT $2::INT
+WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE $2::TEXT
+ORDER BY lr.game_date DESC, p.last_name, p.first_name, p.id
+LIMIT $3::INT
 `
 
 type SearchSimResearchPlayersParams struct {
-	BeforeDate     pgtype.Date `json:"before_date"`
-	MaxRows        int32       `json:"max_rows"`
-	Pattern        string      `json:"pattern"`
-	CandidateLimit int32       `json:"candidate_limit"`
+	BeforeDate pgtype.Date `json:"before_date"`
+	Pattern    string      `json:"pattern"`
+	MaxRows    int32       `json:"max_rows"`
 }
 
 type SearchSimResearchPlayersRow struct {
@@ -785,28 +803,15 @@ type SearchSimResearchPlayersRow struct {
 	LastGameDate pgtype.Date        `json:"last_game_date"`
 }
 
-// Point-in-time reads behind the simulation's research tools (wiki
-// puckdb/simulation.md > "Research tools"). before_date is always the
-// turn's sim date: every query reads only regular-season games with
-// game_date < before_date, so neither the results of the sim date itself
-// (turns run before that day's games) nor anything later is visible. The
-// one exception is ListSimResearchTeamUpcomingGames, which reads the
-// schedule (date, opponents) of later games and never their score.
-// Nothing here reads player_season_totals, player_awards, Edge or landing
-// data.
 // SearchSimResearchPlayers returns the players whose normalized "first
 // last" name matches pattern (a LIKE pattern the caller escapes) and who
 // have a regular-season box-score row before before_date, in any season,
 // with the team and date of their latest such row: a player who has not
-// played yet is not found. At most candidate_limit name matches are
-// considered, then the most recently active come first.
+// played yet is not found. Every name match is ranked, most recently
+// active first; the caller bounds the matches first
+// (CountSimResearchPlayerNameMatches).
 func (q *Queries) SearchSimResearchPlayers(ctx context.Context, arg SearchSimResearchPlayersParams) ([]SearchSimResearchPlayersRow, error) {
-	rows, err := q.db.Query(ctx, searchSimResearchPlayers,
-		arg.BeforeDate,
-		arg.MaxRows,
-		arg.Pattern,
-		arg.CandidateLimit,
-	)
+	rows, err := q.db.Query(ctx, searchSimResearchPlayers, arg.BeforeDate, arg.Pattern, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

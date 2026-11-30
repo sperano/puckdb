@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/sperano/puckdb/internal/llm"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,8 +103,9 @@ func TestResearchQueriesUseTheTurnHorizon(t *testing.T) {
 
 	_, err := r.run(ctx, SearchPlayerArgs{Name: "O_Réi%"})
 	require.NoError(t, err)
+	assert.Equal(t, []string{`%o\_rei\%%`}, q.countParams)
 	assert.Equal(t, []sqlcdb.SearchSimResearchPlayersParams{{
-		Pattern: `%o\_rei\%%`, CandidateLimit: searchCandidateLimit, BeforeDate: asOf, MaxRows: defaultSearchRows,
+		Pattern: `%o\_rei\%%`, BeforeDate: asOf, MaxRows: defaultSearchRows,
 	}}, q.searchParams)
 
 	_, err = r.run(ctx, PlayerGameLogArgs{PlayerID: 8478402, Games: ptr64(3)})
@@ -345,7 +347,9 @@ func TestResearchTurnOutcomes(t *testing.T) {
 	q.err = errResearchDown
 	var failed ToolCallCapture
 	got = turn.execute(context.Background(), StandingsAsOfArgs{}, &failed)
-	assert.Equal(t, "error: simulation: research standings: research db down", got)
+	assert.Equal(t, researchQueryFailed, got, "the database error never reaches the model")
+	assert.Equal(t, researchQueryFailed, failed.Result)
+	assert.Equal(t, "simulation: research standings: research db down", failed.FailureReason)
 	assert.Equal(t, ToolCallOutcomeUnhandled, failed.Outcome)
 
 	for budget.researchCalls < MaxResearchCallsPerTurn {
@@ -384,4 +388,65 @@ func TestDailyResearcherAvailability(t *testing.T) {
 	assert.Nil(t, d.freeAgents)
 	assert.Equal(t, availabilityAvailable, d.availability(7))
 	assert.Equal(t, availabilityUnavailable, d.availability(8))
+}
+
+// A name matching more players than the search ranks is refused as an
+// argument error before the search query, never truncated; at the limit
+// the search runs.
+func TestSearchPlayerRefusesAVagueName(t *testing.T) {
+	q := &researchQueriesFake{nameMatches: searchMaxNameMatches + 1}
+	_, err := newTestResearcher(t, q).run(context.Background(), SearchPlayerArgs{Name: "son"})
+	require.EqualError(t, err, `name "son" matches 1001 players, more than 1000: give more of the name`)
+	assert.True(t, isResearchArgError(err))
+	assert.Equal(t, []string{"count_name_matches"}, q.calls)
+
+	q = &researchQueriesFake{nameMatches: searchMaxNameMatches}
+	_, err = newTestResearcher(t, q).run(context.Background(), SearchPlayerArgs{Name: "son"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"count_name_matches", "search", "abbrevs"}, q.calls)
+}
+
+// toiPerGame renders the per-game average as m:ss, seconds zero-padded.
+func TestToiPerGame(t *testing.T) {
+	for _, tc := range []struct {
+		total int64
+		games int32
+		want  string
+	}{
+		{125, 1, "2:05"},
+		{59, 1, "0:59"},
+		{3600, 2, "30:00"},
+		{2584, 2, "21:32"},
+		{100, 0, "0:00"},
+	} {
+		assert.Equal(t, tc.want, toiPerGame(tc.total, tc.games), "%d s over %d games", tc.total, tc.games)
+	}
+}
+
+// Spent research withholds the research tools from the request, the cache
+// boundary moving to the last tool left; before that, and outside a
+// research pool, the request goes through untouched.
+func TestResearchGate(t *testing.T) {
+	tools := withResearchTools(DailyTools(), true)
+	llmc := &scriptedLLMClient{t: t}
+	on := newTurnBudget(true, MaxDailyToolRounds, func() int { return 0 })
+	gate := withResearchGate(llmc, on)
+	_, err := gate.Complete(context.Background(), &llm.Request{Tools: tools})
+	require.NoError(t, err)
+	for on.admitResearch() == nil {
+	}
+	req := &llm.Request{Tools: tools}
+	_, err = gate.Complete(context.Background(), req)
+	require.NoError(t, err)
+
+	require.Len(t, llmc.toolNames, 2)
+	assert.Equal(t, toolNames(tools), llmc.toolNames[0])
+	assert.Equal(t, toolNames(DailyTools()), llmc.toolNames[1])
+	assert.Equal(t, tools, req.Tools, "the caller's request is not modified")
+	gated := withoutResearchTools(tools)
+	assertOnlyLastCacheable(t, gated)
+	assert.Equal(t, toolNames(DailyTools()), toolNames(gated))
+
+	off := newTurnBudget(false, MaxDailyToolRounds, func() int { return 0 })
+	assert.Same(t, llmc, withResearchGate(llmc, off), "no gate without research")
 }

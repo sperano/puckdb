@@ -8,29 +8,31 @@
 -- Nothing here reads player_season_totals, player_awards, Edge or landing
 -- data.
 
+-- CountSimResearchPlayerNameMatches counts the players whose normalized
+-- "first last" name matches pattern, so the search can refuse a name too
+-- vague to rank (searchMaxNameMatches) instead of truncating it.
+-- name: CountSimResearchPlayerNameMatches :one
+SELECT COUNT(*)::INT AS matches
+FROM players p
+WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE sqlc.arg('pattern')::TEXT;
+
 -- SearchSimResearchPlayers returns the players whose normalized "first
 -- last" name matches pattern (a LIKE pattern the caller escapes) and who
 -- have a regular-season box-score row before before_date, in any season,
 -- with the team and date of their latest such row: a player who has not
--- played yet is not found. At most candidate_limit name matches are
--- considered, then the most recently active come first.
+-- played yet is not found. Every name match is ranked, most recently
+-- active first; the caller bounds the matches first
+-- (CountSimResearchPlayerNameMatches).
 -- name: SearchSimResearchPlayers :many
-WITH matched AS (
-    SELECT p.id, p.first_name, p.last_name, p.position
-    FROM players p
-    WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE sqlc.arg('pattern')::TEXT
-    ORDER BY p.last_name, p.first_name, p.id
-    LIMIT sqlc.arg('candidate_limit')::INT
-)
-SELECT m.id AS player_id, m.first_name, m.last_name, m.position,
+SELECT p.id AS player_id, p.first_name, p.last_name, p.position,
        lr.team_id, lr.game_date AS last_game_date
-FROM matched m
+FROM players p
 JOIN LATERAL (
     SELECT r.team_id, g.game_date
     FROM (
-        SELECT s.game_id, s.team_id FROM game_skater_stats s WHERE s.player_id = m.id
+        SELECT s.game_id, s.team_id FROM game_skater_stats s WHERE s.player_id = p.id
         UNION ALL
-        SELECT gs.game_id, gs.team_id FROM game_goalie_stats gs WHERE gs.player_id = m.id
+        SELECT gs.game_id, gs.team_id FROM game_goalie_stats gs WHERE gs.player_id = p.id
     ) r
     JOIN games g ON g.id = r.game_id
     WHERE g.game_type = 'regular_season'
@@ -38,7 +40,8 @@ JOIN LATERAL (
     ORDER BY g.game_date DESC, g.id DESC
     LIMIT 1
 ) lr ON TRUE
-ORDER BY lr.game_date DESC, m.last_name, m.first_name, m.id
+WHERE (p.first_name_normalized || ' ' || p.last_name_normalized) LIKE sqlc.arg('pattern')::TEXT
+ORDER BY lr.game_date DESC, p.last_name, p.first_name, p.id
 LIMIT sqlc.arg('max_rows')::INT;
 
 -- ListSimResearchSkaterGameLog returns a skater's regular-season games of

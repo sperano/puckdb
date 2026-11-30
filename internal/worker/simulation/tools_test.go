@@ -300,3 +300,18 @@ func TestParseArgs_UnknownFieldRejectedWithFieldName(t *testing.T) {
 	assert.Contains(t, err.Error(), ToolSetTeamName, "error must name the tool")
 	assert.Contains(t, err.Error(), "team_name", "error must name the offending field")
 }
+
+// Arguments are one JSON object: trailing data after it (garbage or a
+// second object) is refused, trailing whitespace is not.
+func TestParseArgs_RejectsDataAfterTheObject(t *testing.T) {
+	for _, raw := range []string{`{"player_id":1}xyz`, `{"player_id":1}{"player_id":2}`, `{"player_id":1} 2`} {
+		call := llm.ToolCall{Function: llm.ToolCallFunction{Name: ToolDraftPlayer, Arguments: raw}}
+		args, err := ParseArgs[DraftPlayerArgs](call)
+		require.EqualError(t, err, `simulation: parse args for tool "draft_player": data after the argument object`, raw)
+		assert.Zero(t, args, raw)
+	}
+	call := llm.ToolCall{Function: llm.ToolCallFunction{Name: ToolDraftPlayer, Arguments: "{\"player_id\":1}\n "}}
+	args, err := ParseArgs[DraftPlayerArgs](call)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), args.PlayerID)
+}

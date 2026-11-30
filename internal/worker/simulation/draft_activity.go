@@ -31,7 +31,8 @@ import (
 //	   SkipReasonCostCapReached result the workflow stops on.
 //	3. Agent loop: agentloop.Run with the draft prompt and the
 //	   draft_player and update_notes tools, at most MaxDraftToolRounds
-//	   rounds. Each call goes through RecoverAction (fuzzy tool names,
+//	   action rounds (plus the research rounds, in a pool with research
+//	   tools). Each call goes through RecoverAction (fuzzy tool names,
 //	   lenient JSON); a pick outside AvailableIDs is returned to the
 //	   model as a tool error so it can pick again in the next round.
 //	4. Fallback: no accepted draft_player within the rounds (or a
@@ -316,8 +317,9 @@ type chooseResult struct {
 	errorDetail              string
 }
 
-// MaxDraftToolRounds caps the agentloop rounds for one draft turn.
-// Enough for: update_notes → draft_player happy path, plus a few
+// MaxDraftToolRounds caps the action rounds of one draft turn: the
+// agentloop rounds, plus MaxResearchCallsPerTurn research rounds in a
+// pool with research tools (turnBudget.roundCap). Enough for: update_notes → draft_player happy path, plus a few
 // retries if the first draft_player attempt picks an invalid ID and
 // the executor returns an error the LLM can read in the next round.
 const MaxDraftToolRounds = 4
@@ -429,7 +431,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 		}
 	}
 
-	res, runErr := agentloop.Run(ctx, recorder, msgs, exec, agentloop.Config{
+	res, runErr := agentloop.Run(ctx, withResearchGate(recorder, budget), msgs, exec, agentloop.Config{
 		Tools:         tools,
 		MaxToolRounds: budget.roundCap(),
 		MaxTokens:     in.AgentConfig.MaxTokens,

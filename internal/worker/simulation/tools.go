@@ -2,7 +2,9 @@ package simulation
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/sperano/puckdb/internal/llm"
@@ -273,7 +275,7 @@ func DraftTools() []llm.Tool {
 // DailyTools returns the tool list visible during the daily-management
 // phase (after the draft completes, every calendar day of the regular
 // season) in a LineupModeAgent pool; a LineupModeAutopilot pool offers
-// AutopilotDailyTools instead (Agent.DailyToolsFor picks by mode).
+// AutopilotDailyTools instead (Agent.DailyToolsFor picks by the pool's config).
 //
 // Order matters for the cache: the LAST entry carries the cache_control
 // marker (see markCacheBoundary). We put `update_notes` last so the
@@ -354,6 +356,12 @@ func ParseArgs[T any](call llm.ToolCall) (T, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
 		return v, fmt.Errorf("simulation: parse args for tool %q: %w", call.Function.Name, err)
+	}
+	// One object, nothing after it: {"a":1}xyz or {"a":1}{"a":2} is no
+	// argument object.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		var zero T
+		return zero, fmt.Errorf("simulation: parse args for tool %q: data after the argument object", call.Function.Name)
 	}
 	return v, nil
 }

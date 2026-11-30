@@ -475,7 +475,7 @@ func TestGraphQLClient_SimPoolStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data": {
-			"pool": {"id": 7, "name": "Test", "season": 20242025, "status": "running", "totalLlmCostUsd": 0, "agents": [], "standings": []},
+			"pool": {"id": 7, "name": "Test", "season": 20242025, "status": "running", "totalLlmCostUsd": 0, "researchTools": true, "agents": [], "standings": []},
 			"progress": {"total": 100, "completed": 50, "groups": []}
 		}}`))
 	}))
@@ -486,6 +486,7 @@ func TestGraphQLClient_SimPoolStatus(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res.Pool)
 	assert.Equal(t, 7, res.Pool.ID)
+	assert.True(t, res.Pool.ResearchTools, "researchTools is requested and decoded")
 	require.NotNil(t, res.Progress)
 	assert.Equal(t, 100, res.Progress.Total)
 }

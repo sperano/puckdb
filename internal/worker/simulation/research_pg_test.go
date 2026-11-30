@@ -11,9 +11,11 @@ import (
 )
 
 // The research fixture replays 2024-11-15 of the fixture season. Every
-// player and team has a game the day before the sim date or earlier
-// (visible), one on the sim date and one after it (both hidden), plus
-// older and preseason games where a tool reads them.
+// player and team except the sim-date debutant (rsLateDebut) has a game
+// the day before the sim date or earlier (visible); they also have one on
+// the sim date or after it (hidden), plus older and preseason games where
+// a tool reads them. Every stat column of a visible row has its own
+// non-zero value, so a column read in place of another shows.
 const (
 	rsAsOf = "2024-11-15"
 
@@ -33,9 +35,18 @@ const (
 	rsTraded       = 103 // CGY before the sim date, VAN on it
 	rsGoalie       = 201
 	rsGoalieTOISec = 3600
+	rsGoalieOTSec  = 3900
 )
 
 func newResearchFixture(t *testing.T) researcher {
+	t.Helper()
+	r, _ := newSeededResearchFixture(t)
+	return r
+}
+
+// newSeededResearchFixture is newResearchFixture with its seeder, for a
+// test adding rows of its own.
+func newSeededResearchFixture(t *testing.T) (researcher, *simfixtures.Seeder) {
 	t.Helper()
 	pool := simfixtures.NewPool(t, simfixtures.NewDatabase(t))
 	seed := simfixtures.NewSeeder(t, pool)
@@ -68,24 +79,28 @@ func newResearchFixture(t *testing.T) researcher {
 	seed.Exec(game, rsGameOld, 20212022, "regular_season", "2021-12-01", "REG", rsEDM, rsCGY, 3, 1)
 	seed.Exec(game, rsGamePreseas, resSeason, "preseason", "2024-10-01", "REG", rsEDM, rsCGY, 6, 0)
 
-	skater := `INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position, goals, assists)
-		VALUES ($1, $2, $3, $4, 97, 'C', $5, $6)`
-	seed.Exec(skater, rsGameNov10, rsMcDavid, rsEDM, true, 1, 1)
-	seed.Exec(skater, rsGameNov14, rsMcDavid, rsEDM, false, 0, 2)
-	seed.Exec(skater, rsGameSimDay, rsMcDavid, rsEDM, true, 5, 0)
-	seed.Exec(skater, rsGameNov16, rsMcDavid, rsEDM, false, 5, 0)
-	seed.Exec(skater, rsGamePrev, rsMcDavid, rsEDM, true, 2, 0)
-	seed.Exec(skater, rsGameOld, rsMcDavid, rsEDM, true, 3, 0)
-	seed.Exec(skater, rsGamePreseas, rsMcDavid, rsEDM, true, 4, 0)
-	seed.Exec(skater, rsGameSimDay, rsLateDebut, rsVAN, false, 1, 0)
-	seed.Exec(skater, rsGameNov16, rsLateDebut, rsVAN, true, 1, 0)
-	seed.Exec(skater, rsGameNov14, rsTraded, rsCGY, true, 0, 0)
-	seed.Exec(skater, rsGameSimDay, rsTraded, rsVAN, false, 0, 0)
+	skater := `INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position, goals, assists,
+		plus_minus, penalty_minutes, power_play_points, shots_on_goal, toi_seconds)
+		VALUES ($1, $2, $3, $4, 97, 'C', $5, $6, $7, $8, $9, $10, $11)`
+	// Columns after is_home: g, a, plus_minus, pim, ppp, sog, toi seconds.
+	seed.Exec(skater, rsGameNov10, rsMcDavid, rsEDM, true, 1, 1, 2, 4, 1, 5, 1325)
+	seed.Exec(skater, rsGameNov14, rsMcDavid, rsEDM, false, 0, 2, -1, 0, 2, 3, 1259)
+	seed.Exec(skater, rsGameSimDay, rsMcDavid, rsEDM, true, 5, 0, 9, 9, 9, 9, 9999)
+	seed.Exec(skater, rsGameNov16, rsMcDavid, rsEDM, false, 5, 0, 9, 9, 9, 9, 9999)
+	seed.Exec(skater, rsGamePrev, rsMcDavid, rsEDM, true, 2, 0, 1, 2, 1, 6, 1300)
+	seed.Exec(skater, rsGameOld, rsMcDavid, rsEDM, true, 3, 0, 3, 6, 2, 8, 1250)
+	seed.Exec(skater, rsGamePreseas, rsMcDavid, rsEDM, true, 4, 0, 7, 7, 7, 7, 7777)
+	seed.Exec(skater, rsGameSimDay, rsLateDebut, rsVAN, false, 1, 0, 1, 1, 1, 1, 1000)
+	seed.Exec(skater, rsGameNov16, rsLateDebut, rsVAN, true, 1, 0, 1, 1, 1, 1, 1000)
+	seed.Exec(skater, rsGameNov14, rsTraded, rsCGY, true, 0, 0, 0, 0, 0, 0, 0)
+	seed.Exec(skater, rsGameSimDay, rsTraded, rsVAN, false, 0, 0, 0, 0, 0, 0, 0)
 
 	goalie := `INSERT INTO game_goalie_stats (game_id, player_id, team_id, is_home, sweater_number, decision,
 		goals_against, shots_against, saves, toi_seconds)
 		VALUES ($1, $2, $3, $4, 74, $5::goalie_decision, $6, $7, $8, $9)`
 	seed.Exec(goalie, rsGameNov10, rsGoalie, rsEDM, true, "W", 1, 30, 29, rsGoalieTOISec)
+	seed.Exec(goalie, rsGameNov14, rsGoalie, rsEDM, false, "OTL", 3, 25, 22, rsGoalieOTSec)
+	seed.Exec(goalie, rsGamePrev, rsGoalie, rsEDM, true, "W", 1, 25, 24, rsGoalieTOISec)
 	seed.Exec(goalie, rsGameSimDay, rsGoalie, rsEDM, true, "W", 0, 20, 20, rsGoalieTOISec)
 	seed.Exec(goalie, rsGameNov16, rsGoalie, rsEDM, false, "L", 7, 30, 23, rsGoalieTOISec)
 
@@ -95,7 +110,7 @@ func newResearchFixture(t *testing.T) researcher {
 	seed.Exec(standing, resSeason, rsAsOf, rsEDM, "EDM", 6, 4, 1, 13)
 	seed.Exec(standing, resSeason, "2024-11-16", rsEDM, "EDM", 7, 4, 1, 15)
 
-	return researcher{q: sqlcdb.New(pool), season: resSeason, asOf: pgDate(t, rsAsOf)}
+	return researcher{q: sqlcdb.New(pool), season: resSeason, asOf: pgDate(t, rsAsOf)}, seed
 }
 
 func runResearch(t *testing.T, r researcher, act researchAction) string {
@@ -120,6 +135,19 @@ func TestSearchPlayerSeesOnlyGamesBeforeTheSimDate(t *testing.T) {
 		runResearch(t, r, SearchPlayerArgs{Name: "traded"}))
 }
 
+// search_player ranks every name match by its latest game: an active
+// player is found however many never-played namesakes sort before him.
+func TestSearchPlayerFindsAnActivePlayerAmongManyNameMatches(t *testing.T) {
+	t.Parallel()
+	r, seed := newSeededResearchFixture(t)
+	const namesakes = 250 // more than the 200 alphabetical candidates the search once kept
+	seed.Exec(`INSERT INTO players (id, first_name, last_name, first_name_normalized, last_name_normalized, position)
+		SELECT 5000 + i, 'Traded', 'Aaa' || i, 'traded', 'aaa' || i, 'C' FROM generate_series(1, $1::int) i`, namesakes)
+	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "players": [
+		{"id": 103, "name": "Traded Guy", "position": "LW", "team_id": 20, "team": "CGY", "last_game": "2024-11-14"}]}`,
+		runResearch(t, r, SearchPlayerArgs{Name: "traded"}))
+}
+
 // player_game_log lists this season's regular-season games before the
 // sim date: not the sim date's, the next day's, the preseason's or a
 // previous season's.
@@ -127,10 +155,11 @@ func TestPlayerGameLogSeesOnlyGamesBeforeTheSimDate(t *testing.T) {
 	t.Parallel()
 	r := newResearchFixture(t)
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "player_id": 101, "player": "Connor McDavid", "position": "C", "games": [
-		{"date": "2024-11-14", "opponent": "CGY", "home": false, "g": 0, "a": 2, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi": "0:00"},
-		{"date": "2024-11-10", "opponent": "CGY", "home": true, "g": 1, "a": 1, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi": "0:00"}]}`,
+		{"date": "2024-11-14", "opponent": "CGY", "home": false, "g": 0, "a": 2, "plus_minus": -1, "pim": 0, "ppp": 2, "sog": 3, "toi": "20:59"},
+		{"date": "2024-11-10", "opponent": "CGY", "home": true, "g": 1, "a": 1, "plus_minus": 2, "pim": 4, "ppp": 1, "sog": 5, "toi": "22:05"}]}`,
 		runResearch(t, r, PlayerGameLogArgs{PlayerID: rsMcDavid}))
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "player_id": 201, "player": "Stuart Skinner", "position": "G", "games": [
+		{"date": "2024-11-14", "opponent": "CGY", "home": false, "decision": "OTL", "shots_against": 25, "saves": 22, "ga": 3, "toi": "65:00"},
 		{"date": "2024-11-10", "opponent": "CGY", "home": true, "decision": "W", "shots_against": 30, "saves": 29, "ga": 1, "toi": "60:00"}]}`,
 		runResearch(t, r, PlayerGameLogArgs{PlayerID: rsGoalie}))
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "player_id": 102, "player": "Rookie Later", "position": "C", "games": []}`,
@@ -145,11 +174,11 @@ func TestPlayerStatsToDateSeesOnlyGamesBeforeTheSimDate(t *testing.T) {
 	r := newResearchFixture(t)
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "recent_days": 3, "players": [
 		{"id": 101, "name": "Connor McDavid", "position": "C",
-		 "season": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"},
-		 "recent": {"gp": 1, "g": 0, "a": 2, "pts": 2, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}},
+		 "season": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 1, "pim": 4, "ppp": 3, "sog": 8, "toi_per_game": "21:32"},
+		 "recent": {"gp": 1, "g": 0, "a": 2, "pts": 2, "plus_minus": -1, "pim": 0, "ppp": 2, "sog": 3, "toi_per_game": "20:59"}},
 		{"id": 201, "name": "Stuart Skinner", "position": "G",
-		 "season": {"gp": 1, "w": 1, "l": 0, "otl": 0, "ga": 1, "gaa": 1, "sv_pct": 0.967},
-		 "recent": {"gp": 0, "w": 0, "l": 0, "otl": 0, "ga": 0, "gaa": 0, "sv_pct": 0}},
+		 "season": {"gp": 2, "w": 1, "l": 0, "otl": 1, "ga": 4, "gaa": 1.92, "sv_pct": 0.927},
+		 "recent": {"gp": 1, "w": 0, "l": 0, "otl": 1, "ga": 3, "gaa": 2.77, "sv_pct": 0.88}},
 		{"id": 102, "name": "Rookie Later", "position": "C",
 		 "season": {"gp": 0, "g": 0, "a": 0, "pts": 0, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"},
 		 "recent": {"gp": 0, "g": 0, "a": 0, "pts": 0, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}}]}`,
@@ -171,9 +200,9 @@ func TestTeamScheduleHidesResultsFromTheSimDateOn(t *testing.T) {
 		runResearch(t, r, TeamScheduleArgs{TeamID: rsEDM}))
 }
 
-// standings_as_of reads the snapshot of the day before the sim date, not
-// the sim date's or a later one.
-func TestStandingsAsOfReadsTheDayBeforeTheSimDate(t *testing.T) {
+// standings_as_of reads the latest snapshot dated before the sim date,
+// not the sim date's or a later one.
+func TestStandingsAsOfReadsTheLatestSnapshotBeforeTheSimDate(t *testing.T) {
 	t.Parallel()
 	r := newResearchFixture(t)
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "standings_after": "2024-11-14", "teams": [
@@ -182,20 +211,27 @@ func TestStandingsAsOfReadsTheDayBeforeTheSimDate(t *testing.T) {
 }
 
 // free_agents ranks by the games before the sim date: the sim date's and
-// later goals do not count.
+// later goals do not count. A goalie's recent window reads the goalie
+// columns of the games inside it.
 func TestFreeAgentsSeeOnlyGamesBeforeTheSimDate(t *testing.T) {
 	t.Parallel()
 	r := newResearchFixture(t)
-	r.freeAgents = func() []int64 { return []int64{rsMcDavid, rsLateDebut, rsTraded} }
+	r.freeAgents = func() []int64 { return []int64{rsMcDavid, rsLateDebut, rsTraded, rsGoalie} }
 	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "position": "C", "sort_by": "goals", "window": "season",
 		"recent_days": 14, "total_matches": 2, "offset": 0, "players": [
 		{"id": 101, "name": "Connor McDavid", "position": "C",
-		 "season": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"},
-		 "recent": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}},
+		 "season": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 1, "pim": 4, "ppp": 3, "sog": 8, "toi_per_game": "21:32"},
+		 "recent": {"gp": 2, "g": 1, "a": 3, "pts": 4, "plus_minus": 1, "pim": 4, "ppp": 3, "sog": 8, "toi_per_game": "21:32"}},
 		{"id": 102, "name": "Rookie Later", "position": "C",
 		 "season": {"gp": 0, "g": 0, "a": 0, "pts": 0, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"},
 		 "recent": {"gp": 0, "g": 0, "a": 0, "pts": 0, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}}]}`,
 		runResearch(t, r, FreeAgentsArgs{Position: "C", SortBy: strPtr(sortGoals)}))
+	assert.JSONEq(t, `{"as_of": "games before 2024-11-15", "position": "G", "sort_by": "wins", "window": "recent",
+		"recent_days": 3, "total_matches": 1, "offset": 0, "players": [
+		{"id": 201, "name": "Stuart Skinner", "position": "G",
+		 "season": {"gp": 2, "w": 1, "l": 0, "otl": 1, "ga": 4, "gaa": 1.92, "sv_pct": 0.927},
+		 "recent": {"gp": 1, "w": 0, "l": 0, "otl": 1, "ga": 3, "gaa": 2.77, "sv_pct": 0.88}}]}`,
+		runResearch(t, r, FreeAgentsArgs{Position: "G", Window: strPtr("recent"), RecentDays: ptr64(3)}))
 }
 
 // prior_season_stats reads only seasons before the replayed one, within
@@ -204,12 +240,13 @@ func TestPriorSeasonStatsReadOnlyEarlierSeasons(t *testing.T) {
 	t.Parallel()
 	r := newResearchFixture(t)
 	assert.JSONEq(t, `{"player_id": 101, "player": "Connor McDavid", "position": "C", "seasons": [
-		{"season": 20232024, "stats": {"gp": 1, "g": 2, "a": 0, "pts": 2, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}}]}`,
+		{"season": 20232024, "stats": {"gp": 1, "g": 2, "a": 0, "pts": 2, "plus_minus": 1, "pim": 2, "ppp": 1, "sog": 6, "toi_per_game": "21:40"}}]}`,
 		runResearch(t, r, PriorSeasonStatsArgs{PlayerID: rsMcDavid, Seasons: ptr64(2)}))
 	assert.JSONEq(t, `{"player_id": 101, "player": "Connor McDavid", "position": "C", "seasons": [
-		{"season": 20232024, "stats": {"gp": 1, "g": 2, "a": 0, "pts": 2, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}},
-		{"season": 20212022, "stats": {"gp": 1, "g": 3, "a": 0, "pts": 3, "plus_minus": 0, "pim": 0, "ppp": 0, "sog": 0, "toi_per_game": "0:00"}}]}`,
+		{"season": 20232024, "stats": {"gp": 1, "g": 2, "a": 0, "pts": 2, "plus_minus": 1, "pim": 2, "ppp": 1, "sog": 6, "toi_per_game": "21:40"}},
+		{"season": 20212022, "stats": {"gp": 1, "g": 3, "a": 0, "pts": 3, "plus_minus": 3, "pim": 6, "ppp": 2, "sog": 8, "toi_per_game": "20:50"}}]}`,
 		runResearch(t, r, PriorSeasonStatsArgs{PlayerID: rsMcDavid, Seasons: ptr64(3)}))
-	assert.JSONEq(t, `{"player_id": 201, "player": "Stuart Skinner", "position": "G", "seasons": []}`,
+	assert.JSONEq(t, `{"player_id": 201, "player": "Stuart Skinner", "position": "G", "seasons": [
+		{"season": 20232024, "stats": {"gp": 1, "w": 1, "l": 0, "otl": 0, "ga": 1, "gaa": 1, "sv_pct": 0.96}}]}`,
 		runResearch(t, r, PriorSeasonStatsArgs{PlayerID: rsGoalie}))
 }

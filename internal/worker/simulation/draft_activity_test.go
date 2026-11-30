@@ -44,12 +44,14 @@ type scriptedLLMClient struct {
 	errs      []error
 	calls     atomic.Int32
 
-	mu      sync.Mutex
-	systems []string // each request's system message, in call order
+	mu        sync.Mutex
+	systems   []string   // each request's system message, in call order
+	toolNames [][]string // each request's tool names, in call order
 }
 
 func (c *scriptedLLMClient) Complete(_ context.Context, req *llm.Request) (*llm.Response, error) {
 	c.mu.Lock()
+	c.toolNames = append(c.toolNames, toolNames(req.Tools))
 	for _, m := range req.Messages {
 		if m.Role == "system" {
 			c.systems = append(c.systems, m.Content)

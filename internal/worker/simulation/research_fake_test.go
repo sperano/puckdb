@@ -11,6 +11,7 @@ import (
 // parameters, so a test can tell that a rejected call reached no query.
 type researchQueriesFake struct {
 	players       []sqlcdb.Player
+	nameMatches   int32
 	search        []sqlcdb.SearchSimResearchPlayersRow
 	skaterLog     []sqlcdb.ListSimResearchSkaterGameLogRow
 	skaterTotals  []sqlcdb.ListSimResearchSkaterTotalsRow
@@ -23,6 +24,7 @@ type researchQueriesFake struct {
 	err           error
 
 	calls        []string
+	countParams  []string
 	searchParams []sqlcdb.SearchSimResearchPlayersParams
 	totalsParams []sqlcdb.ListSimResearchSkaterTotalsParams
 	seasonParams []sqlcdb.ListSimResearchSkaterSeasonsParams
@@ -34,6 +36,11 @@ var _ researchQueries = (*researchQueriesFake)(nil)
 func (f *researchQueriesFake) record(name string) error {
 	f.calls = append(f.calls, name)
 	return f.err
+}
+
+func (f *researchQueriesFake) CountSimResearchPlayerNameMatches(_ context.Context, pattern string) (int32, error) {
+	f.countParams = append(f.countParams, pattern)
+	return f.nameMatches, f.record("count_name_matches")
 }
 
 func (f *researchQueriesFake) SearchSimResearchPlayers(_ context.Context, arg sqlcdb.SearchSimResearchPlayersParams) ([]sqlcdb.SearchSimResearchPlayersRow, error) {

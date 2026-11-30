@@ -100,7 +100,9 @@ type CreateSimPoolInput struct {
 	// Offer the agents the read-only research tools in draft and daily turns
 	// (search_player, player_game_log, player_stats_to_date, team_schedule,
 	// standings_as_of, prior_season_stats; free_agents in daily turns only).
-	// Every tool sees only games before the turn's sim date. Omitted = false:
+	// Every result comes only from games before the turn's sim date;
+	// team_schedule also lists upcoming games' dates and opponents, never their
+	// scores. Omitted = false:
 	// the prompts and tool lists stay those of a pool without them.
 	ResearchTools *bool `json:"researchTools,omitempty"`
 }

@@ -97,8 +97,10 @@ Whether the agents may research is part of the config as well:
   researchTools   false (default) | true: draft and daily turns also offer
                   read-only tools (search_player, player_game_log,
                   player_stats_to_date, team_schedule, standings_as_of,
-                  prior_season_stats; free_agents in daily turns), which
-                  see only games before the turn's sim date
+                  prior_season_stats; free_agents in daily turns), whose
+                  results come only from games before the turn's sim
+                  date; team_schedule also lists upcoming games' dates
+                  and opponents, never their scores
 
 A pool whose LLM spend reaches maxLlmCostUsdPerPool stops with status
 paused. Paused is final: there is no resume; create a new pool.

@@ -96,3 +96,32 @@ func ThrottleRetryCount(t testing.TB, statusCode int) float64 {
 	}
 	return 0
 }
+
+// simLLMFailuresMetric is the counter of simulation LLM failures by
+// provider, model and reason.
+const simLLMFailuresMetric = "puckdb_sim_llm_failures_total"
+
+// SimLLMFailureCount returns how many simulation LLM failures have been
+// recorded under the provider, model and reason labels.
+func SimLLMFailureCount(t testing.TB, provider, model, reason string) float64 {
+	t.Helper()
+	families, err := metrics.WorkerRegistry.Gather()
+	if err != nil {
+		t.Fatalf("gather worker metrics: %v", err)
+	}
+	for _, family := range families {
+		if family.GetName() != simLLMFailuresMetric {
+			continue
+		}
+		for _, m := range family.GetMetric() {
+			labels := make(map[string]string, len(m.GetLabel()))
+			for _, l := range m.GetLabel() {
+				labels[l.GetName()] = l.GetValue()
+			}
+			if labels["provider"] == provider && labels["model"] == model && labels["reason"] == reason {
+				return m.GetCounter().GetValue()
+			}
+		}
+	}
+	return 0
+}

@@ -39,9 +39,11 @@ const (
 	maxSearchNameRunes = 50
 	defaultSearchRows  = 10
 	maxSearchRows      = 10
-	// searchCandidateLimit bounds the name matches the search considers
-	// before keeping the most recently active.
-	searchCandidateLimit = 200
+	// searchMaxNameMatches bounds the name matches one search ranks (each
+	// costs a lookup of the player's latest game): a vaguer name is
+	// refused, never truncated, so the most recently active always come
+	// first.
+	searchMaxNameMatches = 1000
 
 	defaultGameLogGames = 10
 	maxGameLogGames     = 20
@@ -235,6 +237,16 @@ func withResearchTools(tools []llm.Tool, withFreeAgents bool) []llm.Tool {
 		out = append(out, t)
 	}
 	return markCacheBoundary(append(out, researchTools(withFreeAgents)...))
+}
+
+// isResearchTool reports whether name is a research tool's.
+func isResearchTool(name string) bool {
+	switch name {
+	case ToolSearchPlayer, ToolPlayerGameLog, ToolPlayerStatsToDate, ToolTeamSchedule,
+		ToolStandingsAsOf, ToolFreeAgents, ToolPriorSeasonStats:
+		return true
+	}
+	return false
 }
 
 // parseResearchAction decodes a research tool call with unmarshal (strict

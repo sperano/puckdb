@@ -2,8 +2,11 @@ package simulation
 
 import (
 	"fmt"
+	"slices"
 
+	"github.com/sperano/puckdb/internal/fixtures/metricsfixtures"
 	"github.com/sperano/puckdb/internal/llm"
+	"github.com/sperano/puckdb/internal/metrics"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,14 +64,26 @@ func (s *ManageRosterTestSuite) TestResearchRoundsDoNotTakeActionRounds() {
 // MaxDailyToolRounds: the next one is refused and applies nothing.
 func (s *ManageRosterTestSuite) TestActionRoundsStayCappedWithResearch() {
 	t := s.T()
+	in := researchInput(s)
+	// A model of its own, so no other test's failures share the series.
+	in.AgentConfig.Model = "action-budget-metric-test"
+	validation := func() float64 {
+		return metricsfixtures.SimLLMFailureCount(t, in.AgentConfig.Provider, in.AgentConfig.Model, metrics.SimFailureValidation)
+	}
+	toolUse := func() float64 {
+		return metricsfixtures.SimLLMFailureCount(t, in.AgentConfig.Provider, in.AgentConfig.Model, metrics.SimFailureToolUseFailure)
+	}
+	validationBefore, toolUseBefore := validation(), toolUse()
 	for i := 0; i <= MaxDailyToolRounds; i++ {
 		s.llm.responses = append(s.llm.responses,
 			dailyToolResponse(ToolUpdateNotes, fmt.Sprintf(`{"notes":"n%d"}`, i), ""))
 	}
 	s.llm.responses = append(s.llm.responses, finalTextResponse("done"))
 
-	s.runTurn(researchInput(s))
+	s.runTurn(in)
 
+	assert.Equal(t, validationBefore+1, validation(), "the draft's reason for the same refusal")
+	assert.Equal(t, toolUseBefore, toolUse())
 	calls := s.queries.insertToolCallCalls
 	require.Len(t, calls, MaxDailyToolRounds+1)
 	for _, c := range calls[:MaxDailyToolRounds] {
@@ -99,6 +114,35 @@ func (s *ManageRosterTestSuite) TestResearchCallsCappedPerTurn() {
 	assert.Equal(t, string(ToolCallOutcomeValidationRejected), rows[MaxResearchCallsPerTurn].Outcome)
 	assert.Equal(t, "error: research budget used: at most 8 research calls per turn; act or reply now", rows[MaxResearchCallsPerTurn].Result)
 	assert.Len(t, s.research.calls, MaxResearchCallsPerTurn, "one standings query per admitted call")
+}
+
+// Once the research budget is spent, the next requests offer no research
+// tool, so the loop's remaining rounds go to actions: an add lands in the
+// round after the budget ran out.
+func (s *ManageRosterTestSuite) TestSpentResearchBudgetWithholdsTheResearchTools() {
+	t := s.T()
+	calls := make([]llm.ToolCall, MaxResearchCallsPerTurn)
+	for i := range calls {
+		calls[i] = makeToolCall(fmt.Sprintf("r%d", i), ToolStandingsAsOf, `{}`)
+	}
+	s.llm.responses = []*llm.Response{
+		dailyToolResponse(ToolStandingsAsOf, `{}`, ""),
+		dailyMultiToolResponse("", calls[1:]...),
+		dailyToolResponse(ToolAddPlayer, `{"player_id":8480039,"reason":"hot"}`, ""),
+		finalTextResponse("done"),
+	}
+	in := researchInput(s)
+
+	got := s.runTurn(in)
+	assert.Equal(t, 1, got.ActionsApplied)
+
+	base := toolNames(DailyTools())
+	offered := s.llm.toolNames
+	require.Len(t, offered, 4)
+	assert.Equal(t, append(slices.Clone(base), researchToolNames...), offered[0])
+	assert.Equal(t, offered[0], offered[1], "budget not spent yet")
+	assert.Equal(t, base, offered[2], "the 8th call spent the budget")
+	assert.Equal(t, base, offered[3])
 }
 
 // free_agents sees the turn's working state: a player added earlier in
@@ -186,4 +230,34 @@ func (s *DraftPickTestSuite) TestDraftFallbackRoundFollowsTheResearchCap() {
 	rows := s.queries.insertToolCallCalls
 	require.Len(t, rows, 1)
 	assert.Equal(t, int32(MaxDraftToolRounds+MaxResearchCallsPerTurn), rows[0].RoundIndex)
+}
+
+// A draft turn withholds the research tools the same way once its budget
+// is spent.
+func (s *DraftPickTestSuite) TestDraftSpentResearchBudgetWithholdsTheResearchTools() {
+	t := s.T()
+	calls := make([]llm.ToolCall, MaxResearchCallsPerTurn)
+	for i := range calls {
+		calls[i] = makeToolCall(fmt.Sprintf("r%d", i), ToolStandingsAsOf, `{}`)
+	}
+	s.llm.responses = []*llm.Response{
+		{ToolCalls: calls},
+		draftPlayerToolCall(8478402, "best player"),
+		finalTextResponse("done"),
+	}
+	in := s.validInput()
+	in.PoolConfig.ResearchTools = true
+
+	future, err := s.env.ExecuteActivity(s.acts.DraftPick, in)
+	require.NoError(t, err)
+	var got DraftPickResult
+	require.NoError(t, future.Get(&got))
+	assert.Equal(t, int64(8478402), got.PlayerID)
+
+	base := toolNames(DraftTools())
+	offered := s.llm.toolNames
+	require.Len(t, offered, 3)
+	assert.Equal(t, append(slices.Clone(base), toolNames(researchTools(false))...), offered[0])
+	assert.Equal(t, base, offered[1], "the round's 8 calls spent the budget")
+	assert.Equal(t, base, offered[2])
 }

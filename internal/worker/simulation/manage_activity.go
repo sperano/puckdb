@@ -99,8 +99,10 @@ type ManageRosterResult struct {
 	CostUsd        float64 `json:"cost_usd"`
 }
 
-// MaxDailyToolRounds is the agentloop iteration cap for the daily
-// turn. The realistic agent flow is at most:
+// MaxDailyToolRounds caps the action rounds of a daily turn: the
+// agentloop iteration cap, plus MaxResearchCallsPerTurn research rounds
+// in a pool with research tools (turnBudget.roundCap). The realistic
+// agent flow is at most:
 //
 //	round 1: drop / add / claim (multiple tools in parallel)
 //	round 2: set_lineup
@@ -342,7 +344,7 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput, rq r
 	}
 
 	outcome.startedAt = time.Now()
-	res, err := agentloop.Run(ctx, recorder, msgs, exec, agentloop.Config{
+	res, err := agentloop.Run(ctx, withResearchGate(recorder, budget), msgs, exec, agentloop.Config{
 		Tools:         tools,
 		MaxToolRounds: budget.roundCap(),
 		MaxTokens:     in.AgentConfig.MaxTokens,
@@ -497,7 +499,9 @@ func makeDailyToolExecutor(work *dailyWorkingState, outcome *dailyOutcome, tools
 			return result, nil
 		}
 		if err := budget.admitAction(); err != nil {
-			failTUF()
+			// The draft executor's reason too: a budget refusal is a
+			// rejected call, whatever the phase.
+			metrics.IncSimLLMFailure(agentCfg.Provider, agentCfg.Model, metrics.SimFailureValidation)
 			capture.Outcome = ToolCallOutcomeValidationRejected
 			capture.FailureReason = err.Error()
 			result, _ := recordCall(capture, callStart, fmt.Sprintf("error: %v", err))
