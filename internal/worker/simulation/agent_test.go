@@ -178,7 +178,7 @@ func TestDraftMessages_SystemBlockIsCacheable(t *testing.T) {
 	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
 	require.NoError(t, err)
 
-	msgs, err := agent.DraftMessages(DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
+	msgs, err := agent.DraftMessages(LineupModeAgent, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
 	assert.Equal(t, "system", msgs[0].Role)
@@ -192,7 +192,7 @@ func TestDailyMessages_SystemBlockIsCacheable(t *testing.T) {
 	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
 	require.NoError(t, err)
 
-	msgs, err := agent.DailyMessages(DailyPromptInput{Day: "2025-11-15"})
+	msgs, err := agent.DailyMessages(LineupModeAgent, DailyPromptInput{Day: "2025-11-15"})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2)
 	assert.True(t, msgs[0].Cacheable)
@@ -264,4 +264,41 @@ func callOf(name, args string) llm.ToolCall {
 		Type:     "function",
 		Function: llm.ToolCallFunction{Name: name, Arguments: args},
 	}
+}
+
+// TestAgentMessagesAndToolsFollowLineupMode: an autopilot pool's agent
+// gets the autopilot system prompt in both phases and no set_lineup
+// tool; an agent-mode pool (and the empty mode of an older payload)
+// keeps the set_lineup prompt and tool.
+func TestAgentMessagesAndToolsFollowLineupMode(t *testing.T) {
+	cfg := AgentConfig{Provider: "anthropic", Model: "claude-haiku-4-5", Strategy: "s"}
+	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		mode       LineupMode
+		wantPrompt string
+		wantTools  []string
+	}{
+		{LineupModeAgent, BuildSystemPrompt(cfg, 5, LineupModeAgent), toolNames(DailyTools())},
+		{"", BuildSystemPrompt(cfg, 5, LineupModeAgent), toolNames(DailyTools())},
+		{LineupModeAutopilot, BuildSystemPrompt(cfg, 5, LineupModeAutopilot),
+			[]string{ToolAddPlayer, ToolClaimPlayer, ToolDropPlayer, ToolUpdateNotes}},
+	} {
+		daily, err := agent.DailyMessages(tc.mode, DailyPromptInput{Day: "2025-11-15"})
+		require.NoError(t, err)
+		draft, err := agent.DraftMessages(tc.mode, DraftPromptInput{DraftInfo: DraftInfo{Round: 1, Pick: 1}})
+		require.NoError(t, err)
+		assert.Equal(t, tc.wantPrompt, daily[0].Content, "mode %q daily", tc.mode)
+		assert.Equal(t, tc.wantPrompt, draft[0].Content, "mode %q draft", tc.mode)
+		assert.Equal(t, tc.wantTools, toolNames(agent.DailyToolsFor(tc.mode)), "mode %q", tc.mode)
+	}
+}
+
+func toolNames(tools []llm.Tool) []string {
+	out := make([]string, len(tools))
+	for i, tool := range tools {
+		out[i] = tool.Function.Name
+	}
+	return out
 }

@@ -55,6 +55,7 @@ func (s *SimPoolWorkflowTestSuite) SetupTest() {
 	s.env.RegisterActivity(s.acts.RecordDraftOrder)
 	s.env.RegisterActivity(s.acts.PickTeamName)
 	s.env.RegisterActivity(s.acts.BuildManageRosterContext)
+	s.env.RegisterActivity(s.acts.SetAutopilotLineups)
 }
 
 func TestSimPoolWorkflowTestSuite(t *testing.T) {

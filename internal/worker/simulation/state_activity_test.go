@@ -410,3 +410,15 @@ func (s *DraftCandidatesTestSuite) TestLoadDraftCandidates_PropagatesSkaterDBErr
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "query timeout")
 }
+
+func TestPoolConfigFromRowDecodesLineupMode(t *testing.T) {
+	for stored, want := range map[string]LineupMode{"agent": LineupModeAgent, "autopilot": LineupModeAutopilot} {
+		cfg, err := poolConfigFromRow(sqlcdb.SimPool{StopAfter: "never", LineupMode: stored})
+		require.NoError(t, err)
+		assert.Equal(t, want, cfg.LineupMode)
+		assert.Equal(t, want == LineupModeAutopilot, cfg.Autopilot())
+	}
+	_, err := poolConfigFromRow(sqlcdb.SimPool{StopAfter: "never", LineupMode: "manual"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `decode lineup_mode: invalid lineupMode "manual"`)
+}

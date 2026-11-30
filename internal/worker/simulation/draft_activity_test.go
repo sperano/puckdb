@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -42,9 +43,19 @@ type scriptedLLMClient struct {
 	responses []*llm.Response
 	errs      []error
 	calls     atomic.Int32
+
+	mu      sync.Mutex
+	systems []string // each request's system message, in call order
 }
 
-func (c *scriptedLLMClient) Complete(_ context.Context, _ *llm.Request) (*llm.Response, error) {
+func (c *scriptedLLMClient) Complete(_ context.Context, req *llm.Request) (*llm.Response, error) {
+	c.mu.Lock()
+	for _, m := range req.Messages {
+		if m.Role == "system" {
+			c.systems = append(c.systems, m.Content)
+		}
+	}
+	c.mu.Unlock()
 	idx := int(c.calls.Add(1)) - 1
 	if idx < len(c.errs) && c.errs[idx] != nil {
 		return nil, c.errs[idx]
@@ -94,6 +105,9 @@ func fakeAgent(client llm.Client, cfg AgentConfig) *Agent {
 		systemPrompt: "test system prompt",
 		draftTools:   DraftTools(),
 		dailyTools:   DailyTools(),
+
+		autopilotSystemPrompt: "test autopilot system prompt",
+		autopilotDailyTools:   AutopilotDailyTools(),
 	}
 }
 
@@ -363,6 +377,31 @@ func (s *DraftPickTestSuite) TestHappyPath_WritesRosterAndTransaction() {
 	costFloat, err := pgconv.NumericToFloat(s.queries.incrementCostCalls[0].TotalLLMCostUSD)
 	require.NoError(t, err)
 	assert.InDelta(t, got.CostUsd, costFloat, 1e-9)
+}
+
+// The draft request carries the system prompt of the pool's lineup mode.
+func (s *DraftPickTestSuite) TestSystemPromptFollowsLineupMode() {
+	t := s.T()
+	for _, tc := range []struct {
+		mode LineupMode
+		want string
+	}{
+		{LineupModeAgent, "test system prompt"},
+		{LineupModeAutopilot, "test autopilot system prompt"},
+	} {
+		s.SetupTest()
+		s.llm.responses = []*llm.Response{draftPlayerToolCall(8478402, "best available")}
+		in := s.validInput()
+		in.PoolConfig.LineupMode = tc.mode
+
+		future, err := s.env.ExecuteActivity(s.acts.DraftPick, in)
+		require.NoError(t, err)
+		require.NoError(t, future.Get(new(DraftPickResult)))
+		require.NotEmpty(t, s.llm.systems, "mode %q", tc.mode)
+		for _, got := range s.llm.systems {
+			assert.Equal(t, tc.want, got, "mode %q", tc.mode)
+		}
+	}
 }
 
 // Finding #7: each draft pick must be its own telemetry idempotency unit.

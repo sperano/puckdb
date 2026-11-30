@@ -67,7 +67,9 @@ func TestDecodeSimPoolBase(t *testing.T) {
 		SimDate:         pgtype.Date{Time: time.Date(2024, 11, 15, 0, 0, 0, 0, time.UTC), Valid: true},
 		TotalLLMCostUSD: cost,
 	}
+	in.LineupMode = string(simulation.LineupModeAutopilot)
 	out := decodeSimPoolBase(in)
+	assert.Equal(t, "autopilot", out.LineupMode)
 	assert.Equal(t, 7, out.ID)
 	assert.Equal(t, "Test", out.Name)
 	assert.Equal(t, 20242025, out.Season)

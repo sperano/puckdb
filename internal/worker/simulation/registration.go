@@ -25,6 +25,7 @@ const (
 	activityNameRecordDraftOrder         = "RecordDraftOrder"
 	activityNamePickTeamName             = "PickTeamName"
 	activityNameRecordDayDuration        = "RecordDayDuration"
+	activityNameSetAutopilotLineups      = "SetAutopilotLineups"
 )
 
 // RegisterSimPoolWorkflow pins the workflow's serialized name rather than
@@ -61,5 +62,6 @@ func activityRegistrations(acts *Activities) []activityRegistration {
 		{activityNameRecordDraftOrder, acts.RecordDraftOrder},
 		{activityNamePickTeamName, acts.PickTeamName},
 		{activityNameRecordDayDuration, acts.RecordDayDuration},
+		{activityNameSetAutopilotLineups, acts.SetAutopilotLineups},
 	}
 }

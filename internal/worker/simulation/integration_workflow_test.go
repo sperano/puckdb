@@ -297,6 +297,13 @@ func claimPlayerResponse(playerID int64, dropPlayerID *int64, reason string) *ll
 // tests exercise the same per-pool window path production uses.
 func createIntegrationPool(t *testing.T, ctx context.Context, pool *pgxpool.Pool, season int32, waiverDays int, poolName, startDate, endDate string) (poolID int32, agent1ID, agent2ID int32) {
 	t.Helper()
+	return createIntegrationPoolInMode(t, ctx, pool, season, waiverDays, poolName, startDate, endDate, LineupModeAgent)
+}
+
+// createIntegrationPoolInMode is createIntegrationPool with the pool's
+// lineup mode.
+func createIntegrationPoolInMode(t *testing.T, ctx context.Context, pool *pgxpool.Pool, season int32, waiverDays int, poolName, startDate, endDate string, mode LineupMode) (poolID int32, agent1ID, agent2ID int32) {
+	t.Helper()
 	q := sqlcdb.New(pool)
 	cap, err := pgconv.NumericFromFloat(200.0)
 	require.NoError(t, err)
@@ -312,6 +319,7 @@ func createIntegrationPool(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 		RosterC:              1,
 		RosterBN:             1,
 		StopAfter:            StopAfterNever.String(),
+		LineupMode:           string(mode),
 		StartDate:            mustPgDate(startDate),
 		EndDate:              mustPgDate(endDate),
 	})
@@ -582,6 +590,9 @@ func perAgentFactory(scripts map[int32]*perAgentScript) AgentFactory {
 			systemPrompt: "test system for " + script.teamName,
 			draftTools:   DraftTools(),
 			dailyTools:   DailyTools(),
+
+			autopilotSystemPrompt: "test autopilot system for " + script.teamName,
+			autopilotDailyTools:   AutopilotDailyTools(),
 		}, nil
 	}
 }

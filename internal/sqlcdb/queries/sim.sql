@@ -12,21 +12,21 @@ INSERT INTO sim_pools (
     name, season, status,
     num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
     roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
-    stop_after, max_season_days, start_date, end_date
+    stop_after, max_season_days, start_date, end_date, lineup_mode
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 RETURNING id, name, season, status, sim_date,
           num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
           roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
           total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-          stop_after, max_season_days, start_date, end_date;
+          stop_after, max_season_days, start_date, end_date, lineup_mode;
 
 -- name: GetSimPool :one
 SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date
+       stop_after, max_season_days, start_date, end_date, lineup_mode
 FROM sim_pools
 WHERE id = $1;
 
@@ -35,7 +35,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date
+       stop_after, max_season_days, start_date, end_date, lineup_mode
 FROM sim_pools
 ORDER BY id DESC;
 
@@ -402,6 +402,14 @@ FROM paused;
 INSERT INTO sim_transactions (pool_id, agent_id, date, type)
 VALUES ($1, $2, $3, 'daily_turn_done');
 
+-- InsertSimTransactionAutopilotLineupDone writes the per-(pool, agent, day)
+-- marker of the lineup autopilot (SetAutopilotLineups). It is the first write
+-- of each agent's autopilot commit: ux_sim_transactions_autopilot_lineup_done
+-- makes a retried or overlapping attempt fail here before it moves anyone.
+-- name: InsertSimTransactionAutopilotLineupDone :exec
+INSERT INTO sim_transactions (pool_id, agent_id, date, type)
+VALUES ($1, $2, $3, 'autopilot_lineup_done');
+
 -- ListSimTransactions is the paginated audit log (powers the simTransactions
 -- GraphQL query). agent_id is optional: pass 0
 -- to omit the agent filter.
@@ -667,6 +675,48 @@ SELECT team_id, last_game_date FROM (
 ) recent
 ORDER BY last_game_date DESC
 LIMIT 1;
+
+-- ListSimPlayersPlayingOnDate tells, for each listed player, the team of
+-- their latest regular-season box-score row strictly before sim_date (any
+-- season, so a season's first day uses the previous season's team) and
+-- whether that team has a regular-season game of the season scheduled on
+-- sim_date, whatever its state or result. Nothing on or after sim_date is
+-- read except the schedule, so neither the lineup autopilot nor the daily
+-- context learns who dressed or started that day. A player with no earlier
+-- box-score row has no row here (no known team, so no game today). Known
+-- gap: a player traded since their last game still counts on the old team.
+-- name: ListSimPlayersPlayingOnDate :many
+WITH box AS (
+    SELECT gss.player_id, gss.team_id, g.game_date, g.id AS game_id
+    FROM game_skater_stats gss
+    JOIN games g ON gss.game_id = g.id
+    WHERE gss.player_id = ANY(sqlc.arg('player_ids')::bigint[])
+      AND g.game_type = 'regular_season'
+      AND g.game_date < sqlc.arg('sim_date')::DATE
+    UNION ALL
+    SELECT ggs.player_id, ggs.team_id, g.game_date, g.id AS game_id
+    FROM game_goalie_stats ggs
+    JOIN games g ON ggs.game_id = g.id
+    WHERE ggs.player_id = ANY(sqlc.arg('player_ids')::bigint[])
+      AND g.game_type = 'regular_season'
+      AND g.game_date < sqlc.arg('sim_date')::DATE
+), last_team AS (
+    SELECT DISTINCT ON (box.player_id) box.player_id, box.team_id
+    FROM box
+    ORDER BY box.player_id, box.game_date DESC, box.game_id DESC
+)
+SELECT
+    lt.player_id::BIGINT AS player_id,
+    lt.team_id::BIGINT AS team_id,
+    EXISTS (
+        SELECT 1 FROM games g
+        WHERE g.season = sqlc.arg('season')
+          AND g.game_type = 'regular_season'
+          AND g.game_date = sqlc.arg('sim_date')::DATE
+          AND (g.home_team_id = lt.team_id OR g.away_team_id = lt.team_id)
+    ) AS plays_today
+FROM last_team lt
+ORDER BY lt.player_id;
 
 -- ListSimDayGames returns completed regular-season games of the season on
 -- the date — drives the "do we score today?" branch in the day loop. The

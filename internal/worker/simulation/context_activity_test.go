@@ -27,6 +27,7 @@ type rosterContextQueriesFake struct {
 	*agentFake
 	*rosterFake
 	*playerFake
+	*playsTodayFake
 
 	getSimStandingsLatestDateReturn pgtype.Date
 	getSimStandingsLatestDateErr    error
@@ -61,7 +62,7 @@ type rosterContextQueriesFake struct {
 var _ rosterContextQueries = (*rosterContextQueriesFake)(nil)
 
 func newRosterContextQueriesFake() *rosterContextQueriesFake {
-	return &rosterContextQueriesFake{agentFake: &agentFake{}, rosterFake: &rosterFake{}, playerFake: &playerFake{}}
+	return &rosterContextQueriesFake{agentFake: &agentFake{}, rosterFake: &rosterFake{}, playerFake: &playerFake{}, playsTodayFake: &playsTodayFake{}}
 }
 
 func (s *rosterContextQueriesFake) GetSimStandingsLatestDate(_ context.Context, _ int32) (pgtype.Date, error) {
@@ -119,26 +120,33 @@ func (s *rosterContextQueriesFake) ListSimRosterByPool(_ context.Context, poolID
 }
 
 // TestLoadRosterAndPositionsRendersPlayerColumns pins the prompt's roster
-// columns: the position enum, the raw team ID, and empty strings for NULL.
+// columns: the position enum, the raw team ID, empty strings for NULL,
+// and plays_today from the schedule query for the pool's season and day.
 func TestLoadRosterAndPositionsRendersPlayerColumns(t *testing.T) {
 	t.Parallel()
 	q := newRosterContextQueriesFake()
 	q.listFullRosterByAgent = map[int32][]sqlcdb.SimRoster{contextTestAgentID: {
 		{PlayerID: 1, Slot: string(SlotC)},
 		{PlayerID: 2, Slot: string(SlotBN)},
+		{PlayerID: 3, Slot: string(SlotBN)},
 	}}
+	q.playsToday = map[int64]bool{1: true, 2: false} // 3: no earlier box score
+	simDate := pgDate(t, "2024-11-05")
 	q.getPlayerByID = map[int64]sqlcdb.Player{
 		1: {FirstName: "Sidney", LastName: "Crosby",
 			Position: sqlcdb.NullPlayerPosition{PlayerPosition: sqlcdb.PlayerPositionC, Valid: true},
 			TeamID:   pgtype.Int8{Int64: 5, Valid: true}},
 		2: {FirstName: "No", LastName: "Team", TeamID: pgtype.Int8{Int64: 9}},
+		3: {FirstName: "Not", LastName: "Debuted"},
 	}
 	acts := rosterContextActivity{q: q}
 
 	var ts testsuite.WorkflowTestSuite
 	env := ts.NewTestActivityEnvironment()
 	env.RegisterActivityWithOptions(func(ctx context.Context) ([]RosterRow, error) {
-		_, _, rows, err := acts.loadRosterAndPositions(ctx, 1, contextTestAgentID, PoolConfig{})
+		_, _, rows, err := acts.loadRosterAndPositions(ctx, TurnScope{
+			PoolID: 1, AgentID: contextTestAgentID, SimDate: simDate, PoolConfig: PoolConfig{Season: 20242025},
+		})
 		return rows, err
 	}, activity.RegisterOptions{Name: "loadRosterAndPositions"})
 	result, err := env.ExecuteActivity("loadRosterAndPositions")
@@ -146,11 +154,37 @@ func TestLoadRosterAndPositionsRendersPlayerColumns(t *testing.T) {
 	var rows []RosterRow
 	require.NoError(t, result.Get(&rows))
 
-	require.Len(t, rows, 2)
+	require.Len(t, rows, 3)
 	assert.Equal(t, "C", rows[0].NHLPosition)
 	assert.Equal(t, "5", rows[0].Team)
 	assert.Equal(t, "", rows[1].NHLPosition)
 	assert.Equal(t, "", rows[1].Team)
+	assert.Equal(t, []bool{true, false, false},
+		[]bool{rows[0].PlaysToday, rows[1].PlaysToday, rows[2].PlaysToday})
+	assert.Equal(t, []sqlcdb.ListSimPlayersPlayingOnDateParams{
+		{Season: 20242025, SimDate: simDate, PlayerIds: []int64{1, 2, 3}},
+	}, q.playsTodayFake.args)
+}
+
+// TestLoadRosterAndPositionsFailsOnPlaysTodayError: a failed schedule
+// read fails the roster load rather than showing every player idle.
+func TestLoadRosterAndPositionsFailsOnPlaysTodayError(t *testing.T) {
+	t.Parallel()
+	q := newRosterContextQueriesFake()
+	q.listFullRosterByAgent = map[int32][]sqlcdb.SimRoster{contextTestAgentID: {{PlayerID: 1, Slot: string(SlotC)}}}
+	q.getPlayerByID = map[int64]sqlcdb.Player{1: {FirstName: "A", LastName: "B"}}
+	q.playsTodayFake.err = errors.New("schedule down")
+	acts := rosterContextActivity{q: q}
+
+	var ts testsuite.WorkflowTestSuite
+	env := ts.NewTestActivityEnvironment()
+	env.RegisterActivityWithOptions(func(ctx context.Context) error {
+		_, _, _, err := acts.loadRosterAndPositions(ctx, TurnScope{AgentID: contextTestAgentID})
+		return err
+	}, activity.RegisterOptions{Name: "loadRosterAndPositions"})
+	_, err := env.ExecuteActivity("loadRosterAndPositions")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "roster plays today (agent 7): list players playing on date: schedule down")
 }
 
 func TestLoadAgentPendingClaimsRendersResolveDate(t *testing.T) {

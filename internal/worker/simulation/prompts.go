@@ -8,7 +8,8 @@ import (
 )
 
 // systemPromptTemplate is the agents' system prompt (wiki puckdb/simulation.md
-// > "Agent turns"). Two placeholders — {strategy}, {N}. We use plain
+// > "Agent turns"). Three placeholders — {strategy}, {N} and
+// {lineup_rules} (agentLineupRules or autopilotLineupRules). We use plain
 // string substitution rather than text/template so a casual reader
 // doesn't have to learn template syntax to verify the rendered text.
 //
@@ -55,19 +56,7 @@ Rules:
 - Only active players who appear in a game's boxscore accumulate stats
 - Players can fill slots matching their NHL position (C, LW, RW, D, or G), or Util (any skater), or BN/IR
 - Goalies can only fill G, BN, or IR slots (no Util)
-- Active slots are NOT required to be filled. You may leave any active slot empty (or bench every player) as a punting strategy — empty slots simply earn 0 in their categories that day. No minimum-active-slot rule is enforced.
-
-You will be shown the current game state each day. You may adjust your lineup,
-add/drop free agents, or do nothing if you're satisfied. If you have no changes
-to make, just explain your reasoning — no tool calls needed.
-
-Every action tool (draft_player, set_lineup, add_player, claim_player, drop_player) requires
-a "reason" argument: one short sentence (≤200 chars) explaining the move. The reason is
-logged per-action so a human can later understand your in-the-moment thinking.
-
-Tool calls are processed in order: adds/drops/claims first, then lineup changes, then notes.
-Lineup moves within set_lineup are applied in array order (not atomically).
-If you move a player to an occupied slot, the displaced player goes to bench automatically.
+{lineup_rules}
 
 Free agents (never owned or cleared waivers) can be picked up instantly with add_player.
 Recently dropped players are on waivers — use claim_player to file a claim. Claims are
@@ -83,6 +72,41 @@ record strategic observations, plans, or reminders for yourself. Your current no
 so verbose notes increase your input cost on every call. Treat it as scratchpad, not
 journal: prefer terse, current strategy over long history.`
 
+// agentLineupRules is the {lineup_rules} block of a pool whose agents
+// set their own lineups (LineupModeAgent).
+const agentLineupRules = `- Active slots are NOT required to be filled. You may leave any active slot empty (or bench every player) as a punting strategy — empty slots simply earn 0 in their categories that day. No minimum-active-slot rule is enforced.
+
+You will be shown the current game state each day. You may adjust your lineup,
+add/drop free agents, or do nothing if you're satisfied. If you have no changes
+to make, just explain your reasoning — no tool calls needed.
+
+Every action tool (draft_player, set_lineup, add_player, claim_player, drop_player) requires
+a "reason" argument: one short sentence (≤200 chars) explaining the move. The reason is
+logged per-action so a human can later understand your in-the-moment thinking.
+
+Tool calls are processed in order: adds/drops/claims first, then lineup changes, then notes.
+Lineup moves within set_lineup are applied in array order (not atomically).
+If you move a player to an occupied slot, the displaced player goes to bench automatically.`
+
+// autopilotLineupRules is the {lineup_rules} block of a pool whose
+// lineups the lineup autopilot sets (LineupModeAutopilot): the agent has
+// no set_lineup tool, so the prompt says who sets the lineup instead.
+const autopilotLineupRules = `- Your lineup is set automatically every day, after every team's turn: players whose
+  team has a game scheduled that day fill the active slots (C, LW, RW, D, Util, G), best
+  season-to-date first; the others go to BN. IR is never touched. You cannot set the lineup
+  yourself; plays_today in your roster shows who has a game today.
+
+You will be shown the current game state each day. You may add/drop free agents,
+claim players on waivers, or do nothing if you're satisfied. If you have no changes
+to make, just explain your reasoning — no tool calls needed.
+
+Every action tool (draft_player, add_player, claim_player, drop_player) requires
+a "reason" argument: one short sentence (≤200 chars) explaining the move. The reason is
+logged per-action so a human can later understand your in-the-moment thinking.
+
+Tool calls are processed in order: adds/drops/claims first, then notes.
+Added and claimed players land on BN; the automatic lineup moves them into active slots.`
+
 // BuildSystemPrompt fills the system-prompt template for a single agent.
 // The result is byte-stable for fixed inputs, which is what makes the
 // Anthropic prompt cache hit on every call past the first.
@@ -90,10 +114,18 @@ journal: prefer terse, current strategy over long history.`
 // numTeams comes from PoolConfig.NumTeams. agent.Strategy comes from
 // AgentConfig. Empty strategy is allowed — the line just reads
 // "Your strategy:" with nothing after, which is harmless.
-func BuildSystemPrompt(agent AgentConfig, numTeams int) string {
+//
+// mode picks the lineup block: an autopilot pool's agents are told the
+// lineup is automatic and are not told about set_lineup.
+func BuildSystemPrompt(agent AgentConfig, numTeams int, mode LineupMode) string {
+	rules := agentLineupRules
+	if mode == LineupModeAutopilot {
+		rules = autopilotLineupRules
+	}
 	r := strings.NewReplacer(
 		"{strategy}", agent.Strategy,
 		"{N}", fmt.Sprintf("%d", numTeams),
+		"{lineup_rules}", rules,
 	)
 	return r.Replace(systemPromptTemplate)
 }

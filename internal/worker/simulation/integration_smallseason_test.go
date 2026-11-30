@@ -169,6 +169,7 @@ func TestIntegrationSmallSeasonFourTeams(t *testing.T) {
 		RosterG:              smallSeasonRosterSpec[SlotG],
 		RosterBN:             smallSeasonRosterSpec[SlotBN],
 		StopAfter:            StopAfterNever.String(),
+		LineupMode:           string(LineupModeAgent),
 		StartDate:            mustPgDate(smallSeasonTestStart),
 		EndDate:              mustPgDate(offsetDate(smallSeasonTestStart, smallSeasonTestDays-1)),
 	})

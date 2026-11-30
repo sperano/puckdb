@@ -75,6 +75,16 @@ cannot be stepped or paused by hand, only cancelled:
   startDate       window start, YYYY-MM-DD (default: season start)
   endDate         window end, YYYY-MM-DD (default: season end)
 
+Who sets each team's active lineup is part of the config as well:
+
+  lineupMode      agent (default): each agent sets its lineup with
+                  set_lineup | autopilot: every day, after the agents'
+                  turns, players whose team has a game scheduled fill
+                  the active slots, best season-to-date first; the
+                  others go to BN (when BN is full, the rest stay in
+                  the active slots left over), IR is untouched, and
+                  agents are not offered set_lineup
+
 A pool whose LLM spend reaches maxLlmCostUsdPerPool stops with status
 paused. Paused is final: there is no resume; create a new pool.
 
@@ -128,6 +138,7 @@ const simCreateExampleConfig = `  name: Crapettes Sonnet vs Haiku vs Llama
   maxLlmCostUsdPerPool: 200.0
   stopAfter: never
   maxSeasonDays: 0
+  lineupMode: agent
   agents:
     - provider: anthropic
       model: claude-sonnet-4-6
@@ -283,6 +294,7 @@ func renderSimPoolStatus(w io.Writer, r *SimPoolStatusResult) {
 	fmt.Fprintf(w, "  sim_date: %s\n", simDate)
 	fmt.Fprintf(w, "  llm_cost: $%.2f\n", pool.TotalLlmCostUsd)
 	fmt.Fprintf(w, "  stop_after: %s\n", pool.StopAfter)
+	fmt.Fprintf(w, "  lineup_mode: %s\n", pool.LineupMode)
 	if pool.MaxSeasonDays > 0 {
 		fmt.Fprintf(w, "  max_season_days: %d\n", pool.MaxSeasonDays)
 	}

@@ -79,6 +79,16 @@ type CreateSimPoolInput struct {
 	// season's standings_end. Must lie within the season's standings
 	// range. maxSeasonDays still caps the window when both are set.
 	EndDate *string `json:"endDate,omitempty"`
+	// Who sets each team's active lineup every day. One of:
+	//   agent      — the agent, with its set_lineup tool (default).
+	//   autopilot  — the simulator: after the agents' turns, players whose
+	//                team has a regular-season game scheduled that day fill
+	//                the active slots, best season-to-date first, the others
+	//                go to BN (when BN is full, the rest stay in the active
+	//                slots left over; IR untouched). Agents are not offered
+	//                set_lineup.
+	// Omitted = "agent"; any other value is rejected.
+	LineupMode *string `json:"lineupMode,omitempty"`
 }
 
 type CurrentDraftAction struct {
@@ -1597,6 +1607,8 @@ type SimPool struct {
 	StartDate *string `json:"startDate,omitempty"`
 	// Simulation window end (YYYY-MM-DD, inclusive). Null = season standings end.
 	EndDate *string `json:"endDate,omitempty"`
+	// Who sets the active lineup each day: agent (set_lineup) or autopilot.
+	LineupMode string `json:"lineupMode"`
 }
 
 type SimRosterEntry struct {

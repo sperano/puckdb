@@ -360,7 +360,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date
+       stop_after, max_season_days, start_date, end_date, lineup_mode
 FROM sim_pools
 WHERE id = $1
 `
@@ -396,6 +396,7 @@ func (q *Queries) GetSimPool(ctx context.Context, id int32) (SimPool, error) {
 		&i.MaxSeasonDays,
 		&i.StartDate,
 		&i.EndDate,
+		&i.LineupMode,
 	)
 	return i, err
 }
@@ -943,14 +944,14 @@ INSERT INTO sim_pools (
     name, season, status,
     num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
     roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
-    stop_after, max_season_days, start_date, end_date
+    stop_after, max_season_days, start_date, end_date, lineup_mode
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 RETURNING id, name, season, status, sim_date,
           num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
           roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
           total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-          stop_after, max_season_days, start_date, end_date
+          stop_after, max_season_days, start_date, end_date, lineup_mode
 `
 
 type InsertSimPoolParams struct {
@@ -974,6 +975,7 @@ type InsertSimPoolParams struct {
 	MaxSeasonDays        int32          `json:"max_season_days"`
 	StartDate            pgtype.Date    `json:"start_date"`
 	EndDate              pgtype.Date    `json:"end_date"`
+	LineupMode           string         `json:"lineup_mode"`
 }
 
 // =============================================================================
@@ -1005,6 +1007,7 @@ func (q *Queries) InsertSimPool(ctx context.Context, arg InsertSimPoolParams) (S
 		arg.MaxSeasonDays,
 		arg.StartDate,
 		arg.EndDate,
+		arg.LineupMode,
 	)
 	var i SimPool
 	err := row.Scan(
@@ -1035,6 +1038,7 @@ func (q *Queries) InsertSimPool(ctx context.Context, arg InsertSimPoolParams) (S
 		&i.MaxSeasonDays,
 		&i.StartDate,
 		&i.EndDate,
+		&i.LineupMode,
 	)
 	return i, err
 }
@@ -1116,6 +1120,26 @@ func (q *Queries) InsertSimTransactionAdd(ctx context.Context, arg InsertSimTran
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertSimTransactionAutopilotLineupDone = `-- name: InsertSimTransactionAutopilotLineupDone :exec
+INSERT INTO sim_transactions (pool_id, agent_id, date, type)
+VALUES ($1, $2, $3, 'autopilot_lineup_done')
+`
+
+type InsertSimTransactionAutopilotLineupDoneParams struct {
+	PoolID  int32       `json:"pool_id"`
+	AgentID int32       `json:"agent_id"`
+	Date    pgtype.Date `json:"date"`
+}
+
+// InsertSimTransactionAutopilotLineupDone writes the per-(pool, agent, day)
+// marker of the lineup autopilot (SetAutopilotLineups). It is the first write
+// of each agent's autopilot commit: ux_sim_transactions_autopilot_lineup_done
+// makes a retried or overlapping attempt fail here before it moves anyone.
+func (q *Queries) InsertSimTransactionAutopilotLineupDone(ctx context.Context, arg InsertSimTransactionAutopilotLineupDoneParams) error {
+	_, err := q.db.Exec(ctx, insertSimTransactionAutopilotLineupDone, arg.PoolID, arg.AgentID, arg.Date)
+	return err
 }
 
 const insertSimTransactionClaim = `-- name: InsertSimTransactionClaim :one
@@ -2357,12 +2381,87 @@ func (q *Queries) ListSimPlayersOnWaivers(ctx context.Context, arg ListSimPlayer
 	return items, nil
 }
 
+const listSimPlayersPlayingOnDate = `-- name: ListSimPlayersPlayingOnDate :many
+WITH box AS (
+    SELECT gss.player_id, gss.team_id, g.game_date, g.id AS game_id
+    FROM game_skater_stats gss
+    JOIN games g ON gss.game_id = g.id
+    WHERE gss.player_id = ANY($3::bigint[])
+      AND g.game_type = 'regular_season'
+      AND g.game_date < $2::DATE
+    UNION ALL
+    SELECT ggs.player_id, ggs.team_id, g.game_date, g.id AS game_id
+    FROM game_goalie_stats ggs
+    JOIN games g ON ggs.game_id = g.id
+    WHERE ggs.player_id = ANY($3::bigint[])
+      AND g.game_type = 'regular_season'
+      AND g.game_date < $2::DATE
+), last_team AS (
+    SELECT DISTINCT ON (box.player_id) box.player_id, box.team_id
+    FROM box
+    ORDER BY box.player_id, box.game_date DESC, box.game_id DESC
+)
+SELECT
+    lt.player_id::BIGINT AS player_id,
+    lt.team_id::BIGINT AS team_id,
+    EXISTS (
+        SELECT 1 FROM games g
+        WHERE g.season = $1
+          AND g.game_type = 'regular_season'
+          AND g.game_date = $2::DATE
+          AND (g.home_team_id = lt.team_id OR g.away_team_id = lt.team_id)
+    ) AS plays_today
+FROM last_team lt
+ORDER BY lt.player_id
+`
+
+type ListSimPlayersPlayingOnDateParams struct {
+	Season    int32       `json:"season"`
+	SimDate   pgtype.Date `json:"sim_date"`
+	PlayerIds []int64     `json:"player_ids"`
+}
+
+type ListSimPlayersPlayingOnDateRow struct {
+	PlayerID   int64 `json:"player_id"`
+	TeamID     int64 `json:"team_id"`
+	PlaysToday bool  `json:"plays_today"`
+}
+
+// ListSimPlayersPlayingOnDate tells, for each listed player, the team of
+// their latest regular-season box-score row strictly before sim_date (any
+// season, so a season's first day uses the previous season's team) and
+// whether that team has a regular-season game of the season scheduled on
+// sim_date, whatever its state or result. Nothing on or after sim_date is
+// read except the schedule, so neither the lineup autopilot nor the daily
+// context learns who dressed or started that day. A player with no earlier
+// box-score row has no row here (no known team, so no game today). Known
+// gap: a player traded since their last game still counts on the old team.
+func (q *Queries) ListSimPlayersPlayingOnDate(ctx context.Context, arg ListSimPlayersPlayingOnDateParams) ([]ListSimPlayersPlayingOnDateRow, error) {
+	rows, err := q.db.Query(ctx, listSimPlayersPlayingOnDate, arg.Season, arg.SimDate, arg.PlayerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSimPlayersPlayingOnDateRow{}
+	for rows.Next() {
+		var i ListSimPlayersPlayingOnDateRow
+		if err := rows.Scan(&i.PlayerID, &i.TeamID, &i.PlaysToday); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSimPools = `-- name: ListSimPools :many
 SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date
+       stop_after, max_season_days, start_date, end_date, lineup_mode
 FROM sim_pools
 ORDER BY id DESC
 `
@@ -2404,6 +2503,7 @@ func (q *Queries) ListSimPools(ctx context.Context) ([]SimPool, error) {
 			&i.MaxSeasonDays,
 			&i.StartDate,
 			&i.EndDate,
+			&i.LineupMode,
 		); err != nil {
 			return nil, err
 		}

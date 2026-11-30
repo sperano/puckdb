@@ -272,7 +272,8 @@ func DraftTools() []llm.Tool {
 
 // DailyTools returns the tool list visible during the daily-management
 // phase (after the draft completes, every calendar day of the regular
-// season).
+// season) in a LineupModeAgent pool; a LineupModeAutopilot pool offers
+// AutopilotDailyTools instead (Agent.DailyToolsFor picks by mode).
 //
 // Order matters for the cache: the LAST entry carries the cache_control
 // marker (see markCacheBoundary). We put `update_notes` last so the
@@ -281,12 +282,27 @@ func DraftTools() []llm.Tool {
 // this list will silently invalidate the cache for any in-flight pool,
 // costing real money.
 func DailyTools() []llm.Tool {
-	return markCacheBoundary([]llm.Tool{
+	return markCacheBoundary(append([]llm.Tool{
 		makeTool(
 			ToolSetLineup,
 			"Set today's lineup. Moves are applied in array order (not atomically); displaced players auto-move to BN.",
 			setLineupSchema,
 		),
+	}, rosterTools()...))
+}
+
+// AutopilotDailyTools is DailyTools without set_lineup: in a
+// LineupModeAutopilot pool the lineup autopilot sets every lineup, so
+// the agent is not offered the tool (and RecoverAction, which only
+// renames into the offered tools, cannot turn a near-miss into it).
+func AutopilotDailyTools() []llm.Tool {
+	return markCacheBoundary(rosterTools())
+}
+
+// rosterTools are the daily tools other than set_lineup, in their
+// cache-stable order (update_notes last).
+func rosterTools() []llm.Tool {
+	return []llm.Tool{
 		makeTool(
 			ToolAddPlayer,
 			"Pick up a free agent (a player never owned in this pool, or who cleared waivers). First-processed agent wins same-day contested adds.",
@@ -307,7 +323,7 @@ func DailyTools() []llm.Tool {
 			"Replace your persistent notes. Notes carry across days; treat as a terse strategy scratchpad rather than a journal.",
 			updateNotesSchema,
 		),
-	})
+	}
 }
 
 // ParseArgs unmarshals a tool call's Arguments into the requested type.
