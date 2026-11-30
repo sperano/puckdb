@@ -154,27 +154,45 @@ func TestSearchPlayerFindsAnActivePlayerAmongManyNameMatches(t *testing.T) {
 }
 
 // search_player counts toward its vague-name limit only the name matches
-// with a game before the sim date: namesakes whose first game is on the
-// sim date neither count nor show in the refusal, and one more played
-// namesake past the limit is refused with the played count.
+// with a regular-season game before the sim date, as a skater or as a
+// goalie: namesakes whose first game is on the sim date or whose only
+// earlier game is a preseason one neither count nor show in the refusal,
+// and one more played namesake past the limit is refused with the played
+// count.
 func TestSearchPlayerCountsOnlyPlayedNameMatches(t *testing.T) {
 	t.Parallel()
 	r, seed := newSeededResearchFixture(t)
-	namesakes := func(from, n int, gameID int64) {
+	addPlayers := func(from, n int) {
 		seed.Exec(`INSERT INTO players (id, first_name, last_name, first_name_normalized, last_name_normalized, position)
 			SELECT $1::int + i, 'Traded', 'Bbb' || ($1::int + i), 'traded', 'bbb' || ($1::int + i), 'C' FROM generate_series(1, $2::int) i`, from, n)
+	}
+	skaters := func(from, n int, gameID int64) {
+		addPlayers(from, n)
 		seed.Exec(`INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position, goals, assists,
 			plus_minus, penalty_minutes, power_play_points, shots_on_goal, toi_seconds)
 			SELECT $3::bigint, $1::int + i, $4::bigint, true, 1, 'C', 0, 0, 0, 0, 0, 0, 0 FROM generate_series(1, $2::int) i`,
 			from, n, gameID, rsCGY)
 	}
-	// Traded Guy plus these: exactly the limit of played matches.
-	namesakes(10000, searchMaxNameMatches-1, rsGameNov10)
-	namesakes(20000, 50, rsGameSimDay)
+	goalies := func(from, n int, gameID int64) {
+		addPlayers(from, n)
+		seed.Exec(`INSERT INTO game_goalie_stats (game_id, player_id, team_id, is_home, sweater_number, decision,
+			goals_against, shots_against, saves, toi_seconds)
+			SELECT $3::bigint, $1::int + i, $4::bigint, true, 1, NULL, 0, 0, 0, 0 FROM generate_series(1, $2::int) i`,
+			from, n, gameID, rsCGY)
+	}
+	// Traded Guy plus these skaters and one goalie: exactly the limit of
+	// played matches.
+	skaters(10000, searchMaxNameMatches-2, rsGameNov10)
+	goalies(20000, 1, rsGameNov10)
+	// Not counted: debuts on the sim date, and preseason-only players.
+	skaters(30000, 50, rsGameSimDay)
+	goalies(40000, 1, rsGameSimDay)
+	skaters(50000, 1, rsGamePreseas)
+	goalies(60000, 1, rsGamePreseas)
 	_, err := r.run(context.Background(), SearchPlayerArgs{Name: "traded"})
-	require.NoError(t, err, "the sim-date debutants are not counted")
+	require.NoError(t, err, "the sim-date debutants and preseason-only players are not counted")
 
-	namesakes(30000, 1, rsGameNov10)
+	goalies(70000, 1, rsGameNov10)
 	_, err = r.run(context.Background(), SearchPlayerArgs{Name: "traded"})
 	require.EqualError(t, err, `name "traded" matches 1001 players, more than 1000: give more of the name`)
 	assert.True(t, isResearchArgError(err))
