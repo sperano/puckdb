@@ -184,3 +184,15 @@ func TestSystemPrompt_WarnsAgainstUnscoredStats(t *testing.T) {
 		"(get_yahoo_league_settings) rather than assuming the standard ones, and leave out real NHL stats the "+
 		"league does not score (e.g. don't mention hits in a league without a hits category).")
 }
+
+// TestSystemPrompt_DatesTeamChangesFromGames pins the guideline that keeps
+// the model from dating a trade from a row's import timestamp.
+func TestSystemPrompt_DatesTeamChangesFromGames(t *testing.T) {
+	assert.Contains(t, SystemPrompt(nil),
+		"\n- created_at and updated_at columns (and fields like fetched_at or imported_at) record when PuckDB "+
+			"stored a row, never when a real-world event happened: never date a trade, signing or other team "+
+			"change from them. Date a team change from game data: the player's first game with the new club "+
+			"(get_skater_game_log or get_goalie_game_log, or game_date in the game tables) and the last game with "+
+			"the previous club bound it. Give those exact game dates, not approximate ranges like \"around the "+
+			"23rd-24th\"; when no game data pins the change, say that the exact transaction date is not in the data.\n")
+}
