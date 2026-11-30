@@ -190,7 +190,7 @@ func awardsTool(q *sqlcdb.Queries) server.ServerTool {
 func playerRosterHistoryTool(q *sqlcdb.Queries) server.ServerTool {
 	return server.ServerTool{
 		Tool: mcp.NewTool("get_player_roster_history",
-			mcp.WithDescription("Get a player's roster history — which teams they played for each season, with position, jersey number, and physical info."),
+			mcp.WithDescription("Get a player's roster history — which teams they played for each season, with position, jersey number, and physical info. created_at/updated_at are when PuckDB stored the row, not when the player joined the team: date a team change from the player's game log (first game with the new club)."),
 			mcp.WithNumber(playerIDArg, mcp.Required(), mcp.Description("Player ID")),
 		),
 		Handler: func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

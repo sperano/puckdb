@@ -299,3 +299,11 @@ func deleteRosterFixture(t *testing.T, pool *pgxpool.Pool) {
 	_, err := pool.Exec(ctx, `DELETE FROM players WHERE id = ANY($1)`, ids)
 	require.NoError(t, err)
 }
+
+// TestPlayerRosterHistoryWarnsAgainstImportTimestamps pins the description
+// that stops the model from dating a team change from a row's import time.
+func TestPlayerRosterHistoryWarnsAgainstImportTimestamps(t *testing.T) {
+	tool := playerRosterHistoryTool(nil).Tool
+	assert.Contains(t, tool.Description, "created_at/updated_at are when PuckDB stored the row, "+
+		"not when the player joined the team: date a team change from the player's game log (first game with the new club).")
+}
