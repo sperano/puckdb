@@ -39,7 +39,8 @@ type turnBudget struct {
 }
 
 // newTurnBudget builds the budget of a turn whose phase allows
-// maxActionRounds rounds; round reports the current round.
+// maxActionRounds rounds; round reports the current round (nil: the
+// turn's loop sets it, see useRound).
 func newTurnBudget(research bool, maxActionRounds int, round func() int) *turnBudget {
 	return &turnBudget{enabled: research, maxActionRounds: maxActionRounds, round: round, lastActionRound: -1}
 }
@@ -69,6 +70,10 @@ func (b *turnBudget) admitAction() error {
 	b.lastActionRound = r
 	return nil
 }
+
+// useRound sets how the budget numbers the turn's rounds: the loop
+// running the turn knows (turnLoop).
+func (b *turnBudget) useRound(round func() int) { b.round = round }
 
 // researchSpent reports whether the turn's research calls are used up.
 func (b *turnBudget) researchSpent() bool {

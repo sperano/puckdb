@@ -2,6 +2,7 @@ package simulation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"time"
@@ -240,6 +241,10 @@ func (m manageActivity) ManageRoster(ctx context.Context, in ManageRosterInput) 
 	if err := abortIfDone(ctx, abortedTurnTx(m.tx), dailyTurnTelemetry(in, outcome, recordMessages), "daily turn"); err != nil {
 		return ManageRosterResult{}, err
 	}
+	if outcome.retryErr != nil {
+		return ManageRosterResult{}, recordAbortedTurn(ctx, abortedTurnTx(m.tx),
+			dailyTurnTelemetry(in, outcome, recordMessages), claudeCodeRetryError(outcome.retryErr))
+	}
 
 	if err := m.commitDailyTurn(ctx, in, outcome, recordMessages); err != nil {
 		if isMarkerConflict(err, dailyTurnMarkerIndex) {
@@ -289,8 +294,12 @@ type dailyOutcome struct {
 	captures     []roundCapture    // per-Complete-call capture (response + latency)
 	toolCaptures []ToolCallCapture // per tool call (accepted + rejected)
 	res          *agentloop.Result // raw agentloop result; nil if loop didn't return
-	startedAt    time.Time         // wall clock just before agentloop.Run
-	completedAt  time.Time         // wall clock just after agentloop.Run
+	// retryErr is a claude-code usage or rate limit: the turn records
+	// what it billed and the activity fails for a later retry.
+	retryErr error
+
+	startedAt   time.Time // wall clock just before agentloop.Run
+	completedAt time.Time // wall clock just after agentloop.Run
 }
 
 // recordedAction is one accepted tool call. Stored during the
@@ -326,9 +335,8 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput, rq r
 
 	var outcome dailyOutcome
 	tools := agent.DailyToolsFor(in.PoolConfig)
-	recorder := newLatencyRecordingClient(agent.Client)
 	research := in.PoolConfig.ResearchTools
-	budget := newTurnBudget(research, MaxDailyToolRounds, latencyRound(recorder))
+	budget := newTurnBudget(research, MaxDailyToolRounds, nil)
 	exec := makeDailyToolExecutor(work, &outcome, tools, agent.Config, budget,
 		newResearchTurn(research, dailyResearcher(rq, in, work), budget, agent.Config))
 
@@ -344,22 +352,33 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput, rq r
 	}
 
 	outcome.startedAt = time.Now()
-	res, err := agentloop.Run(ctx, withResearchGate(recorder, budget), msgs, exec, agentloop.Config{
-		Tools:         tools,
-		MaxToolRounds: budget.roundCap(),
-		MaxTokens:     in.AgentConfig.MaxTokens,
-		Temperature:   in.AgentConfig.Temperature,
+	run := agent.turnLoop().run(ctx, msgs, exec, turnLoopConfig{
+		Config: agentloop.Config{
+			Tools:         tools,
+			MaxToolRounds: budget.roundCap(),
+			MaxTokens:     in.AgentConfig.MaxTokens,
+			Temperature:   in.AgentConfig.Temperature,
+		},
+		agent:  in.AgentConfig,
+		budget: budget,
 	})
 	outcome.completedAt = time.Now()
-	outcome.captures = recorder.Captures()
+	outcome.captures = run.captures
 	// Priced before the error branch: a failed loop may still have
 	// billed rounds.
-	outcome.spend = turnSpendOf(in.AgentConfig, outcome.captures)
+	outcome.spend = run.spend
+	res, err := run.res, run.err
 	outcome.res = res
 	if res != nil {
 		AssignRoundsFromAudit(outcome.toolCaptures, res.Audit)
 	}
 
+	if errors.Is(err, ErrClaudeCodeRateLimited) {
+		// Not a pass: the activity fails and retries once the limit
+		// resets (ManageRoster).
+		outcome.retryErr = err
+		return outcome
+	}
 	if err != nil {
 		logger.Warn("ManageRoster agent loop failed",
 			"error", err,

@@ -17,23 +17,28 @@ type Boxscore struct {
 }
 
 type CreateSimAgentInput struct {
-	// Provider string: anthropic | openai | ollama | google (alias gemini), case-insensitive; anything else is rejected.
+	// Provider string: anthropic | openai | ollama | google (alias gemini) |
+	// claude-code, case-insensitive; anything else is rejected. A claude-code
+	// agent's turns run the Claude Code CLI (claude -p) on the puckdb-sim-tasks
+	// queue, and its cost is the CLI's reported cost.
 	Provider string `json:"provider"`
-	// Model identifier passed to the provider's API (e.g., 'claude-haiku-4-5').
+	// Model identifier passed to the provider's API (e.g., 'claude-haiku-4-5'); for
+	// claude-code, a CLI model alias or full ID (e.g., 'sonnet').
 	Model string `json:"model"`
 	// Free-form strategy descriptor; baked into the system prompt.
 	Strategy string `json:"strategy"`
-	// Per-call HTTP timeout. Omitted = use llm package default.
+	// Per-call HTTP timeout; for claude-code, the timeout of a whole turn (default
+	// 10 minutes). Omitted = use llm package default.
 	TimeoutSeconds *int `json:"timeoutSeconds,omitempty"`
-	// LLM temperature override. Omitted = provider default.
+	// LLM temperature override. Omitted = provider default. Ignored by claude-code.
 	Temperature *float64 `json:"temperature,omitempty"`
 	// API base URL override (used for Gemini via the OpenAI-compatible endpoint).
 	// The provider's API key is sent to it, so anthropic, openai and google accept
 	// only an https URL on their own host (api.anthropic.com, api.openai.com,
 	// generativelanguage.googleapis.com; google requires one); ollama accepts
-	// any http(s) URL without credentials.
+	// any http(s) URL without credentials; claude-code accepts none.
 	APIBase *string `json:"apiBase,omitempty"`
-	// Max output tokens. Omitted = provider default.
+	// Max output tokens. Omitted = provider default. Ignored by claude-code.
 	MaxTokens *int `json:"maxTokens,omitempty"`
 }
 

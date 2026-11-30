@@ -13,6 +13,7 @@ package simulation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -157,6 +158,12 @@ func (t teamNameActivity) PickTeamName(ctx context.Context, in PickTeamNameInput
 	if err := abortIfDone(ctx, abortedTurnTx(t.tx), teamNameTurnTelemetry(header, turn, recordMessages), "team-name turn"); err != nil {
 		return PickTeamNameResult{}, err
 	}
+	if errors.Is(turn.runErr, ErrClaudeCodeRateLimited) {
+		// Like an aborted turn: keep what it billed, never a name; the
+		// retry runs once the limit resets.
+		return PickTeamNameResult{}, recordAbortedTurn(ctx, abortedTurnTx(t.tx),
+			teamNameTurnTelemetry(header, turn, recordMessages), claudeCodeRetryError(turn.runErr))
+	}
 
 	// Persist before branching on the outcome: both failure arms
 	// consumed tokens, so their cost and rejected tool calls have to
@@ -241,31 +248,33 @@ func (t teamNameActivity) runTeamNameTurn(ctx context.Context, in PickTeamNameIn
 
 	messages := []llm.Message{{Role: "user", Content: teamNamePrompt(in.AgentConfig.Strategy)}}
 
-	// Per-turn latency recorder + tool-call accumulator. agentloop.Run
-	// calls back into the collector for each tool the LLM emits.
-	recorder := newLatencyRecordingClient(agent.Client)
+	// Tool-call accumulator: the loop calls back into the collector for
+	// each tool the agent emits.
 	collector := &teamNameCollector{}
 
 	startedAt := time.Now()
-	res, runErr := agentloop.Run(ctx, recorder, messages, collector.execute, agentloop.Config{
-		Tools:         TeamNameTools(),
-		MaxToolRounds: MaxTeamNameToolRounds,
-		MaxTokens:     in.AgentConfig.MaxTokens,
-		Temperature:   in.AgentConfig.Temperature,
+	run := agent.turnLoop().run(ctx, messages, collector.execute, turnLoopConfig{
+		Config: agentloop.Config{
+			Tools:         TeamNameTools(),
+			MaxToolRounds: MaxTeamNameToolRounds,
+			MaxTokens:     in.AgentConfig.MaxTokens,
+			Temperature:   in.AgentConfig.Temperature,
+		},
+		agent: in.AgentConfig,
 	})
 	completedAt := time.Now()
 
-	captures := recorder.Captures()
+	res := run.res
 	turn := teamNameTurn{
 		name:         collector.name,
 		summary:      collector.summary,
-		spend:        turnSpendOf(in.AgentConfig, captures),
+		spend:        run.spend,
 		res:          res,
-		captures:     captures,
+		captures:     run.captures,
 		toolCaptures: collector.captures,
 		startedAt:    startedAt,
 		completedAt:  completedAt,
-		runErr:       runErr,
+		runErr:       run.err,
 	}
 	if res != nil {
 		AssignRoundsFromAudit(turn.toolCaptures, res.Audit)

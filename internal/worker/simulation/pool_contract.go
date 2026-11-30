@@ -130,6 +130,9 @@ func formatRoster(positions map[RosterSlot]int) string {
 // ValidateProvider reports whether an agent of this provider can be
 // built (the same check NewAgent makes when the workflow first runs it).
 func ValidateProvider(provider string) error {
+	if isClaudeCodeProvider(provider) {
+		return nil
+	}
 	_, err := resolveProvider(provider)
 	return err
 }
@@ -160,6 +163,9 @@ var ErrDisallowedAPIBase = errors.New("disallowed api base")
 // apiBase: it can hold a credential and they reach the API log.
 func ValidateAPIBase(provider, apiBase string) error {
 	canonical := canonicalProviderName(provider)
+	if canonical == ProviderClaudeCode && apiBase != "" {
+		return errors.New("must be empty for claude-code: the CLI chooses its endpoint")
+	}
 	if apiBase == "" {
 		if canonical == PricingProviderGoogle {
 			return fmt.Errorf("%w: google has no default base URL, so apiBase must be an https URL on %s",

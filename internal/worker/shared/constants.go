@@ -29,6 +29,12 @@ const (
 	// It is separate from the main puckdb-tasks queue so asset workloads cannot
 	// starve other workflows.
 	TaskQueueAssets = "puckdb-asset-tasks"
+
+	// TaskQueueSim is the Temporal task queue of the simulation turn
+	// activities of claude-code agents (PickTeamName, DraftPick,
+	// ManageRoster), polled only by workers started with
+	// --worker-queue=sim, which have the claude CLI.
+	TaskQueueSim = "puckdb-sim-tasks"
 )
 
 // WorkflowIDFetchAssetsClass returns the stable workflow ID for a single asset

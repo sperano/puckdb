@@ -147,6 +147,16 @@ func registerSimulationActivities(w worker.Worker, pool *pgxpool.Pool, queries *
 	simulation.RegisterActivities(w, simActs)
 }
 
+// registerSimQueueActivities registers the claude-code turn activities of
+// the sim queue (--worker-queue=sim); the test calls it with nil
+// dependencies.
+func registerSimQueueActivities(w worker.Worker, pool *pgxpool.Pool, queries *sqlcdb.Queries) {
+	simulation.RegisterSimQueueActivities(w, &simulation.Activities{
+		Queries: queries,
+		Tx:      simulation.NewPgxTransactor(pool),
+	})
+}
+
 // registerYahooFetchActivities registers the Yahoo Fantasy API download activities.
 func registerYahooFetchActivities(w worker.Worker, d taskActivityDeps) {
 	fetchYahooActivities := &yahoo.FetchActivities{

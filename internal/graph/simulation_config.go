@@ -205,7 +205,8 @@ func (v *simPoolValidator) agents(agents []*model.CreateSimAgentInput) {
 // agent checks one agent's provider, model, apiBase and numeric
 // overrides. An agent whose model has no known pricing is rejected too:
 // letting it through would mean maxLlmCostUsdPerPool could never trip for
-// that agent (SIM-U2). Ollama is exempt, see
+// that agent (SIM-U2). Ollama is exempt, and a claude-code model is
+// only checked for its shape (the CLI reports each turn's cost), see
 // simulation.ValidateModelPricing. The provider-dependent checks are
 // skipped for an unknown provider, already reported.
 func (v *simPoolValidator) agent(field string, a *model.CreateSimAgentInput) {

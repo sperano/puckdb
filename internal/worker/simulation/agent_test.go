@@ -53,7 +53,7 @@ func TestResolveProvider_RejectsBlank(t *testing.T) {
 func TestResolveProvider_RejectsUnknown(t *testing.T) {
 	_, err := resolveProvider("cohere")
 	require.Error(t, err)
-	assert.EqualError(t, err, `simulation: unknown provider "cohere" (expected anthropic, openai, ollama, google)`)
+	assert.EqualError(t, err, `simulation: unknown provider "cohere" (expected anthropic, openai, ollama, google, claude-code)`)
 }
 
 // Every name the shared parser accepts resolves to the same provider

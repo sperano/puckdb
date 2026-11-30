@@ -1,0 +1,68 @@
+# poolsim-claude-code.yaml — 4 Claude Code agents, weekly turns, lineup
+# autopilot and point-in-time research tools.
+#
+#   ./puckdb sim create --config examples/poolsim-claude-code.yaml
+#   ./puckdb sim tail --pool <pool-id>
+#
+# claude-code agents run each turn as `claude -p` (model alias or full
+# model ID), so their turn activities go to the puckdb-sim-tasks queue:
+# a worker started with `puckdb worker --worker-queue=sim` must be
+# running, with the claude CLI in PATH and CLAUDE_CODE_OAUTH_TOKEN in its
+# environment. The API worker (--worker-queue=tasks) still runs the rest
+# of the pool.
+#
+# Cost is the CLI's reported total_cost_usd per turn: under a Claude
+# subscription it is notional (what the same tokens would cost on the
+# API), and it is what maxLlmCostUsdPerPool caps. Each turn also stops at
+# the CLI's per-turn budget (MaxClaudeCodeTurnCostUSD).
+#
+# Weekly turns need the lineup autopilot; research tools only ever see
+# games before each turn's sim date. See wiki puckdb/simulation.md.
+name: Claude Code weekly (3x sonnet, 1x opus)
+season: 20242025
+categories: [G, A, +/-, PIM, PPP, SOG, W, GA, GAA]
+rosterPositions:
+  - {slot: C,    count: 2}
+  - {slot: LW,   count: 2}
+  - {slot: RW,   count: 2}
+  - {slot: D,    count: 3}
+  - {slot: Util, count: 1}
+  - {slot: G,    count: 2}
+  - {slot: BN,   count: 6}
+  - {slot: IR,   count: 3}
+waiverDays: 2
+draftRounds: 16
+maxLlmCostUsdPerPool: 150
+stopAfter: never
+lineupMode: autopilot
+turnCadence: weekly
+researchTools: true
+agents:
+  -
+    provider: claude-code
+    model: sonnet
+    timeoutSeconds: 600
+    strategy: |
+      Build a balanced roster across all categories. Avoid
+      one-category specialists.
+  -
+    provider: claude-code
+    model: sonnet
+    timeoutSeconds: 600
+    strategy: |
+      Stack high-shot-volume forwards to dominate G, A, SOG, and PPP.
+      Treat goalie categories as an afterthought.
+  -
+    provider: claude-code
+    model: sonnet
+    timeoutSeconds: 600
+    strategy: |
+      Goaltending first: get the best goalie available early and
+      protect W and GAA all season.
+  -
+    provider: claude-code
+    model: opus
+    timeoutSeconds: 600
+    strategy: |
+      Chase upside. Research recent form before every move, prefer
+      players trending up and use the waiver wire each week.

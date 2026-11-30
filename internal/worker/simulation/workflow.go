@@ -308,10 +308,10 @@ func NewProgressReport(state simState) *shared.ProgressReport {
 // and waits for all to complete, in dispatch order. Failures bubble
 // up — without a committed team name we don't proceed to the draft.
 func runTeamNamePhase(ctx workflow.Context, state *simState) error {
-	ctx = workflow.WithActivityOptions(ctx, llmActivityOptions())
 	futures := make([]workflow.Future, len(state.AgentIDs))
 	for i, agentID := range state.AgentIDs {
-		futures[i] = workflow.ExecuteActivity(ctx, activityNamePickTeamName, PickTeamNameInput{
+		actx := workflow.WithActivityOptions(ctx, turnActivityOptions(state.Agents[i]))
+		futures[i] = workflow.ExecuteActivity(actx, activityNamePickTeamName, PickTeamNameInput{
 			PoolID:      state.PoolID,
 			AgentID:     agentID,
 			AgentConfig: state.Agents[i],
@@ -398,7 +398,7 @@ func runDraftPhase(
 		round := ((pickNumber - 1) / state.PoolConfig.NumTeams) + 1
 		pick := ((pickNumber - 1) % state.PoolConfig.NumTeams) + 1
 		input := assembleDraftPickInput(*state, agentID, int32(round), int32(pick), candidates, taken, picksByAgent[agentID], notesByAgent[agentID], candidateByID)
-		ctx2 := workflow.WithActivityOptions(ctx, llmActivityOptions())
+		ctx2 := workflow.WithActivityOptions(ctx, turnActivityOptions(input.AgentConfig))
 		var res DraftPickResult
 		if err := workflow.ExecuteActivity(ctx2, activityNameDraftPick, input).Get(ctx, &res); err != nil {
 			return false, fmt.Errorf("draft pick %d (agent %d): %w", pickNumber, agentID, err)
@@ -723,7 +723,6 @@ func processOneDay(
 // then skipped.
 func runAgentTurns(ctx workflow.Context, state *simState, simDate pgtype.Date, freeAgents []int64) (bool, error) {
 	dbCtx := workflow.WithActivityOptions(ctx, defaultActivityOptions())
-	llmCtx := workflow.WithActivityOptions(ctx, llmActivityOptions())
 
 	// Randomize agent processing order — same SideEffect mechanism
 	// as Phase 1. The "kind" string differentiates this seed in the
@@ -743,6 +742,7 @@ func runAgentTurns(ctx workflow.Context, state *simState, simDate pgtype.Date, f
 			return false, fmt.Errorf("build daily context (agent %d): %w", agentID, err)
 		}
 		var res ManageRosterResult
+		llmCtx := workflow.WithActivityOptions(ctx, turnActivityOptions(state.AgentConfigByID[agentID]))
 		if err := workflow.ExecuteActivity(llmCtx, activityNameManageRoster, input).Get(ctx, &res); err != nil {
 			return false, fmt.Errorf("manage roster (agent %d): %w", agentID, err)
 		}

@@ -182,10 +182,20 @@ var ErrUnpricedModel = errors.New("simulation: model has no known pricing")
 // including a "google"/"gemini" model reached over an OpenAI-compatible
 // endpoint — must resolve through LookupPricing; an unpriced paid model
 // would otherwise look free and never trip the pool's cost cap.
+//
+// A claude-code model needs no entry either: each turn's cost is the
+// total_cost_usd the CLI reports (claudeCodeLoop), so only the model
+// name's shape is checked (ValidateClaudeCodeModel).
 func ValidateModelPricing(provider, model string) error {
 	key := pricingLookupKey(provider, model)
-	if key.provider == PricingProviderOllama {
+	switch key.provider {
+	case PricingProviderOllama:
 		return nil
+	case ProviderClaudeCode:
+		// The CLI reports each run's cost (total_cost_usd), which the
+		// cost cap reads instead of this table; only the model name's
+		// shape is checked.
+		return ValidateClaudeCodeModel(model)
 	}
 	if _, ok := pricingTable[key]; !ok {
 		return fmt.Errorf("%w: provider %q model %q", ErrUnpricedModel, provider, model)

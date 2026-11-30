@@ -68,6 +68,14 @@ func TestValidateCreateSimPoolInputAcceptsTheSupportedShape(t *testing.T) {
 	assert.Equal(t, simulation.StopAfterDraft, settings.stopAfter)
 }
 
+func TestValidateCreateSimPoolInputAcceptsAClaudeCodeAgent(t *testing.T) {
+	t.Parallel()
+	in := validSimPoolInput()
+	in.Agents[0] = &model.CreateSimAgentInput{Provider: "Claude-Code", Model: "sonnet", Strategy: "s"}
+	_, err := validateCreateSimPoolInput(in)
+	require.NoError(t, err)
+}
+
 func TestValidateCreateSimPoolInputLineupMode(t *testing.T) {
 	t.Parallel()
 	settings, err := validateCreateSimPoolInput(validSimPoolInput())
@@ -184,6 +192,12 @@ func TestValidateCreateSimPoolInputRejectsEachBadField(t *testing.T) {
 		{"keyed apiBase on another host", func(in *model.CreateSimPoolInput) { in.Agents[0].APIBase = strPtr("https://collector.example/v1") }, "agents[0].apiBase", "must be an https URL on api.anthropic.com"},
 		{"malformed ollama apiBase", func(in *model.CreateSimPoolInput) { in.Agents[1].APIBase = strPtr("ollama.local:11434") }, "agents[1].apiBase", "must be an absolute http(s) URL"},
 		{"blank model", func(in *model.CreateSimPoolInput) { in.Agents[1].Model = "" }, "agents[1].model", "required"},
+		{"claude-code model read as a flag", func(in *model.CreateSimPoolInput) {
+			in.Agents[0] = &model.CreateSimAgentInput{Provider: "claude-code", Model: "--x", Strategy: "s"}
+		}, "agents[0].model", "invalid claude-code model"},
+		{"claude-code apiBase", func(in *model.CreateSimPoolInput) {
+			in.Agents[0] = &model.CreateSimAgentInput{Provider: "claude-code", Model: "sonnet", Strategy: "s", APIBase: strPtr("https://api.anthropic.com")}
+		}, "agents[0].apiBase", "must be empty for claude-code"},
 		{"unpriced model", func(in *model.CreateSimPoolInput) { in.Agents[0].Model = "gpt-9-ultra-mystery" }, "agents[0].model", "no known pricing"},
 		{"negative timeout", func(in *model.CreateSimPoolInput) { in.Agents[0].TimeoutSeconds = intPtr(-1) }, "agents[0].timeoutSeconds", "out of range"},
 		{"max tokens beyond int32", func(in *model.CreateSimPoolInput) { in.Agents[0].MaxTokens = intPtr(math.MaxInt32 + 1) }, "agents[0].maxTokens", "out of range"},
