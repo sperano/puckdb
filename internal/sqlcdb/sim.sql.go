@@ -332,7 +332,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 FROM sim_pools
 WHERE id = $1
 `
@@ -370,6 +370,7 @@ func (q *Queries) GetSimPool(ctx context.Context, id int32) (SimPool, error) {
 		&i.EndDate,
 		&i.LineupMode,
 		&i.TurnCadence,
+		&i.ResearchTools,
 	)
 	return i, err
 }
@@ -917,14 +918,14 @@ INSERT INTO sim_pools (
     name, season, status,
     num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
     roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
-    stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+    stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 RETURNING id, name, season, status, sim_date,
           num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
           roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
           total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-          stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+          stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 `
 
 type InsertSimPoolParams struct {
@@ -950,6 +951,7 @@ type InsertSimPoolParams struct {
 	EndDate              pgtype.Date    `json:"end_date"`
 	LineupMode           string         `json:"lineup_mode"`
 	TurnCadence          string         `json:"turn_cadence"`
+	ResearchTools        bool           `json:"research_tools"`
 }
 
 // =============================================================================
@@ -983,6 +985,7 @@ func (q *Queries) InsertSimPool(ctx context.Context, arg InsertSimPoolParams) (S
 		arg.EndDate,
 		arg.LineupMode,
 		arg.TurnCadence,
+		arg.ResearchTools,
 	)
 	var i SimPool
 	err := row.Scan(
@@ -1015,6 +1018,7 @@ func (q *Queries) InsertSimPool(ctx context.Context, arg InsertSimPoolParams) (S
 		&i.EndDate,
 		&i.LineupMode,
 		&i.TurnCadence,
+		&i.ResearchTools,
 	)
 	return i, err
 }
@@ -2459,7 +2463,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 FROM sim_pools
 ORDER BY id DESC
 `
@@ -2503,6 +2507,7 @@ func (q *Queries) ListSimPools(ctx context.Context) ([]SimPool, error) {
 			&i.EndDate,
 			&i.LineupMode,
 			&i.TurnCadence,
+			&i.ResearchTools,
 		); err != nil {
 			return nil, err
 		}

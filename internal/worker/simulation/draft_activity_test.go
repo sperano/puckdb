@@ -44,12 +44,14 @@ type scriptedLLMClient struct {
 	errs      []error
 	calls     atomic.Int32
 
-	mu      sync.Mutex
-	systems []string // each request's system message, in call order
+	mu        sync.Mutex
+	systems   []string   // each request's system message, in call order
+	toolNames [][]string // each request's tool names, in call order
 }
 
 func (c *scriptedLLMClient) Complete(_ context.Context, req *llm.Request) (*llm.Response, error) {
 	c.mu.Lock()
+	c.toolNames = append(c.toolNames, toolNames(req.Tools))
 	for _, m := range req.Messages {
 		if m.Role == "system" {
 			c.systems = append(c.systems, m.Content)
@@ -108,6 +110,10 @@ func fakeAgent(client llm.Client, cfg AgentConfig) *Agent {
 
 		autopilotSystemPrompt: "test autopilot system prompt",
 		autopilotDailyTools:   AutopilotDailyTools(),
+
+		researchDraftTools:          withResearchTools(DraftTools(), false),
+		researchDailyTools:          withResearchTools(DailyTools(), true),
+		researchAutopilotDailyTools: withResearchTools(AutopilotDailyTools(), true),
 	}
 }
 
@@ -125,12 +131,13 @@ func fakeAgent(client llm.Client, cfg AgentConfig) *Agent {
 type DraftPickTestSuite struct {
 	suite.Suite
 	testsuite.WorkflowTestSuite
-	env     *testsuite.TestActivityEnvironment
-	queries *draftQueriesFake
-	tx      *stubTransactor[draftPickQueries]
-	llm     *scriptedLLMClient
-	agents  *Activities
-	acts    draftActivity
+	env      *testsuite.TestActivityEnvironment
+	queries  *draftQueriesFake
+	tx       *stubTransactor[draftPickQueries]
+	llm      *scriptedLLMClient
+	agents   *Activities
+	acts     draftActivity
+	research *researchQueriesFake
 }
 
 func (s *DraftPickTestSuite) SetupTest() {
@@ -145,7 +152,8 @@ func (s *DraftPickTestSuite) SetupTest() {
 			return fakeAgent(s.llm, cfg), nil
 		},
 	}
-	s.acts = draftActivity{q: s.queries, tx: s.tx, agents: s.agents}
+	s.research = &researchQueriesFake{}
+	s.acts = draftActivity{q: s.queries, tx: s.tx, agents: s.agents, research: s.research}
 	s.env.RegisterActivity(s.acts.DraftPick)
 }
 

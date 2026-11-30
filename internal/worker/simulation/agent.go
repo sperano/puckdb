@@ -44,6 +44,13 @@ type Agent struct {
 	// weeklySystemPrompt replaces autopilotSystemPrompt in a
 	// TurnCadenceWeekly pool (always an autopilot pool), in both phases.
 	weeklySystemPrompt string
+
+	// researchDraftTools / researchDailyTools /
+	// researchAutopilotDailyTools are the tool lists of a pool with
+	// research tools: the phase's list followed by the research tools.
+	researchDraftTools          []llm.Tool
+	researchDailyTools          []llm.Tool
+	researchAutopilotDailyTools []llm.Tool
 }
 
 // NewAgent builds an Agent from one AgentConfig (one sim_agents row).
@@ -99,6 +106,10 @@ func NewAgent(agentID int32, agent AgentConfig, providerConfigs map[llm.Provider
 		autopilotSystemPrompt: BuildSystemPrompt(agent, numTeams, LineupModeAutopilot, TurnCadenceDaily),
 		autopilotDailyTools:   AutopilotDailyTools(),
 		weeklySystemPrompt:    BuildSystemPrompt(agent, numTeams, LineupModeAutopilot, TurnCadenceWeekly),
+
+		researchDraftTools:          withResearchTools(DraftTools(), false),
+		researchDailyTools:          withResearchTools(DailyTools(), true),
+		researchAutopilotDailyTools: withResearchTools(AutopilotDailyTools(), true),
 	}, nil
 }
 
@@ -116,27 +127,48 @@ func (a *Agent) DraftTools() []llm.Tool { return a.draftTools }
 // mutate it.
 func (a *Agent) DailyTools() []llm.Tool { return a.dailyTools }
 
-// systemPromptFor returns the cached system prompt of a pool with
-// config cfg: its lineup mode and, in an autopilot pool, its turn
-// cadence (a weekly pool is always an autopilot pool).
+// systemPromptFor returns the system prompt of a pool with config cfg:
+// its lineup mode and, in an autopilot pool, its turn cadence (a weekly
+// pool is always an autopilot pool), followed by researchRules in a
+// pool with research tools. Byte-stable for a given cfg.
 func (a *Agent) systemPromptFor(cfg PoolConfig) string {
+	prompt := a.autopilotSystemPrompt
 	switch {
 	case !cfg.Autopilot():
-		return a.systemPrompt
+		prompt = a.systemPrompt
 	case cfg.Weekly():
-		return a.weeklySystemPrompt
-	default:
-		return a.autopilotSystemPrompt
+		prompt = a.weeklySystemPrompt
 	}
+	if cfg.ResearchTools {
+		return prompt + researchRules
+	}
+	return prompt
 }
 
-// DailyToolsFor returns the cached daily tool list of a pool in mode:
-// without set_lineup in an autopilot pool. Callers MUST NOT mutate it.
-func (a *Agent) DailyToolsFor(mode LineupMode) []llm.Tool {
-	if mode == LineupModeAutopilot {
-		return a.autopilotDailyTools
+// DraftToolsFor returns the cached draft tool list of a pool with config
+// cfg: with the research tools (but free_agents) when it has them.
+// Callers MUST NOT mutate it.
+func (a *Agent) DraftToolsFor(cfg PoolConfig) []llm.Tool {
+	if cfg.ResearchTools {
+		return a.researchDraftTools
 	}
-	return a.dailyTools
+	return a.draftTools
+}
+
+// DailyToolsFor returns the cached daily tool list of a pool with config
+// cfg: without set_lineup in an autopilot pool, followed by the research
+// tools when it has them. Callers MUST NOT mutate it.
+func (a *Agent) DailyToolsFor(cfg PoolConfig) []llm.Tool {
+	switch {
+	case cfg.Autopilot() && cfg.ResearchTools:
+		return a.researchAutopilotDailyTools
+	case cfg.Autopilot():
+		return a.autopilotDailyTools
+	case cfg.ResearchTools:
+		return a.researchDailyTools
+	default:
+		return a.dailyTools
+	}
 }
 
 // DraftMessages assembles the [system, user] message pair for one
@@ -245,6 +277,9 @@ func ParseAction(call llm.ToolCall) (Action, error) {
 		}
 		return args, nil
 	default:
+		if act, ok, err := parseResearchAction(call, strictResearchArgs); ok {
+			return act, err
+		}
 		return nil, fmt.Errorf("simulation: unknown tool %q", call.Function.Name)
 	}
 }

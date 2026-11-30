@@ -97,6 +97,14 @@ type CreateSimPoolInput struct {
 	// Omitted or empty = "daily"; any other value is rejected, and so is
 	// weekly without lineupMode autopilot.
 	TurnCadence *string `json:"turnCadence,omitempty"`
+	// Offer the agents the read-only research tools in draft and daily turns
+	// (search_player, player_game_log, player_stats_to_date, team_schedule,
+	// standings_as_of, prior_season_stats; free_agents in daily turns only).
+	// Every result comes only from games before the turn's sim date;
+	// team_schedule also lists upcoming games' dates and opponents, never their
+	// scores. Omitted = false:
+	// the prompts and tool lists stay those of a pool without them.
+	ResearchTools *bool `json:"researchTools,omitempty"`
 }
 
 type CurrentDraftAction struct {
@@ -1619,6 +1627,8 @@ type SimPool struct {
 	LineupMode string `json:"lineupMode"`
 	// How often the agents get a roster turn: daily or weekly.
 	TurnCadence string `json:"turnCadence"`
+	// Whether the agents' draft and daily turns offer the read-only research tools.
+	ResearchTools bool `json:"researchTools"`
 }
 
 type SimRosterEntry struct {

@@ -292,7 +292,7 @@ func TestAgentMessagesAndToolsFollowLineupMode(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tc.wantPrompt, daily[0].Content, "mode %q daily", tc.mode)
 		assert.Equal(t, tc.wantPrompt, draft[0].Content, "mode %q draft", tc.mode)
-		assert.Equal(t, tc.wantTools, toolNames(agent.DailyToolsFor(tc.mode)), "mode %q", tc.mode)
+		assert.Equal(t, tc.wantTools, toolNames(agent.DailyToolsFor(pool)), "mode %q", tc.mode)
 	}
 }
 

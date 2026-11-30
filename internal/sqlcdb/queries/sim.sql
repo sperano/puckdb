@@ -12,21 +12,21 @@ INSERT INTO sim_pools (
     name, season, status,
     num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
     roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
-    stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+    stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 RETURNING id, name, season, status, sim_date,
           num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
           roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
           total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-          stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence;
+          stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools;
 
 -- name: GetSimPool :one
 SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 FROM sim_pools
 WHERE id = $1;
 
@@ -35,7 +35,7 @@ SELECT id, name, season, status, sim_date,
        num_teams, waiver_days, draft_rounds, max_llm_cost_usd_per_pool, categories,
        roster_c, roster_lw, roster_rw, roster_d, roster_g, roster_util, roster_bn, roster_ir,
        total_llm_cost_usd, workflow_id, created_at, updated_at, record_full_messages,
-       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence
+       stop_after, max_season_days, start_date, end_date, lineup_mode, turn_cadence, research_tools
 FROM sim_pools
 ORDER BY id DESC;
 

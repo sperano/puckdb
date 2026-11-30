@@ -362,6 +362,9 @@ func parseActionLenient(call llm.ToolCall) (Action, error) {
 	case ToolSetTeamName:
 		return parseLenientAction[SetTeamNameArgs](call, LenientUnmarshalJSON)
 	default:
+		if act, ok, err := parseResearchAction(call, lenientResearchArgs); ok {
+			return act, err
+		}
 		return nil, fmt.Errorf("simulation: unknown tool %q (lenient)", call.Function.Name)
 	}
 }

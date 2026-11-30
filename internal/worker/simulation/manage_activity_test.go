@@ -92,12 +92,13 @@ func makeToolCall(id, name, argsJSON string) llm.ToolCall {
 type ManageRosterTestSuite struct {
 	suite.Suite
 	testsuite.WorkflowTestSuite
-	env     *testsuite.TestActivityEnvironment
-	queries *manageQueriesFake
-	tx      *stubTransactor[manageRosterQueries]
-	llm     *scriptedLLMClient
-	agents  *Activities
-	acts    manageActivity
+	env      *testsuite.TestActivityEnvironment
+	queries  *manageQueriesFake
+	tx       *stubTransactor[manageRosterQueries]
+	llm      *scriptedLLMClient
+	agents   *Activities
+	acts     manageActivity
+	research *researchQueriesFake
 }
 
 func (s *ManageRosterTestSuite) SetupTest() {
@@ -114,7 +115,8 @@ func (s *ManageRosterTestSuite) SetupTest() {
 			return fakeAgent(s.llm, cfg), nil
 		},
 	}
-	s.acts = manageActivity{q: s.queries, tx: s.tx, agents: s.agents}
+	s.research = &researchQueriesFake{}
+	s.acts = manageActivity{q: s.queries, tx: s.tx, agents: s.agents, research: s.research}
 	s.env.RegisterActivity(s.acts.ManageRoster)
 }
 

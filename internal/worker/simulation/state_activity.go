@@ -38,6 +38,7 @@ func poolConfigFromRow(p sqlcdb.SimPool) (PoolConfig, error) {
 	return PoolConfig{
 		LineupMode:           lineupMode,
 		TurnCadence:          cadence,
+		ResearchTools:        p.ResearchTools,
 		Season:               int(p.Season),
 		NumTeams:             int(p.NumTeams),
 		Categories:           append([]string(nil), p.Categories...),

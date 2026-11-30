@@ -1300,6 +1300,7 @@ type ComplexityRoot struct {
 		LineupMode         func(childComplexity int) int
 		MaxSeasonDays      func(childComplexity int) int
 		Name               func(childComplexity int) int
+		ResearchTools      func(childComplexity int) int
 		Season             func(childComplexity int) int
 		SimDate            func(childComplexity int) int
 		Standings          func(childComplexity int) int
@@ -7755,6 +7756,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SimPool.Name(childComplexity), true
+	case "SimPool.researchTools":
+		if e.ComplexityRoot.SimPool.ResearchTools == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimPool.ResearchTools(childComplexity), true
 	case "SimPool.season":
 		if e.ComplexityRoot.SimPool.Season == nil {
 			break
@@ -10702,6 +10709,8 @@ type SimPool {
   lineupMode: String!
   """How often the agents get a roster turn: daily or weekly."""
   turnCadence: String!
+  """Whether the agents' draft and daily turns offer the read-only research tools."""
+  researchTools: Boolean!
 }
 
 type CurrentDraftAction {
@@ -10922,6 +10931,16 @@ input CreateSimPoolInput {
   weekly without lineupMode autopilot.
   """
   turnCadence: String
+  """
+  Offer the agents the read-only research tools in draft and daily turns
+  (search_player, player_game_log, player_stats_to_date, team_schedule,
+  standings_as_of, prior_season_stats; free_agents in daily turns only).
+  Every result comes only from games before the turn's sim date;
+  team_schedule also lists upcoming games' dates and opponents, never their
+  scores. Omitted = false:
+  the prompts and tool lists stay those of a pool without them.
+  """
+  researchTools: Boolean
 }
 
 input SimRosterPositionInput {
@@ -13276,6 +13295,8 @@ func (ec *executionContext) childFields_SimPool(ctx context.Context, field graph
 		return ec.fieldContext_SimPool_lineupMode(ctx, field)
 	case "turnCadence":
 		return ec.fieldContext_SimPool_turnCadence(ctx, field)
+	case "researchTools":
+		return ec.fieldContext_SimPool_researchTools(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SimPool", field.Name)
 }
@@ -40416,6 +40437,29 @@ func (ec *executionContext) fieldContext_SimPool_turnCadence(_ context.Context, 
 	return graphql.NewScalarFieldContext("SimPool", field, false, false, "String")
 }
 
+func (ec *executionContext) _SimPool_researchTools(ctx context.Context, field graphql.CollectedField, obj *model.SimPool) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimPool_researchTools(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResearchTools, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimPool_researchTools(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimPool", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _SimRosterEntry_playerId(ctx context.Context, field graphql.CollectedField, obj *model.SimRosterEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43865,7 +43909,7 @@ func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "season", "categories", "rosterPositions", "waiverDays", "draftRounds", "maxLlmCostUsdPerPool", "agents", "stopAfter", "maxSeasonDays", "startDate", "endDate", "lineupMode", "turnCadence"}
+	fieldsInOrder := [...]string{"name", "season", "categories", "rosterPositions", "waiverDays", "draftRounds", "maxLlmCostUsdPerPool", "agents", "stopAfter", "maxSeasonDays", "startDate", "endDate", "lineupMode", "turnCadence", "researchTools"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -43970,6 +44014,13 @@ func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context
 				return it, err
 			}
 			it.TurnCadence = data
+		case "researchTools":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("researchTools"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResearchTools = data
 		}
 	}
 	return it, nil
@@ -53431,6 +53482,11 @@ func (ec *executionContext) _SimPool(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "turnCadence":
 			out.Values[i] = ec._SimPool_turnCadence(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "researchTools":
+			out.Values[i] = ec._SimPool_researchTools(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

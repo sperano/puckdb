@@ -1,5 +1,19 @@
 package simulation
 
+import "fmt"
+
+// researchRules follows the system prompt of a pool with research tools
+// (wiki puckdb/simulation.md > "Research tools"); a pool without them has
+// none, so its prompt is unchanged.
+var researchRules = fmt.Sprintf(`
+
+Research tools (search_player, player_game_log, player_stats_to_date, team_schedule,
+standings_as_of, prior_season_stats, and free_agents in daily turns) are read-only: they
+change nothing and are not actions, so they need no reason. They only see games played
+before today: today's games and everything after are hidden, apart from the dates and
+opponents of upcoming games. You may make at most %d research calls per turn; they do not
+use up the rounds in which you act. Research only what can change a decision.`, MaxResearchCallsPerTurn)
+
 // weeklyTurnRules is the {turn_rules} block of a TurnCadenceWeekly pool's
 // system prompt (wiki puckdb/simulation.md > "Turn cadence"). A weekly
 // pool is always an autopilot pool, so it follows autopilotLineupRules.
