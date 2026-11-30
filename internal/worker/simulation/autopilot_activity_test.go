@@ -94,7 +94,8 @@ func position(p sqlcdb.PlayerPosition) sqlcdb.NullPlayerPosition {
 
 // The season-to-date score is G + A + PPP for a skater and W for a
 // goalie, read for the pool's season strictly before the sim date: the
-// better C starts, the other one goes to Util and the third to BN.
+// two best Cs start in C, the third-best (player 1) goes to Util and the
+// fourth to BN.
 func TestSetAutopilotLineupsRanksBySeasonScore(t *testing.T) {
 	q := newAutopilotQueriesFake()
 	q.listFullRosterByAgent = map[int32][]sqlcdb.SimRoster{autopilotTestAgent: {

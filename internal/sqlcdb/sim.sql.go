@@ -1133,9 +1133,6 @@ type InsertSimTransactionAutopilotLineupDoneParams struct {
 	Date    pgtype.Date `json:"date"`
 }
 
-// ListSimTransactions is the paginated audit log (powers the simTransactions
-// GraphQL query). agent_id is optional: pass 0
-// to omit the agent filter.
 // InsertSimTransactionAutopilotLineupDone writes the per-(pool, agent, day)
 // marker of the lineup autopilot (SetAutopilotLineups). It is the first write
 // of each agent's autopilot commit: ux_sim_transactions_autopilot_lineup_done
@@ -2756,6 +2753,9 @@ type ListSimTransactionsParams struct {
 	Limit   int32       `json:"limit"`
 }
 
+// ListSimTransactions is the paginated audit log (powers the simTransactions
+// GraphQL query). agent_id is optional: pass 0
+// to omit the agent filter.
 func (q *Queries) ListSimTransactions(ctx context.Context, arg ListSimTransactionsParams) ([]SimTransaction, error) {
 	rows, err := q.db.Query(ctx, listSimTransactions,
 		arg.PoolID,

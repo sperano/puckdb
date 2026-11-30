@@ -81,8 +81,9 @@ Who sets each team's active lineup is part of the config as well:
                   set_lineup | autopilot: every day, after the agents'
                   turns, players whose team has a game scheduled fill
                   the active slots, best season-to-date first; the
-                  others go to BN, IR is untouched, and agents are not
-                  offered set_lineup
+                  others go to BN (when BN is full, the rest stay in
+                  the active slots left over), IR is untouched, and
+                  agents are not offered set_lineup
 
 A pool whose LLM spend reaches maxLlmCostUsdPerPool stops with status
 paused. Paused is final: there is no resume; create a new pool.

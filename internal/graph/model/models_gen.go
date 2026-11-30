@@ -84,7 +84,8 @@ type CreateSimPoolInput struct {
 	//   autopilot  — the simulator: after the agents' turns, players whose
 	//                team has a regular-season game scheduled that day fill
 	//                the active slots, best season-to-date first, the others
-	//                go to BN (IR untouched). Agents are not offered
+	//                go to BN (when BN is full, the rest stay in the active
+	//                slots left over; IR untouched). Agents are not offered
 	//                set_lineup.
 	// Omitted = "agent"; any other value is rejected.
 	LineupMode *string `json:"lineupMode,omitempty"`

@@ -82,6 +82,9 @@ func newAutopilotFixture(t *testing.T) autopilotFixture {
 		VALUES ($1, $2, $3, $4, $5, $6::goalie_decision, $7)`
 	seed.Exec(goalie, apGameYesterday, apGoalieHome, apTeamHome, true, 30, "W", apGoalieTOISec)
 	seed.Exec(goalie, apGameYesterday, apGoalieIdle, apTeamIdle, false, 31, "L", apGoalieTOISec)
+	// apGoalieIdle starts and wins today for team 20: neither the team
+	// nor the win may be read for today's lineup.
+	seed.Exec(goalie, apGameToday, apGoalieIdle, apTeamAway, false, 32, "W", apGoalieTOISec)
 
 	roster := `INSERT INTO sim_rosters (pool_id, agent_id, player_id, slot, acquired_at, acquired_via)
 		VALUES ($1, $2, $3, $4, DATE '2024-10-04', 'draft')`
@@ -152,7 +155,7 @@ func TestListSimPlayersPlayingOnDateReadsOnlyTheSchedule(t *testing.T) {
 		{PlayerID: apDefenseAway, TeamID: apTeamAway, PlaysToday: true},
 		{PlayerID: apGoalieHome, TeamID: apTeamHome, PlaysToday: true},
 		{PlayerID: apGoalieIdle, TeamID: apTeamIdle, PlaysToday: false},
-	}, rows, "the debut has no earlier box score; nobody's team comes from today's")
+	}, rows, "the debut has no earlier box score; nobody's team comes from today's, the goalie starting today included")
 }
 
 func TestSetAutopilotLineupsSetsLineupOnceUnderRetry(t *testing.T) {

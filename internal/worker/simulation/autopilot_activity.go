@@ -156,7 +156,7 @@ func autopilotMoves(ctx context.Context, q autopilotQueries, in SetAutopilotLine
 	for _, r := range roster {
 		current[r.PlayerID] = RosterSlot(r.Slot)
 	}
-	moves, final, err := PlanAutopilotMoves(current, target, limits)
+	moves, final, err := PlanAutopilotMoves(current, target, limits, FixedLineupPlayers(candidates))
 	if err != nil {
 		return nil, err
 	}

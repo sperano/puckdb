@@ -37,7 +37,7 @@ func selectAndApply(t *testing.T, candidates []LineupCandidate, limits map[Roste
 			positions[c.PlayerID] = c.Position
 		}
 	}
-	moves, final, err := PlanAutopilotMoves(current, target, limits)
+	moves, final, err := PlanAutopilotMoves(current, target, limits, FixedLineupPlayers(candidates))
 	require.NoError(t, err)
 	resolved, err := ValidateAndResolveLineup(SetLineupArgs{Moves: moves},
 		RosterState{Placements: current, Limits: limits}, positions)
@@ -201,7 +201,7 @@ func TestPlanAutopilotMoves_KeepsPlayersThatOnlyTradeActiveSlots(t *testing.T) {
 	current := map[int64]RosterSlot{1: SlotC, 2: SlotUtil}
 	target := map[int64]RosterSlot{1: SlotUtil, 2: SlotC}
 
-	moves, final, err := PlanAutopilotMoves(current, target, limits)
+	moves, final, err := PlanAutopilotMoves(current, target, limits, nil)
 	require.NoError(t, err)
 	assert.Empty(t, moves)
 	assert.Equal(t, current, final)
@@ -212,7 +212,7 @@ func TestPlanAutopilotMoves_MovesIntoRoomFirst(t *testing.T) {
 	current := map[int64]RosterSlot{1: SlotC, 2: SlotBN}
 	target := map[int64]RosterSlot{1: SlotBN, 2: SlotC}
 
-	moves, final, err := PlanAutopilotMoves(current, target, limits)
+	moves, final, err := PlanAutopilotMoves(current, target, limits, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []LineupMoveArg{{PlayerID: 1, Slot: SlotBN}, {PlayerID: 2, Slot: SlotC}}, moves)
 	assert.Equal(t, target, final)
@@ -252,4 +252,36 @@ func TestSelectAutopilotLineup_FullRosterTurnover(t *testing.T) {
 		}
 	}
 	assert.Equal(t, v1FixedRoster[SlotBN], bench)
+}
+
+// A BN player with a game targets a full Util whose lowest-ID occupant
+// has no slot table: the validator would displace that player first and
+// cannot move them back, so the BN player stays on BN and the idle C (3)
+// keeps Util. Before the fix the plan moved the fixed player and the
+// validator refused it.
+func TestPlanAutopilotMoves_NeverDisplacesAPlayerWithoutASlotTable(t *testing.T) {
+	for _, pos := range []sqlcdb.PlayerPosition{"", sqlcdb.PlayerPositionF} {
+		limits := map[RosterSlot]int{SlotC: 1, SlotUtil: 2, SlotBN: 1}
+		got, moves := selectAndApply(t, []LineupCandidate{
+			cand(1, pos, SlotUtil, false, 0),
+			cand(2, posC, SlotC, true, 9),
+			cand(3, posC, SlotUtil, false, 1),
+			cand(4, posC, SlotBN, true, 5),
+		}, limits)
+
+		assert.Empty(t, moves, "position %q", pos)
+		assert.Equal(t, map[int64]RosterSlot{1: SlotUtil, 2: SlotC, 3: SlotUtil, 4: SlotBN}, got, "position %q", pos)
+	}
+}
+
+// When no occupant of the blocked slot is planned for BN, keeping the BN
+// player there would overfill BN: the plan fails instead.
+func TestPlanAutopilotMoves_FixedOccupantWithNoBenchSwapFails(t *testing.T) {
+	limits := map[RosterSlot]int{SlotC: 1, SlotUtil: 2, SlotBN: 1}
+	current := map[int64]RosterSlot{1: SlotUtil, 3: SlotUtil, 4: SlotBN, 5: SlotC}
+	target := map[int64]RosterSlot{1: SlotUtil, 3: SlotC, 4: SlotUtil, 5: SlotBN}
+
+	_, _, err := PlanAutopilotMoves(current, target, limits, map[int64]bool{1: true})
+	require.ErrorIs(t, err, ErrSlotCapacityExceeded)
+	assert.Contains(t, err.Error(), "moving player 4 into Util would displace a player who cannot move")
 }

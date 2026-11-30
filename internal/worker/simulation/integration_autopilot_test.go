@@ -66,11 +66,14 @@ func TestIntegrationAutopilotDayLoop(t *testing.T) {
 		assert.Equal(t, autopilotWindowDays, countPoolRows(t, ctx, pgPool,
 			`SELECT count(*) FROM sim_transactions WHERE pool_id = $1 AND agent_id = $2 AND type = 'autopilot_lineup_done'`,
 			poolID, agentID), "one autopilot marker per day (agent %d)", agentID)
+		require.Equal(t, 1, countPoolRows(t, ctx, pgPool,
+			`SELECT count(*) FROM sim_transactions WHERE pool_id = $1 AND agent_id = $2 AND type = 'lineup_set'`,
+			poolID, agentID), "exactly one lineup change (agent %d)", agentID)
 		var date, reasoning string
 		require.NoError(t, pgPool.QueryRow(ctx,
 			`SELECT date::text, reasoning FROM sim_transactions
 			 WHERE pool_id = $1 AND agent_id = $2 AND type = 'lineup_set'`, poolID, agentID).
-			Scan(&date, &reasoning), "exactly one lineup change (agent %d)", agentID)
+			Scan(&date, &reasoning))
 		assert.Equal(t, secondDay, date)
 		assert.Equal(t, AutopilotLineupReasoning, reasoning)
 		assert.Equal(t, 0, countPoolRows(t, ctx, pgPool,

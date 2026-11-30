@@ -57,11 +57,11 @@ func SelectAutopilotLineup(candidates []LineupCandidate, limits map[RosterSlot]i
 	m := newLineupMatcher(limits)
 	var playing, resting []LineupCandidate
 	for _, c := range candidates {
-		eligible, err := EligibleSlots(c.Position)
-		if c.Slot == SlotIR || err != nil {
+		if lineupFixed(c) {
 			m.assign(c.PlayerID, c.Slot)
 			continue
 		}
+		eligible, _ := EligibleSlots(c.Position) // lineupFixed checked it
 		active := activeSlots(eligible, c.Slot)
 		if c.PlaysToday {
 			m.allowed[c.PlayerID] = active
@@ -89,6 +89,29 @@ func SelectAutopilotLineup(candidates []LineupCandidate, limits map[RosterSlot]i
 		return nil, fmt.Errorf("simulation: autopilot: no legal slot for players %v: %w", failed, ErrSlotCapacityExceeded)
 	}
 	return m.assigned, nil
+}
+
+// lineupFixed reports whether the autopilot never moves c: an IR
+// player, or one whose position has no slot table (NULL, F), whom
+// ValidateAndResolveLineup cannot move.
+func lineupFixed(c LineupCandidate) bool {
+	if c.Slot == SlotIR {
+		return true
+	}
+	_, err := EligibleSlots(c.Position)
+	return err != nil
+}
+
+// FixedLineupPlayers returns the candidates the autopilot never moves
+// (lineupFixed), for PlanAutopilotMoves.
+func FixedLineupPlayers(candidates []LineupCandidate) map[int64]bool {
+	out := make(map[int64]bool)
+	for _, c := range candidates {
+		if lineupFixed(c) {
+			out[c.PlayerID] = true
+		}
+	}
+	return out
 }
 
 // bestFirst orders candidates by Score, highest first, then by lower
@@ -229,11 +252,14 @@ func (m *lineupMatcher) tryPlace(id int64, visited map[RosterSlot]bool) bool {
 // displacement does; one who must stay is moved straight back), and
 // players who only trade active slots among themselves keep their
 // slots instead (their target is changed, the active set is not).
+// fixed lists the players who must never move (FixedLineupPlayers):
+// when the validator would displace one of them first, the BN player
+// stays on BN and an occupant planned for BN keeps the slot instead.
 //
 // It returns the moves and the final placements, which equal target
 // except for those kept slots.
-func PlanAutopilotMoves(current, target map[int64]RosterSlot, limits map[RosterSlot]int) ([]LineupMoveArg, map[int64]RosterSlot, error) {
-	p := newLineupPlanner(current, target, limits)
+func PlanAutopilotMoves(current, target map[int64]RosterSlot, limits map[RosterSlot]int, fixed map[int64]bool) ([]LineupMoveArg, map[int64]RosterSlot, error) {
+	p := newLineupPlanner(current, target, limits, fixed)
 	maxSteps := (len(current) + 1) * (len(current) + 1)
 	for step := 0; ; step++ {
 		if step > maxSteps {
@@ -265,14 +291,16 @@ type lineupPlanner struct {
 	limits      map[RosterSlot]int
 	ids         []int64
 	batchPlaced map[int64]bool
+	fixed       map[int64]bool
 	moves       []LineupMoveArg
 }
 
-func newLineupPlanner(current, target map[int64]RosterSlot, limits map[RosterSlot]int) *lineupPlanner {
+func newLineupPlanner(current, target map[int64]RosterSlot, limits map[RosterSlot]int, fixed map[int64]bool) *lineupPlanner {
 	p := &lineupPlanner{
 		work:        make(map[int64]RosterSlot, len(current)),
 		target:      make(map[int64]RosterSlot, len(target)),
 		limits:      limits,
+		fixed:       fixed,
 		batchPlaced: make(map[int64]bool),
 	}
 	for id, s := range current {
@@ -361,11 +389,47 @@ func (p *lineupPlanner) blockedBenchPlayer(misplaced []int64) (int64, bool) {
 // count unchanged, and so does each move back.
 func (p *lineupPlanner) swapIn(q int64) error {
 	slot := p.target[q]
+	if p.swapDisplacesFixed(slot) {
+		return p.keepOnBench(q, slot)
+	}
 	displaced, err := p.move(q, slot)
 	for err == nil && p.target[displaced] == slot {
 		displaced, err = p.move(displaced, slot)
 	}
 	return err
+}
+
+// swapDisplacesFixed reports whether swapIn into slot would displace a
+// fixed player: the validator displaces the slot's original occupants
+// lowest ID first, and swapIn stops at the first one leaving the slot.
+func (p *lineupPlanner) swapDisplacesFixed(slot RosterSlot) bool {
+	for _, id := range p.ids {
+		if p.work[id] != slot || p.batchPlaced[id] {
+			continue
+		}
+		if p.fixed[id] {
+			return true
+		}
+		if p.target[id] != slot {
+			return false
+		}
+	}
+	return false
+}
+
+// keepOnBench gives up moving BN player q into slot: q stays on BN and
+// the lowest-ID occupant of slot planned for BN keeps slot instead, so
+// every slot count stays as planned.
+func (p *lineupPlanner) keepOnBench(q int64, slot RosterSlot) error {
+	for _, id := range p.ids {
+		if p.work[id] == slot && p.target[id] == SlotBN {
+			p.target[q] = SlotBN
+			p.target[id] = slot
+			return nil
+		}
+	}
+	return fmt.Errorf("simulation: autopilot: moving player %d into %s would displace a player who cannot move: %w",
+		q, slot, ErrSlotCapacityExceeded)
 }
 
 // keepCycle handles the case where every misplaced player sits in an

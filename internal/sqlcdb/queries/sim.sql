@@ -402,9 +402,6 @@ FROM paused;
 INSERT INTO sim_transactions (pool_id, agent_id, date, type)
 VALUES ($1, $2, $3, 'daily_turn_done');
 
--- ListSimTransactions is the paginated audit log (powers the simTransactions
--- GraphQL query). agent_id is optional: pass 0
--- to omit the agent filter.
 -- InsertSimTransactionAutopilotLineupDone writes the per-(pool, agent, day)
 -- marker of the lineup autopilot (SetAutopilotLineups). It is the first write
 -- of each agent's autopilot commit: ux_sim_transactions_autopilot_lineup_done
@@ -413,6 +410,9 @@ VALUES ($1, $2, $3, 'daily_turn_done');
 INSERT INTO sim_transactions (pool_id, agent_id, date, type)
 VALUES ($1, $2, $3, 'autopilot_lineup_done');
 
+-- ListSimTransactions is the paginated audit log (powers the simTransactions
+-- GraphQL query). agent_id is optional: pass 0
+-- to omit the agent filter.
 -- name: ListSimTransactions :many
 SELECT id, pool_id, agent_id, date, type, player_id, reasoning,
        round, pick, drop_player_id, error_kind, error_detail,
