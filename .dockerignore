@@ -7,6 +7,7 @@ puckdb
 
 # Docker
 Dockerfile
+Dockerfile.sim-worker
 docker-compose.yaml
 
 # Data and config
