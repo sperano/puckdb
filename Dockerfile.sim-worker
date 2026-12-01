@@ -32,7 +32,7 @@ RUN GOOS=linux GOARCH=${TARGETARCH} CGO_ENABLED=0 sh scripts/collect-licenses.sh
 # Fetches the target platform's native (glibc) claude binary from npm; npm
 # checks the tarball against the registry's sha512 integrity. Runs on the
 # build platform: the binary is only unpacked here, never executed.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS claude
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS claude
 ARG TARGETARCH
 ARG CLAUDE_CODE_VERSION
 WORKDIR /claude
