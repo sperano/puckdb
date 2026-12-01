@@ -1,7 +1,9 @@
 package simulation
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"github.com/sperano/puckdb/internal/llm"
 	"github.com/stretchr/testify/assert"
@@ -66,14 +68,35 @@ func TestRosterCapacityCountsEverySlot(t *testing.T) {
 func TestValidateProviderMatchesNewAgent(t *testing.T) {
 	t.Parallel()
 	configs := llm.NewProviderConfigs(llm.ProviderConfigsInput{OllamaBaseURL: "http://localhost:11434/v1"})
-	for _, provider := range []string{"anthropic", "OpenAI", "ollama", "google", "gemini", "", "claude", "mistral"} {
-		_, agentErr := NewAgent(1, AgentConfig{Provider: provider, Model: "m"}, configs, 2)
+	for _, provider := range []string{"anthropic", "OpenAI", "ollama", "google", "gemini", "claude-code", " Claude-Code ", "", "claude", "mistral"} {
+		_, agentErr := NewAgent(1, AgentConfig{Provider: provider, Model: "sonnet"}, configs, 2)
 		validateErr := ValidateProvider(provider)
 		assert.Equal(t, agentErr != nil, validateErr != nil,
 			"provider %q: NewAgent err %v, ValidateProvider err %v", provider, agentErr, validateErr)
 	}
-	for _, ok := range []string{"anthropic", "OpenAI", "ollama", "google", "gemini"} {
+	for _, ok := range []string{"anthropic", "OpenAI", "ollama", "google", "gemini", "claude-code"} {
 		assert.NoError(t, ValidateProvider(ok), ok)
+	}
+}
+
+func TestValidateAgentTimeout(t *testing.T) {
+	t.Parallel()
+	maxSeconds := int(MaxClaudeCodeTurnTimeout / time.Second)
+	for _, tc := range []struct {
+		provider string
+		seconds  int
+	}{
+		{"claude-code", 0},
+		{"claude-code", maxSeconds},
+		{"anthropic", maxSeconds + 1},
+		{"ollama", math.MaxInt32},
+	} {
+		assert.NoError(t, ValidateAgentTimeout(tc.provider, tc.seconds), "%s %d", tc.provider, tc.seconds)
+	}
+	for _, provider := range []string{"claude-code", " Claude-Code "} {
+		err := ValidateAgentTimeout(provider, maxSeconds+1)
+		require.ErrorIs(t, err, ErrAgentTimeoutTooLong)
+		assert.EqualError(t, err, "agent timeout too long: at most 1500 seconds for claude-code")
 	}
 }
 

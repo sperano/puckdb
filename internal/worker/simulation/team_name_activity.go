@@ -62,8 +62,8 @@ const MaxTeamNameToolRounds = 2
 // with verbose models. Matches the setTeamNameSchema.summary maxLength.
 const MaxStrategySummaryChars = 30
 
-// PickTeamName runs an agentloop turn asking the agent to commit a team
-// name via the set_team_name tool, persists the chosen name, and writes
+// PickTeamName runs a turn through the agent's turn loop asking the
+// agent to commit a team name via the set_team_name tool, persists the chosen name, and writes
 // the full telemetry trace (sim_agent_turns + children) in the same tx.
 //
 // Retry safety. The LLM call is the expensive, non-refundable step, so

@@ -156,17 +156,26 @@ func (t *claudeCodeTurn) dispatch(ctx context.Context, name, arguments string) s
 // assistant message each (so a recorded transcript links each to its
 // result), the final text, and one capture carrying the run's usage when
 // it reported any; the spend is the cost the CLI reported.
+//
+// A run that reported nothing (killed at its timeout or with the
+// activity) but made tool calls still gets one capture, without usage:
+// the model did run, and an aborted turn is written only with a capture
+// (recordErroredTurn), so its tool-call rows are kept. Its spend stays
+// zero: the CLI never said what it billed.
 func (t *claudeCodeTurn) result(msgs []llm.Message, out ClaudeCodeResult, runErr error, latency time.Duration) turnRun {
 	messages := append(append([]llm.Message(nil), msgs...), t.transcript...)
 	res := &agentloop.Result{Messages: messages, Audit: t.audit, Usage: out.Usage, Rounds: out.NumTurns}
 	var captures []roundCapture
-	if out != (ClaudeCodeResult{}) {
+	switch {
+	case out != (ClaudeCodeResult{}):
 		usage := out.Usage
 		res.Final = &llm.Response{Content: out.Text, Usage: &usage, FinishReason: out.Subtype}
 		if out.Text != "" {
 			res.Messages = append(res.Messages, llm.Message{Role: "assistant", Content: out.Text})
 		}
 		captures = []roundCapture{{Response: res.Final, Latency: latency}}
+	case len(t.audit) > 0:
+		captures = []roundCapture{{Latency: latency}}
 	}
 	err := runErr
 	if err == nil {

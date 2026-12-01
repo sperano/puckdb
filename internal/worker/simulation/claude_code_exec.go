@@ -61,7 +61,8 @@ var claudeCodeFixedEnv = []string{
 // ExecClaudeCodeRunner runs the Claude Code CLI in an empty temporary
 // working directory, prompt on stdin, in its own process group, which is
 // killed when ctx ends or the request's timeout passes. Its zero value
-// runs DefaultClaudeCodeBinary with the worker's environment.
+// runs DefaultClaudeCodeBinary with only the allowlisted worker
+// environment variables (claudeCodeInheritedEnv) plus claudeCodeFixedEnv.
 type ExecClaudeCodeRunner struct {
 	// Binary overrides DefaultClaudeCodeBinary.
 	Binary string
@@ -132,8 +133,9 @@ func prepareClaudeCodeDir(root string, mcpConfig []byte) (workDir, mcpPath strin
 }
 
 // claudeCodeRunResult reads a finished run: its json result whatever the
-// exit status (a failed run still reports what it billed), else the exit
-// error with the (redacted) stderr.
+// exit status (a failed run still reports what it billed); otherwise the
+// exit error with the (redacted) stderr when the run exited non-zero,
+// else the parse error.
 func claudeCodeRunResult(stdout []byte, waitErr error, stderr string) (ClaudeCodeResult, error) {
 	res, parseErr := parseClaudeCodeOutput(stdout)
 	var runErr *ClaudeCodeRunError

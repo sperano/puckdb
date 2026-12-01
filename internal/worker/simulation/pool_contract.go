@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 )
 
 // The supported pool shape. The system prompt states one category list
@@ -147,6 +148,24 @@ var keyedProviderAPIHosts = map[string]string{
 	PricingProviderAnthropic: "api.anthropic.com",
 	PricingProviderOpenAI:    "api.openai.com",
 	PricingProviderGoogle:    "generativelanguage.googleapis.com",
+}
+
+// ErrAgentTimeoutTooLong marks a claude-code agent timeoutSeconds above
+// MaxClaudeCodeTurnTimeout.
+var ErrAgentTimeoutTooLong = errors.New("agent timeout too long")
+
+// ValidateAgentTimeout accepts any timeoutSeconds for an API agent (a
+// per-call HTTP timeout; range is checked by the caller) and at most
+// MaxClaudeCodeTurnTimeout for a claude-code agent, whose timeout bounds
+// a whole turn inside one activity.
+func ValidateAgentTimeout(provider string, timeoutSeconds int) error {
+	if canonicalProviderName(provider) != ProviderClaudeCode {
+		return nil
+	}
+	if maxSeconds := int(MaxClaudeCodeTurnTimeout / time.Second); timeoutSeconds > maxSeconds {
+		return fmt.Errorf("%w: at most %d seconds for claude-code", ErrAgentTimeoutTooLong, maxSeconds)
+	}
+	return nil
 }
 
 // ErrDisallowedAPIBase marks an agent apiBase that is not an https URL

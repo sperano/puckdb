@@ -170,6 +170,15 @@ func TestClaudeCodeRetryErrorIsARetryableApplicationError(t *testing.T) {
 	assert.ErrorIs(t, err, ErrClaudeCodeRateLimited)
 }
 
+func TestClaudeCodeRetryErrorWaitsForTheAnnouncedReset(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	err := claudeCodeRetryErrorAt(&ClaudeCodeRateLimitError{ResetsAt: now.Add(2 * time.Hour)}, now)
+	var appErr *temporal.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, 2*time.Hour+claudeCodeRateLimitResetMargin, appErr.NextRetryDelay())
+}
+
 func TestValidateClaudeCodeModel(t *testing.T) {
 	t.Parallel()
 	for _, model := range []string{"sonnet", "opus", "claude-sonnet-5-5", "opus[1m]", "claude-opus-5-5[1m]", "a.b_c"} {

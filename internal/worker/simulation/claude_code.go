@@ -35,6 +35,12 @@ const MaxClaudeCodeTurnCostUSD = 2.0
 // sets no timeoutSeconds.
 const DefaultClaudeCodeTurnTimeout = 10 * time.Minute
 
+// MaxClaudeCodeTurnTimeout is the longest timeoutSeconds a claude-code
+// agent may set (ValidateAgentTimeout): its run, with the turn's setup
+// and commit around it, must end before the activity's
+// claudeCodeActivityTimeout, or Temporal would cut it and retry it.
+const MaxClaudeCodeTurnTimeout = 25 * time.Minute
+
 // claudeCodeFinalReplyTurns is the model turn after the last tool round,
 // added to the phase's round cap in --max-turns so the model can still
 // reply in text after using every tool round (agentloop's cap counts only
@@ -298,8 +304,13 @@ const (
 // claudeCodeRetryError is the activity error of a rate-limited turn: a
 // retryable application error whose next retry waits for the limit.
 func claudeCodeRetryError(err error) error {
+	return claudeCodeRetryErrorAt(err, time.Now())
+}
+
+// claudeCodeRetryErrorAt is claudeCodeRetryError at now.
+func claudeCodeRetryErrorAt(err error, now time.Time) error {
 	return temporal.NewApplicationErrorWithOptions(err.Error(), ClaudeCodeRateLimitErrorType,
-		temporal.ApplicationErrorOptions{NextRetryDelay: claudeCodeRetryDelay(err, time.Now()), Cause: err})
+		temporal.ApplicationErrorOptions{NextRetryDelay: claudeCodeRetryDelay(err, now), Cause: err})
 }
 
 // claudeCodeRetryDelay is how long a rate-limited turn waits at now.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/sperano/puckdb/internal/graph/model"
 	"github.com/sperano/puckdb/internal/worker/simulation"
@@ -131,6 +132,10 @@ func TestValidateCreateSimPoolInputAcceptsTheBoundaries(t *testing.T) {
 			in.Agents[0].TimeoutSeconds = intPtr(math.MaxInt32)
 			in.Agents[0].MaxTokens = intPtr(math.MaxInt32)
 		}},
+		{"claude-code timeout at its maximum", func(in *model.CreateSimPoolInput) {
+			in.Agents[0] = &model.CreateSimAgentInput{Provider: "claude-code", Model: "sonnet", Strategy: "s",
+				TimeoutSeconds: intPtr(int(simulation.MaxClaudeCodeTurnTimeout / time.Second))}
+		}},
 		{"provider's own apiBase", func(in *model.CreateSimPoolInput) {
 			in.Agents[0].APIBase = strPtr("https://api.anthropic.com")
 			in.Agents = append(in.Agents, &model.CreateSimAgentInput{
@@ -198,6 +203,9 @@ func TestValidateCreateSimPoolInputRejectsEachBadField(t *testing.T) {
 		{"claude-code apiBase", func(in *model.CreateSimPoolInput) {
 			in.Agents[0] = &model.CreateSimAgentInput{Provider: "claude-code", Model: "sonnet", Strategy: "s", APIBase: strPtr("https://api.anthropic.com")}
 		}, "agents[0].apiBase", "must be empty for claude-code"},
+		{"claude-code timeout above the turn maximum", func(in *model.CreateSimPoolInput) {
+			in.Agents[0] = &model.CreateSimAgentInput{Provider: "claude-code", Model: "sonnet", Strategy: "s", TimeoutSeconds: intPtr(1501)}
+		}, "agents[0].timeoutSeconds", "agent timeout too long: at most 1500 seconds for claude-code"},
 		{"unpriced model", func(in *model.CreateSimPoolInput) { in.Agents[0].Model = "gpt-9-ultra-mystery" }, "agents[0].model", "no known pricing"},
 		{"negative timeout", func(in *model.CreateSimPoolInput) { in.Agents[0].TimeoutSeconds = intPtr(-1) }, "agents[0].timeoutSeconds", "out of range"},
 		{"max tokens beyond int32", func(in *model.CreateSimPoolInput) { in.Agents[0].MaxTokens = intPtr(math.MaxInt32 + 1) }, "agents[0].maxTokens", "out of range"},

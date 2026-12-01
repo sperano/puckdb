@@ -228,5 +228,10 @@ func (v *simPoolValidator) agent(field string, a *model.CreateSimAgentInput) {
 		}
 	}
 	v.int32Field(field+".timeoutSeconds", derefInt(a.TimeoutSeconds), 0)
+	if providerErr == nil {
+		if err := simulation.ValidateAgentTimeout(a.Provider, derefInt(a.TimeoutSeconds)); err != nil {
+			v.fail(field+".timeoutSeconds", err)
+		}
+	}
 	v.int32Field(field+".maxTokens", derefInt(a.MaxTokens), 0)
 }

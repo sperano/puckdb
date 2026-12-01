@@ -119,10 +119,11 @@ func TestTurnActivityOptions_ClaudeCodeAgent(t *testing.T) {
 	t.Parallel()
 	got := turnActivityOptions(AgentConfig{Provider: ProviderClaudeCode, Model: "sonnet"})
 	assert.Equal(t, workflow.ActivityOptions{
-		TaskQueue:           shared.TaskQueueSim,
-		StartToCloseTimeout: 30 * time.Minute,
-		HeartbeatTimeout:    time.Minute,
-		WaitForCancellation: true,
+		TaskQueue:              shared.TaskQueueSim,
+		ScheduleToStartTimeout: time.Hour,
+		StartToCloseTimeout:    30 * time.Minute,
+		HeartbeatTimeout:       time.Minute,
+		WaitForCancellation:    true,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    30 * time.Second,
 			BackoffCoefficient: 2.0,
@@ -132,6 +133,8 @@ func TestTurnActivityOptions_ClaudeCodeAgent(t *testing.T) {
 	}, got)
 	// The provider is matched like every other provider name.
 	assert.Equal(t, got, turnActivityOptions(AgentConfig{Provider: " Claude-Code ", Model: "sonnet"}))
+	// The longest turn an agent may configure ends inside the activity.
+	assert.Less(t, MaxClaudeCodeTurnTimeout, got.StartToCloseTimeout)
 }
 
 func TestTurnActivityOptions_APIAgentKeepsLLMOptions(t *testing.T) {

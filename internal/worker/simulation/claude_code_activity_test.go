@@ -44,12 +44,20 @@ type fakeClaudeCodeRunner struct {
 	err     error
 	reqs    []ClaudeCodeRequest
 	results []mcpCallResult
+	// cancel, when set, ends the activity context after the scripted
+	// calls and the run reports nothing, as the exec runner does for a
+	// run killed with its activity.
+	cancel context.CancelFunc
 }
 
 func (f *fakeClaudeCodeRunner) Run(ctx context.Context, req ClaudeCodeRequest) (ClaudeCodeResult, error) {
 	f.reqs = append(f.reqs, req)
 	if len(f.calls) > 0 {
 		f.drive(ctx, req.MCPConfig)
+	}
+	if f.cancel != nil {
+		f.cancel()
+		return ClaudeCodeResult{}, fmt.Errorf("claude code run stopped: %w", ctx.Err())
 	}
 	return f.result, f.err
 }
@@ -261,7 +269,7 @@ func TestClaudeCodeManageRoster_RunErrorRecordsErrorRow(t *testing.T) {
 	require.Len(t, s.queries.insertDailyTurnDoneCalls, 1)
 }
 
-func TestClaudeCodeManageRoster_ResearchPoolBudget(t *testing.T) {
+func TestClaudeCodeManageRoster_ResearchPoolTurnsAndActionBudget(t *testing.T) {
 	calls := make([]scriptedMCPCall, MaxDailyToolRounds+1)
 	for i := range calls {
 		calls[i] = scriptedMCPCall{ToolUpdateNotes, fmt.Sprintf(`{"notes":"n%d"}`, i)}

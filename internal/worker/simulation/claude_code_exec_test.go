@@ -7,12 +7,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/testsuite"
 )
 
 // fakeClaudeToken is the OAuth token the fake CLI's environment carries.
@@ -238,4 +242,35 @@ func TestRedactCredential(t *testing.T) {
 	assert.Equal(t, "a [redacted] b [redacted]", redactCredential("a tok b tok", env))
 	assert.Equal(t, "a tok", redactCredential("a tok", []string{claudeCodeCredentialEnv + "="}), "an empty token redacts nothing")
 	assert.Equal(t, "/h stays", redactCredential("/h stays", env))
+}
+
+// Inside an activity the runner heartbeats while the CLI runs: the fake
+// CLI waits for the first heartbeat before it answers, so the run ends
+// only once one was recorded.
+func TestExecClaudeCodeRunnerHeartbeatsInsideAnActivity(t *testing.T) {
+	t.Parallel()
+	runner, rec := fakeClaude(t, `while [ ! -f "$TMPDIR/heartbeat" ]; do sleep 0.01; done
+echo '`+fakeClaudeSuccess+`'
+`)
+	runner.HeartbeatInterval = 10 * time.Millisecond
+	var heartbeats atomic.Int32
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	env.SetOnActivityHeartbeatListener(func(*activity.Info, converter.EncodedValues) {
+		if heartbeats.Add(1) == 1 {
+			assert.NoError(t, os.WriteFile(filepath.Join(rec, "heartbeat"), nil, 0o600))
+		}
+	})
+	run := func(ctx context.Context) (string, error) {
+		res, err := runner.Run(ctx, fakeRequest())
+		return res.Text, err
+	}
+	env.RegisterActivity(run)
+
+	val, err := env.ExecuteActivity(run)
+	require.NoError(t, err)
+	var text string
+	require.NoError(t, val.Get(&text))
+	assert.Equal(t, "done", text)
+	assert.Positive(t, heartbeats.Load())
 }

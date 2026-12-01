@@ -10966,7 +10966,8 @@ input CreateSimAgentInput {
   strategy: String!
   """
   Per-call HTTP timeout; for claude-code, the timeout of a whole turn (default
-  10 minutes). Omitted = use llm package default.
+  10 minutes, at most 1500 seconds so the run ends inside its 30-minute
+  activity timeout). Omitted = use llm package default.
   """
   timeoutSeconds: Int
   """LLM temperature override. Omitted = provider default. Ignored by claude-code."""

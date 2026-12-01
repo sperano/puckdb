@@ -29,7 +29,9 @@ import (
 //	   write the cost_cap_reached row (once per pool; see
 //	   pauseForCostCap for retry semantics), return the
 //	   SkipReasonCostCapReached result the workflow stops on.
-//	3. Agent loop: agentloop.Run with the draft prompt and the
+//	3. Agent loop: the agent's turn loop (agentloop.Run for an API
+//	   agent, one `claude -p` run for a claude-code agent) with the
+//	   draft prompt and the
 //	   draft_player and update_notes tools, at most MaxDraftToolRounds
 //	   action rounds (plus the research rounds, in a pool with research
 //	   tools). Each call goes through RecoverAction (fuzzy tool names,
@@ -324,7 +326,8 @@ type chooseResult struct {
 // the executor returns an error the LLM can read in the next round.
 const MaxDraftToolRounds = 4
 
-// chooseDraftPlayer drives one draft turn via agentloop.Run. The
+// chooseDraftPlayer drives one draft turn via the agent's turn loop
+// (turnLoop). The
 // executor handles two tools:
 //
 //   - update_notes — captures the new notes value in the chooseResult

@@ -28,7 +28,8 @@ type CreateSimAgentInput struct {
 	// Free-form strategy descriptor; baked into the system prompt.
 	Strategy string `json:"strategy"`
 	// Per-call HTTP timeout; for claude-code, the timeout of a whole turn (default
-	// 10 minutes). Omitted = use llm package default.
+	// 10 minutes, at most 1500 seconds so the run ends inside its 30-minute
+	// activity timeout). Omitted = use llm package default.
 	TimeoutSeconds *int `json:"timeoutSeconds,omitempty"`
 	// LLM temperature override. Omitted = provider default. Ignored by claude-code.
 	Temperature *float64 `json:"temperature,omitempty"`

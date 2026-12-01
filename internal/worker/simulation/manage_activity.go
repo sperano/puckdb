@@ -29,7 +29,9 @@ import (
 //	2. Cost-cap probe: shared with DraftPickActivity. Tripped ⇒ pause
 //	   the pool + cost_cap_reached row (once per pool); return the
 //	   SkipReasonCostCapReached result the workflow stops on.
-//	3. agentloop.Run: multi-round LLM tool-use conversation. Tool
+//	3. The agent's turn loop: agentloop.Run (a multi-round LLM
+//	   tool-use conversation) for an API agent, one `claude -p` run
+//	   for a claude-code agent. Tool
 //	   executor validates each call against a working copy of the
 //	   roster + FA pool, accumulates accepted actions in memory, and
 //	   feeds string-formatted errors back to the LLM so it can
@@ -298,8 +300,8 @@ type dailyOutcome struct {
 	// what it billed and the activity fails for a later retry.
 	retryErr error
 
-	startedAt   time.Time // wall clock just before agentloop.Run
-	completedAt time.Time // wall clock just after agentloop.Run
+	startedAt   time.Time // wall clock just before the turn loop
+	completedAt time.Time // wall clock just after the turn loop
 }
 
 // recordedAction is one accepted tool call. Stored during the
@@ -324,8 +326,9 @@ type recordedAction struct {
 	toolCaptureIndex int
 }
 
-// runDailyAgent executes the agentloop with a tool executor that
-// validates calls against a working state copy. Returns the outcome
+// runDailyAgent runs the agent's turn loop (turnLoop) with a tool
+// executor that validates calls against a working state copy. Returns
+// the outcome
 // (actions, notes, reasoning, cost, telemetry captures, error markers);
 // never returns an error itself — agent-side failures land in
 // dailyOutcome.errored.

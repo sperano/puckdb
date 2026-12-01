@@ -9,15 +9,19 @@ import (
 )
 
 // Activity options of a claude-code agent's turns: a whole `claude -p`
-// run per activity, heartbeating while it runs, and enough attempts for
-// a usage limit to reset (each rate-limited attempt sets its own next
-// retry delay, see claudeCodeRetryError).
+// run per activity (its own timeout, at most MaxClaudeCodeTurnTimeout,
+// ends before claudeCodeActivityTimeout), heartbeating while it runs, a
+// turn left unstarted for claudeCodeScheduleToStartTimeout (no sim
+// worker polling TaskQueueSim) failing instead of waiting forever, and
+// enough attempts for a usage limit to reset (each rate-limited attempt
+// sets its own next retry delay, see claudeCodeRetryError).
 const (
-	claudeCodeActivityTimeout     = 30 * time.Minute
-	claudeCodeHeartbeatTimeout    = time.Minute
-	claudeCodeRetryInitial        = 30 * time.Second
-	claudeCodeRetryMaxInterval    = 15 * time.Minute
-	claudeCodeRetryMaximumAttempt = 10
+	claudeCodeActivityTimeout        = 30 * time.Minute
+	claudeCodeScheduleToStartTimeout = time.Hour
+	claudeCodeHeartbeatTimeout       = time.Minute
+	claudeCodeRetryInitial           = 30 * time.Second
+	claudeCodeRetryMaxInterval       = 15 * time.Minute
+	claudeCodeRetryMaximumAttempt    = 10
 )
 
 // turnActivityOptions are the options of one agent's turn activity
@@ -34,10 +38,11 @@ func turnActivityOptions(agent AgentConfig) workflow.ActivityOptions {
 // claudeCodeActivityOptions run a claude-code turn on TaskQueueSim.
 func claudeCodeActivityOptions() workflow.ActivityOptions {
 	return workflow.ActivityOptions{
-		TaskQueue:           shared.TaskQueueSim,
-		StartToCloseTimeout: claudeCodeActivityTimeout,
-		HeartbeatTimeout:    claudeCodeHeartbeatTimeout,
-		WaitForCancellation: true,
+		TaskQueue:              shared.TaskQueueSim,
+		ScheduleToStartTimeout: claudeCodeScheduleToStartTimeout,
+		StartToCloseTimeout:    claudeCodeActivityTimeout,
+		HeartbeatTimeout:       claudeCodeHeartbeatTimeout,
+		WaitForCancellation:    true,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    claudeCodeRetryInitial,
 			BackoffCoefficient: 2.0,
