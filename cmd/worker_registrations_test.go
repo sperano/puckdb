@@ -54,15 +54,18 @@ func temporalActivityName(a any) string {
 }
 
 // registeredWorkerActivities returns, per task queue, every activity name the
-// tasks and asset workers register (the admin queue registers its own inline).
+// tasks, asset and sim workers register (the admin queue registers its own inline).
 func registeredWorkerActivities() map[string][]string {
 	tasks := &recordingWorker{}
 	registerTaskQueueActivities(tasks, taskActivityDeps{})
 	assets := &recordingWorker{}
 	registerAssetQueueActivities(assets, nil, nil)
+	sim := &recordingWorker{}
+	registerSimQueueActivities(sim, nil, nil)
 	return map[string][]string{
 		temporal.QueueTasks:    tasks.activities,
 		shared.TaskQueueAssets: assets.activities,
+		shared.TaskQueueSim:    sim.activities,
 	}
 }
 

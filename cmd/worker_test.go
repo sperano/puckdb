@@ -19,8 +19,12 @@ func TestWorkerQueueName(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, temporal.QueueAdmin, name)
 
+	name, err = workerQueueName(workerQueueTypeSim)
+	require.NoError(t, err)
+	assert.Equal(t, shared.TaskQueueSim, name)
+
 	_, err = workerQueueName("assets")
-	require.EqualError(t, err, `invalid queue type "assets": must be "tasks" or "admin"`)
+	require.EqualError(t, err, `invalid queue type "assets": must be "tasks", "admin" or "sim"`)
 }
 
 // The error channel must hold one error per goroutine runWorker starts, or a
@@ -29,6 +33,7 @@ func TestWorkerErrChCap(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 3, workerErrChCap(workerQueueTypeTasks), "metrics + main worker + asset worker")
 	assert.Equal(t, 2, workerErrChCap(workerQueueTypeAdmin), "metrics + main worker")
+	assert.Equal(t, 2, workerErrChCap(workerQueueTypeSim), "metrics + sim worker")
 }
 
 // The main, admin and asset workers are all built from workerOptions.

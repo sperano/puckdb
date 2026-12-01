@@ -29,7 +29,9 @@ import (
 //	   write the cost_cap_reached row (once per pool; see
 //	   pauseForCostCap for retry semantics), return the
 //	   SkipReasonCostCapReached result the workflow stops on.
-//	3. Agent loop: agentloop.Run with the draft prompt and the
+//	3. Agent loop: the agent's turn loop (agentloop.Run for an API
+//	   agent, one `claude -p` run for a claude-code agent) with the
+//	   draft prompt and the
 //	   draft_player and update_notes tools, at most MaxDraftToolRounds
 //	   action rounds (plus the research rounds, in a pool with research
 //	   tools). Each call goes through RecoverAction (fuzzy tool names,
@@ -324,7 +326,8 @@ type chooseResult struct {
 // the executor returns an error the LLM can read in the next round.
 const MaxDraftToolRounds = 4
 
-// chooseDraftPlayer drives one draft turn via agentloop.Run. The
+// chooseDraftPlayer drives one draft turn via the agent's turn loop
+// (turnLoop). The
 // executor handles two tools:
 //
 //   - update_notes — captures the new notes value in the chooseResult
@@ -349,13 +352,12 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 		return chooseResult{}, fmt.Errorf("simulation: build draft messages: %w", err)
 	}
 
-	recorder := newLatencyRecordingClient(agent.Client)
 	result := chooseResult{
 		acceptedToolCaptureIndex: -1,
 		startedAt:                time.Now(),
 	}
 	tools := agent.DraftToolsFor(in.PoolConfig)
-	budget := newTurnBudget(in.PoolConfig.ResearchTools, MaxDraftToolRounds, latencyRound(recorder))
+	budget := newTurnBudget(in.PoolConfig.ResearchTools, MaxDraftToolRounds, nil)
 	research := newResearchTurn(in.PoolConfig.ResearchTools, draftResearcher(d.research, in, available), budget, in.AgentConfig)
 
 	exec := func(ctx context.Context, call llm.ToolCall) (string, error) {
@@ -431,22 +433,32 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 		}
 	}
 
-	res, runErr := agentloop.Run(ctx, withResearchGate(recorder, budget), msgs, exec, agentloop.Config{
-		Tools:         tools,
-		MaxToolRounds: budget.roundCap(),
-		MaxTokens:     in.AgentConfig.MaxTokens,
-		Temperature:   in.AgentConfig.Temperature,
+	run := agent.turnLoop().run(ctx, msgs, exec, turnLoopConfig{
+		Config: agentloop.Config{
+			Tools:         tools,
+			MaxToolRounds: budget.roundCap(),
+			MaxTokens:     in.AgentConfig.MaxTokens,
+			Temperature:   in.AgentConfig.Temperature,
+		},
+		agent:  in.AgentConfig,
+		budget: budget,
 	})
+	res, runErr := run.res, run.err
 	result.res = res
-	result.captures = recorder.Captures()
+	result.captures = run.captures
 	result.completedAt = time.Now()
-	result.spend = turnSpendOf(in.AgentConfig, result.captures)
+	result.spend = run.spend
 	// Fill RoundIndex / Sequence on each capture from agentloop's audit
 	// trail. Without this, every capture lands at (turn_id, 0, 0) and
 	// the sim_agent_tool_calls PK fires on the second tool call of the
 	// same turn. Same fixup PickTeamName + ManageRoster do post-Run.
 	if res != nil {
 		AssignRoundsFromAudit(result.toolCaptures, res.Audit)
+	}
+	if errors.Is(runErr, ErrClaudeCodeRateLimited) {
+		// Not a fallback pick: DraftPick records the billed run and
+		// fails for a retry once the limit resets.
+		return result, claudeCodeRetryError(runErr)
 	}
 	if runErr != nil {
 		// Provider-level failure (network, 5xx, etc.). Fall through to
@@ -484,7 +496,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	// with the picked player_id in its arguments. tool_name = "<fallback>"
 	// distinguishes this from LLM-issued calls in dashboards/SQL filters.
 	result.toolCaptures = append(result.toolCaptures, ToolCallCapture{
-		RoundIndex:   budget.roundCap(), // one past the last LLM round
+		RoundIndex:   fallbackRoundIndex(result.toolCaptures, budget.roundCap()),
 		Sequence:     0,
 		ToolName:     "<fallback>",
 		ArgumentsRaw: fmt.Sprintf(`{"player_id":%d}`, fallbackID),
@@ -493,6 +505,18 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	})
 	result.acceptedToolCaptureIndex = len(result.toolCaptures) - 1
 	return result, nil
+}
+
+// fallbackRoundIndex is the round of the fallback pick's synthetic tool
+// call: one past the turn's last round, so it never shares a round with
+// an agent call (a claude-code turn numbers every call as its own round,
+// so its calls may pass roundCap).
+func fallbackRoundIndex(captures []ToolCallCapture, roundCap int) int {
+	round := roundCap
+	for _, c := range captures {
+		round = max(round, c.RoundIndex+1)
+	}
+	return round
 }
 
 // commitDraftPick is the atomic-write step. Three writes in one tx:

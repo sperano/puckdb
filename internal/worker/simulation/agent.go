@@ -51,6 +51,20 @@ type Agent struct {
 	researchDraftTools          []llm.Tool
 	researchDailyTools          []llm.Tool
 	researchAutopilotDailyTools []llm.Tool
+
+	// loop runs the agent's turns; nil means agentloop.Run over Client
+	// (see turnLoop). A claude-code agent has a claudeCodeLoop and no
+	// Client.
+	loop turnLoop
+}
+
+// turnLoop returns what runs the agent's turns: its claude-code loop, or
+// agentloop.Run over Client (read at each turn, so a test may swap it).
+func (a *Agent) turnLoop() turnLoop {
+	if a.loop != nil {
+		return a.loop
+	}
+	return apiLoop{client: a.Client}
 }
 
 // NewAgent builds an Agent from one AgentConfig (one sim_agents row).
@@ -69,6 +83,9 @@ type Agent struct {
 // Returns an error if agent.Provider is not a recognized provider
 // string, or if the resolved provider has no entry in providerConfigs.
 func NewAgent(agentID int32, agent AgentConfig, providerConfigs map[llm.Provider]llm.ProviderConfig, numTeams int) (*Agent, error) {
+	if isClaudeCodeProvider(agent.Provider) {
+		return newClaudeCodeAgent(agentID, agent, numTeams, ExecClaudeCodeRunner{})
+	}
 	provider, err := resolveProvider(agent.Provider)
 	if err != nil {
 		return nil, err
@@ -94,11 +111,36 @@ func NewAgent(agentID int32, agent AgentConfig, providerConfigs map[llm.Provider
 	// construction; one wrapper per (pool, agent) lifetime.
 	// agentID is the stable identifier (the agent's team_name only
 	// exists after Phase 0 PickTeamName completes).
-	instrumented := newInstrumentedLLMClient(rawClient, agent.Provider, agent.Model, fmt.Sprintf("agent-%d", agentID))
+	a := newAgentPrompts(agentID, agent, numTeams)
+	a.Client = newInstrumentedLLMClient(rawClient, agent.Provider, agent.Model, agentMetricName(agentID))
+	return a, nil
+}
+
+// newClaudeCodeAgent builds a claude-code agent whose turns run through
+// runner, bounded by the agent's timeout (DefaultClaudeCodeTurnTimeout
+// when it sets none). The model must pass ValidateClaudeCodeModel.
+func newClaudeCodeAgent(agentID int32, agent AgentConfig, numTeams int, runner ClaudeCodeRunner) (*Agent, error) {
+	if err := ValidateClaudeCodeModel(agent.Model); err != nil {
+		return nil, fmt.Errorf("simulation: agent #%d: %w", agentID, err)
+	}
+	timeout := agentTimeout(agent)
+	if timeout <= 0 {
+		timeout = DefaultClaudeCodeTurnTimeout
+	}
+	a := newAgentPrompts(agentID, agent, numTeams)
+	a.loop = claudeCodeLoop{runner: runner, agentName: agentMetricName(agentID), timeout: timeout}
+	return a, nil
+}
+
+// agentMetricName is the agent_name label of the agent's metrics.
+func agentMetricName(agentID int32) string { return fmt.Sprintf("agent-%d", agentID) }
+
+// newAgentPrompts builds an agent's byte-stable system prompts and tool
+// lists, without what runs its turns.
+func newAgentPrompts(agentID int32, agent AgentConfig, numTeams int) *Agent {
 	return &Agent{
 		ID:           agentID,
 		Config:       agent,
-		Client:       instrumented,
 		systemPrompt: BuildSystemPrompt(agent, numTeams, LineupModeAgent, TurnCadenceDaily),
 		draftTools:   DraftTools(),
 		dailyTools:   DailyTools(),
@@ -110,7 +152,7 @@ func NewAgent(agentID int32, agent AgentConfig, providerConfigs map[llm.Provider
 		researchDraftTools:          withResearchTools(DraftTools(), false),
 		researchDailyTools:          withResearchTools(DailyTools(), true),
 		researchAutopilotDailyTools: withResearchTools(AutopilotDailyTools(), true),
-	}, nil
+	}
 }
 
 // SystemPrompt returns the cached system prompt string. Exposed
@@ -319,7 +361,7 @@ func resolveProvider(s string) (llm.Provider, error) {
 	}
 	provider, err := llm.ParseProvider(s)
 	if err != nil {
-		return 0, fmt.Errorf("simulation: unknown provider %q (expected anthropic, openai, ollama, google)", s)
+		return 0, fmt.Errorf("simulation: unknown provider %q (expected anthropic, openai, ollama, google, %s)", s, ProviderClaudeCode)
 	}
 	return provider, nil
 }

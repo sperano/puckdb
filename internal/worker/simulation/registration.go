@@ -47,6 +47,23 @@ func RegisterActivities(w worker.Worker, acts *Activities) {
 	}
 }
 
+// RegisterSimQueueActivities registers, under the same pinned names, the
+// turn activities a claude-code agent runs on shared.TaskQueueSim
+// (turnActivityOptions): a --worker-queue=sim worker polls only those.
+func RegisterSimQueueActivities(w worker.Worker, acts *Activities) {
+	for _, registration := range simQueueActivityRegistrations(acts) {
+		w.RegisterActivityWithOptions(registration.fn, activity.RegisterOptions{Name: registration.name})
+	}
+}
+
+func simQueueActivityRegistrations(acts *Activities) []activityRegistration {
+	return []activityRegistration{
+		{activityNamePickTeamName, acts.PickTeamName},
+		{activityNameDraftPick, acts.DraftPick},
+		{activityNameManageRoster, acts.ManageRoster},
+	}
+}
+
 func activityRegistrations(acts *Activities) []activityRegistration {
 	return []activityRegistration{
 		{activityNameLoadPoolState, acts.LoadPoolState},

@@ -23,11 +23,14 @@ import (
 )
 
 // Worker queue type values accepted by the --worker-queue flag (config.FlagWorkerQueue).
-// These select which Temporal task queue (temporal.QueueTasks / temporal.QueueAdmin)
-// the worker polls, and are distinct from those queue name constants.
+// These select which Temporal task queue (temporal.QueueTasks / temporal.QueueAdmin /
+// shared.TaskQueueSim) the worker polls, and are distinct from those queue name constants.
 const (
 	workerQueueTypeTasks = "tasks"
 	workerQueueTypeAdmin = "admin"
+	// workerQueueTypeSim polls only the claude-code simulation turns; only
+	// a worker with the claude CLI (and CLAUDE_CODE_OAUTH_TOKEN) runs it.
+	workerQueueTypeSim = "sim"
 )
 
 // workerFlagGroups lists every flag group the worker command exposes.
@@ -115,10 +118,15 @@ func runWorker(cmd *cobra.Command, _ []string) error {
 
 	w := worker.New(tclient, queueName, workerOptions())
 
-	if queueType == workerQueueTypeAdmin {
+	switch queueType {
+	case workerQueueTypeAdmin:
 		registerAdminQueue(w, pool, redisClient)
-	} else if err := startTasksQueue(ctx, tclient, w, pool, redisClient, errCh); err != nil {
-		return err
+	case workerQueueTypeSim:
+		registerSimQueueActivities(w, pool, sqlcdb.New(pool))
+	default:
+		if err := startTasksQueue(ctx, tclient, w, pool, redisClient, errCh); err != nil {
+			return err
+		}
 	}
 
 	go func() {
@@ -135,8 +143,11 @@ func workerQueueName(queueType string) (string, error) {
 		return temporal.QueueTasks, nil
 	case workerQueueTypeAdmin:
 		return temporal.QueueAdmin, nil
+	case workerQueueTypeSim:
+		return shared.TaskQueueSim, nil
 	default:
-		return "", fmt.Errorf("invalid queue type %q: must be %q or %q", queueType, workerQueueTypeTasks, workerQueueTypeAdmin)
+		return "", fmt.Errorf("invalid queue type %q: must be %q, %q or %q",
+			queueType, workerQueueTypeTasks, workerQueueTypeAdmin, workerQueueTypeSim)
 	}
 }
 
@@ -149,7 +160,7 @@ func workerQueueName(queueType string) (string, error) {
 // channel.
 func workerErrChCap(queueType string) int {
 	const (
-		errChCapAdmin = 2 // metrics + main worker
+		errChCapAdmin = 2 // metrics + main worker (admin or sim queue)
 		errChCapTasks = 3 // metrics + main worker + asset worker
 	)
 	if queueType == workerQueueTypeTasks {

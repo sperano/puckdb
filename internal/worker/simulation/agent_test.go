@@ -53,7 +53,7 @@ func TestResolveProvider_RejectsBlank(t *testing.T) {
 func TestResolveProvider_RejectsUnknown(t *testing.T) {
 	_, err := resolveProvider("cohere")
 	require.Error(t, err)
-	assert.EqualError(t, err, `simulation: unknown provider "cohere" (expected anthropic, openai, ollama, google)`)
+	assert.EqualError(t, err, `simulation: unknown provider "cohere" (expected anthropic, openai, ollama, google, claude-code)`)
 }
 
 // Every name the shared parser accepts resolves to the same provider
@@ -147,6 +147,19 @@ func TestNewAgent_APIBaseOverridesProviderURL(t *testing.T) {
 	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
 	require.NoError(t, err)
 	require.NotNil(t, agent.Client)
+}
+
+// A claude-code agent runs its turns through the CLI, never an API
+// client, whatever provider configs exist.
+func TestNewAgent_ClaudeCodeRunsThroughTheCLI(t *testing.T) {
+	cfg := AgentConfig{Provider: "claude-code", Model: "sonnet"}
+	agent, err := NewAgent(1, cfg, defaultProviderConfigs(), 5)
+	require.NoError(t, err)
+	assert.Nil(t, agent.Client)
+	assert.Equal(t, claudeCodeLoop{runner: ExecClaudeCodeRunner{}, agentName: "agent-1", timeout: DefaultClaudeCodeTurnTimeout}, agent.loop)
+
+	_, err = NewAgent(1, AgentConfig{Provider: "claude-code", Model: "-x"}, defaultProviderConfigs(), 5)
+	require.ErrorIs(t, err, ErrInvalidClaudeCodeModel)
 }
 
 func TestNewAgent_RejectsUnknownProvider(t *testing.T) {

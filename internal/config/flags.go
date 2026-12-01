@@ -556,7 +556,7 @@ var PlayerLogsFlags = FlagGroup{
 // WorkerConcurrencyFlags defines Temporal worker concurrency flags.
 var WorkerConcurrencyFlags = FlagGroup{
 	Flags: []FlagDef{
-		{FlagWorkerQueue, "", DefaultWorkerQueue, "Task queue to poll: tasks, admin", false},
+		{FlagWorkerQueue, "", DefaultWorkerQueue, "Task queue to poll: tasks, admin, sim (claude-code simulation turns only)", false},
 		{FlagWorkerMaxWorkflowPollers, "", DefaultWorkerMaxWorkflowPollers, "Max concurrent workflow task pollers", false},
 		{FlagWorkerMaxActivityPollers, "", DefaultWorkerMaxActivityPollers, "Max concurrent activity task pollers", false},
 		{FlagWorkerMaxWorkflowExecution, "", DefaultWorkerMaxWorkflowExecution, "Max concurrent workflow task executions", false},
