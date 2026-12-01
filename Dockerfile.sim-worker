@@ -1,0 +1,67 @@
+# puckdb-sim-worker: the puckdb binary plus the Claude Code CLI, running
+# `puckdb worker --worker-queue=sim` (only the claude-code simulation turns
+# on the puckdb-sim-tasks queue).
+#
+# Licensing: the puckdb binary is GPL-3.0-or-later and its linked modules'
+# licenses are under /licenses, as in the main image. The `claude` CLI is NOT
+# free software: it is proprietary, (c) Anthropic PBC, bundled unmodified and
+# used under Anthropic's terms (https://code.claude.com/docs/en/legal-and-compliance);
+# its notice is under /licenses/claude-code. That is why the main `puckdb`
+# image (Dockerfile) never ships it. Do not publish this image publicly.
+#
+# Build: docker buildx build -f Dockerfile.sim-worker --platform linux/amd64,linux/arm64 .
+# Run: set CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) plus the
+# worker's usual PUCKDB_* database, Redis and Temporal settings.
+
+# Pinned Claude Code release (npm @anthropic-ai/claude-code).
+ARG CLAUDE_CODE_VERSION=2.1.330
+
+FROM golang:1.27-alpine AS build
+ARG TARGETARCH
+ARG VERSION
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN GOOS=linux GOARCH=${TARGETARCH} CGO_ENABLED=0 go build \
+    -ldflags "-s -w -X github.com/sperano/puckdb/internal/config.BuildNumber=${VERSION}"
+RUN GOOS=linux GOARCH=${TARGETARCH} CGO_ENABLED=0 sh scripts/collect-licenses.sh /licenses
+
+# Fetches the target platform's native (glibc) claude binary from npm; npm
+# checks the tarball against the registry's sha512 integrity. Runs on the
+# build platform: the binary is only unpacked here, never executed.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS claude
+ARG TARGETARCH
+ARG CLAUDE_CODE_VERSION
+WORKDIR /claude
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x64 ;; \
+      arm64) arch=arm64 ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    npm pack --cache /tmp/npm-cache --silent \
+      "@anthropic-ai/claude-code-linux-${arch}@${CLAUDE_CODE_VERSION}"; \
+    tar -xzf anthropic-ai-claude-code-linux-*.tgz; \
+    test -x package/claude
+
+# glibc base (the claude binary links libc only), CA certificates, /tmp and
+# the nonroot user (uid 65532).
+FROM gcr.io/distroless/base-debian12:nonroot
+COPY --from=build /src/puckdb /puckdb
+COPY --from=build /src/LICENSE /src/COPYRIGHT /licenses/puckdb/
+COPY --from=build /licenses /licenses
+COPY --from=claude /claude/package/claude /usr/local/bin/claude
+COPY --from=claude /claude/package/LICENSE.md /licenses/claude-code/LICENSE.md
+# Claude Code keeps its config under HOME (~/.claude.json, ~/.claude/): a
+# writable directory of the container's own, so nothing outlives the
+# container. The runner passes --no-session-persistence and
+# DISABLE_AUTOUPDATER=1, so no session transcript or update lands there.
+# With a read-only root filesystem, mount an emptyDir at /home/nonroot and /tmp.
+ENV HOME=/home/nonroot
+USER 65532:65532
+WORKDIR /home/nonroot
+EXPOSE 8788
+ENTRYPOINT ["/puckdb", "worker", "--worker-queue=sim"]
