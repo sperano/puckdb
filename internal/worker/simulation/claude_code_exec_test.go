@@ -244,6 +244,10 @@ func TestRedactCredential(t *testing.T) {
 	assert.Equal(t, "/h stays", redactCredential("/h stays", env))
 }
 
+// heartbeatTestTimeout bounds the fake CLI's wait for the first heartbeat,
+// so a runner that never heartbeats fails the test instead of hanging it.
+const heartbeatTestTimeout = 10 * time.Second
+
 // Inside an activity the runner heartbeats while the CLI runs: the fake
 // CLI waits for the first heartbeat before it answers, so the run ends
 // only once one was recorded.
@@ -262,7 +266,9 @@ echo '`+fakeClaudeSuccess+`'
 		}
 	})
 	run := func(ctx context.Context) (string, error) {
-		res, err := runner.Run(ctx, fakeRequest())
+		req := fakeRequest()
+		req.Timeout = heartbeatTestTimeout
+		res, err := runner.Run(ctx, req)
 		return res.Text, err
 	}
 	env.RegisterActivity(run)
