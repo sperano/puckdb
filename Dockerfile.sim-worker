@@ -7,7 +7,7 @@
 # free software: it is proprietary, (c) Anthropic PBC, bundled unmodified and
 # used under Anthropic's terms (https://code.claude.com/docs/en/legal-and-compliance);
 # its notice is under /licenses/claude-code. That is why the main `puckdb`
-# image (Dockerfile) never ships it. Do not publish this image publicly.
+# image (Dockerfile) never ships it.
 #
 # Build: docker buildx build -f Dockerfile.sim-worker --platform linux/amd64,linux/arm64 .
 # Run: set CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) plus the
