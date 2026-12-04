@@ -379,6 +379,10 @@ const (
 	gameLogCached
 )
 
+// savedGameLogDeleteTimeout bounds deleteSavedGameLog, which runs detached
+// from the activity's cancellation.
+const savedGameLogDeleteTimeout = 10 * time.Second
+
 // gameLogDownloadOptions controls download behavior.
 type gameLogDownloadOptions struct {
 	refresh bool // True if cached files for this season should be overwritten
@@ -450,7 +454,7 @@ func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.Player
 	if err := a.invalidateGameLogGob(ctx, gameLogRes); err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
 		err = fmt.Errorf("invalidate Redis cache after save: %w", err)
-		if delErr := resource.Delete(ctx, a.Storage, gameLogRes); delErr != nil {
+		if delErr := a.deleteSavedGameLog(ctx, gameLogRes); delErr != nil {
 			return errors.Join(err, fmt.Errorf("delete saved log: %w", delErr))
 		}
 		return err
@@ -465,6 +469,17 @@ func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.Player
 	metrics.IncDownload(core.PlayerGameLog, metrics.ResultMiss)
 
 	return nil
+}
+
+// deleteSavedGameLog removes a log saved by saveGameLog. It runs detached
+// from ctx's cancellation, bounded by savedGameLogDeleteTimeout, because the
+// failed invalidation it cleans up after is often ctx's own cancellation
+// (activity timeout or Temporal cancel), which would otherwise stop the
+// delete too and leave the new file taken as current with a stale gob entry.
+func (a *Activities) deleteSavedGameLog(ctx context.Context, gameLogRes resource.PlayerGameLog) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), savedGameLogDeleteTimeout)
+	defer cancel()
+	return resource.Delete(ctx, a.Storage, gameLogRes)
 }
 
 // invalidateGameLogGob removes a game log's Redis (gob) entry; no gob cache

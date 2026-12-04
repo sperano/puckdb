@@ -367,6 +367,39 @@ func TestDownloadPlayerGameLogJoinsFailedDeleteAfterFailedInvalidation(t *testin
 	require.EqualError(t, err, "invalidate Redis cache after save: redis down\ndelete saved log: disk gone")
 }
 
+// cancelCheckingDeleteStorage is onWriteStorage whose deletes, like
+// FSStorage's, refuse a cancelled context.
+type cancelCheckingDeleteStorage struct {
+	*onWriteStorage
+}
+
+func (s *cancelCheckingDeleteStorage) Delete(ctx context.Context, path string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.onWriteStorage.Delete(ctx, path)
+}
+
+func TestDownloadPlayerGameLogDeletesSavedLogWhenCancelledDuringWrite(t *testing.T) {
+	t.Parallel()
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The activity is cancelled while the log is written, so the
+	// invalidation after the write fails with the cancellation.
+	act, _ := gameLogConcurrentActivities(t, client, func(*Activities, *miniredis.Miniredis) { cancel() })
+	act.Storage = &cancelCheckingDeleteStorage{onWriteStorage: act.Storage.(*onWriteStorage)}
+
+	_, err := downloadTestGameLog(ctx, act, gameLogTestCurrent, false)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.EqualError(t, err, "invalidate Redis cache after save: context canceled")
+	assert.False(t, resource.Exists(context.Background(), act.Storage, gameLogTestRes(gameLogTestCurrent)),
+		"the saved log must be deleted even though the activity context is cancelled")
+}
+
 func TestDownloadPlayerGameLogReturnsStatError(t *testing.T) {
 	t.Parallel()
 	statErr := errors.New("disk gone")
