@@ -14,7 +14,7 @@
 # worker's usual PUCKDB_* database, Redis and Temporal settings.
 
 # Pinned Claude Code release (npm @anthropic-ai/claude-code).
-ARG CLAUDE_CODE_VERSION=2.1.330
+ARG CLAUDE_CODE_VERSION=2.1.337
 # Runtime user and group. The in-cluster rootless BuildKit builders cannot
 # create files owned by an ID above 64535 (wiki hollingsworth/buildkit-uid-range.md),
 # which rules out every distroless `nonroot` (65532) base; keep this at or
