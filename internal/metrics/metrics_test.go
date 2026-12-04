@@ -691,7 +691,7 @@ func TestStartWorkerServer_HealthOK(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 
-	go func() { done <- StartWorkerServer(ctx, addr, dataPath) }()
+	go func() { done <- StartWorkerServer(ctx, addr, dataPath, true) }()
 
 	waitForServer(t, addr)
 
@@ -726,7 +726,7 @@ func TestStartWorkerServer_HealthFailsForMissingDataPath(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 
-	go func() { done <- StartWorkerServer(ctx, addr, missingPath) }()
+	go func() { done <- StartWorkerServer(ctx, addr, missingPath, true) }()
 
 	// Can't use waitForServer because /health would fail — poll /metrics
 	// to detect readiness instead.
@@ -748,6 +748,24 @@ func TestStartWorkerServer_HealthFailsForMissingDataPath(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("StartWorkerServer did not return after context cancellation")
+	}
+}
+
+func TestStartWorkerServer_HealthSkipsUnusedDataPath(t *testing.T) {
+	addr := reservePort(t)
+	missingPath := filepath.Join(t.TempDir(), "does-not-exist")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+
+	go func() { done <- StartWorkerServer(ctx, addr, missingPath, false) }()
+
+	waitForServer(t, addr)
+	cancel()
+	select {
+	case err := <-done:
+		assert.NoError(t, err)
 	case <-time.After(15 * time.Second):
 		t.Fatal("StartWorkerServer did not return after context cancellation")
 	}

@@ -38,6 +38,12 @@ func TestWorkerErrChCap(t *testing.T) {
 	assert.Equal(t, 2, workerErrChCap(workerQueueTypeSim), "metrics + sim worker")
 }
 
+func TestWorkerNeedsDataPath(t *testing.T) {
+	assert.True(t, workerNeedsDataPath(workerQueueTypeTasks))
+	assert.True(t, workerNeedsDataPath(workerQueueTypeAdmin))
+	assert.False(t, workerNeedsDataPath(workerQueueTypeSim))
+}
+
 // The main, admin and asset workers are all built from workerOptions.
 // Not parallel: workerOptions reads the global viper.
 func TestWorkerOptions_ClassifyFailuresAndKeepHeartbeatDetails(t *testing.T) {
