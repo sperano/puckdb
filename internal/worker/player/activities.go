@@ -93,6 +93,12 @@ type Activities struct {
 	// totals follow the season; zero: a cached landing is never downloaded
 	// again.
 	LandingMaxAge time.Duration
+	// GameLogMaxAge is the age past which a cached player game log written
+	// before its season was over is downloaded again
+	// (--player-game-log-max-age), so the power-play points it alone carries
+	// follow the season; zero: a cached game log is never downloaded again
+	// (unless the workflow forces a refresh).
+	GameLogMaxAge time.Duration
 	// Manifests holds the durable player manifests and per-player errors of
 	// ProcessPlayers chains.
 	Manifests ProcessPlayersStore
@@ -379,52 +385,63 @@ type gameLogDownloadOptions struct {
 }
 
 // downloadPlayerGameLogToCache downloads a single player game log to cache.
+// A cached log is used as is unless opts.refresh forces a download or it is
+// stale (cachedGameLogState); a stale log whose download fails is kept, to
+// be retried on the next run.
 func (a *Activities) downloadPlayerGameLogToCache(ctx context.Context, playerID nhl.PlayerID, season nhl.Season, gameType nhl.GameType, opts gameLogDownloadOptions) (gameLogDownloadStatus, error) {
 	gameLogRes := resource.PlayerGameLog{PlayerID: playerID, Season: season, GameType: gameType}
-	fileExists := resource.Exists(ctx, a.Storage, gameLogRes)
-
-	if fileExists {
-		if !opts.refresh {
-			log.Debug().
-				Str("player_id", playerID.String()).
-				Str("season", season.String()).
-				Str("game_type", gameType.String()).
-				Msg("PlayerGameLog already cached")
-			metrics.IncDownload(core.PlayerGameLog, metrics.ResultHit)
-			return gameLogCached, nil
-		}
-
-		log.Debug().
-			Str("player_id", playerID.String()).
-			Str("season", season.String()).
-			Str("game_type", gameType.String()).
-			Msg("Refreshing cached player log")
+	cached, err := a.cachedGameLogState(ctx, gameLogRes)
+	if err != nil {
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
+		return gameLogCached, err
+	}
+	logEvent := func(msg string) {
+		log.Debug().Str("player_id", playerID.String()).Str("season", season.String()).
+			Str("game_type", gameType.String()).Msg(msg)
+	}
+	switch {
+	case cached == gameLogCurrent && !opts.refresh:
+		logEvent("PlayerGameLog already cached")
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultHit)
+		return gameLogCached, nil
+	case cached != gameLogAbsent:
+		logEvent("Refreshing cached player log")
 	}
 
 	gameLog, err := a.NHLClient.PlayerGameLog(ctx, playerID, season, gameType)
 	if err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
+		if cached == gameLogStale && !opts.refresh && ctx.Err() == nil {
+			log.Warn().Err(err).Str("player_id", playerID.String()).Str("season", season.String()).
+				Str("game_type", gameType.String()).Msg("Stale player game log refresh failed, using the cached log")
+			return gameLogCached, nil
+		}
 		return gameLogDownloaded, fmt.Errorf("download: %w", err)
 	}
 
+	return gameLogDownloaded, a.saveGameLog(ctx, gameLogRes, gameLog)
+}
+
+// saveGameLog writes a downloaded game log to the cache.
+func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.PlayerGameLog, gameLog *nhl.PlayerGameLog) error {
 	content, err := json.Marshal(gameLog)
 	if err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
-		return gameLogDownloaded, fmt.Errorf("marshal player %s season %s: %w", playerID, season, err)
+		return fmt.Errorf("marshal player %s season %s: %w", gameLogRes.PlayerID, gameLogRes.Season, err)
 	}
 
 	if err := resource.Write(ctx, a.Storage, gameLogRes, content); err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
-		return gameLogDownloaded, fmt.Errorf("save: %w", err)
+		return fmt.Errorf("save: %w", err)
 	}
 
 	log.Info().
-		Str("player_id", playerID.String()).
-		Str("season", season.String()).
-		Str("game_type", gameType.String()).
+		Str("player_id", gameLogRes.PlayerID.String()).
+		Str("season", gameLogRes.Season.String()).
+		Str("game_type", gameLogRes.GameType.String()).
 		Str("path", gameLogRes.Path()).
 		Msg("Saved player game log")
 	metrics.IncDownload(core.PlayerGameLog, metrics.ResultMiss)
 
-	return gameLogDownloaded, nil
+	return nil
 }

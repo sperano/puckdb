@@ -357,3 +357,36 @@ func TestMauriceMaxTokensDefaultIsServiceDefault(t *testing.T) {
 	v := boundViper(t, nil, &config.MauriceFlags)
 	assert.Equal(t, maurice.DefaultMaxTokens, v.GetInt(config.FlagMauriceMaxTokens))
 }
+
+func TestPlayerGameLogMaxAgeFrom(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		args []string
+		want time.Duration
+	}{
+		{"default", nil, 24 * time.Hour},
+		{"override", []string{"--player-game-log-max-age=6"}, 6 * time.Hour},
+		{"zero disables refresh", []string{"--player-game-log-max-age=0"}, 0},
+		{"maximum", []string{"--player-game-log-max-age=8760"}, 8760 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := playerGameLogMaxAgeFrom(boundViper(t, tc.args, &config.PlayerLogsFlags))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestPlayerGameLogMaxAgeFromRejectsOutOfRange(t *testing.T) {
+	t.Parallel()
+	for _, hours := range []string{"-1", "8761"} {
+		t.Run(hours, func(t *testing.T) {
+			t.Parallel()
+			_, err := playerGameLogMaxAgeFrom(boundViper(t,
+				[]string{"--player-game-log-max-age=" + hours}, &config.PlayerLogsFlags))
+			require.EqualError(t, err, "--player-game-log-max-age: "+hours+" hours is outside [0, 8760]")
+		})
+	}
+}

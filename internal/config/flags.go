@@ -271,6 +271,7 @@ const (
 const (
 	FlagPlayerLogsBatchSize        = "player-logs-batch-size"
 	FlagPlayerLogsBatchConcurrency = "player-logs-batch-concurrency"
+	FlagPlayerGameLogMaxAge        = "player-game-log-max-age"
 )
 
 // Download workflow flags
@@ -550,6 +551,7 @@ var PlayerLogsFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagPlayerLogsBatchSize, "", DefaultPlayerLogsBatchSize, "Number of players per batch when downloading game logs", false},
 		{FlagPlayerLogsBatchConcurrency, "", DefaultPlayerLogsBatchConcurrency, "Number of concurrent batches for player logs download", false},
+		{FlagPlayerGameLogMaxAge, "", DefaultPlayerGameLogMaxAge, "Hours before a cached NHL player game log (the only source of power-play points, game-winning and overtime goals) is downloaded again, unless it was written once its season was over (from July 1 of the season's end year); 0 never downloads a cached log again (except with --refresh-current-player-logs)", false},
 	},
 }
 

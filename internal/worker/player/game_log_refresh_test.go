@@ -1,0 +1,190 @@
+package player
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/sperano/nhl-api-go/nhl"
+	"github.com/sperano/puckdb/internal/resource"
+	"github.com/sperano/puckdb/internal/store"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	gameLogTestMaxAge = 24 * time.Hour
+	// cachedLogPPP and servedLogPPP tell the cached log from the one the NHL
+	// API serves now.
+	cachedLogPPP = 2
+	servedLogPPP = 11
+)
+
+var (
+	// gameLogTestNow is mid-season 2026-27.
+	gameLogTestNow     = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	gameLogTestCurrent = nhl.NewSeason(2026)
+	gameLogTestPast    = nhl.NewSeason(2025)
+)
+
+func gameLogTestRes(season nhl.Season) resource.PlayerGameLog {
+	return resource.PlayerGameLog{PlayerID: refreshTestPlayerID, Season: season, GameType: nhl.GameTypeRegularSeason}
+}
+
+// testGameLog is a one-game log with ppp power-play points.
+func testGameLog(season nhl.Season, ppp int) *nhl.PlayerGameLog {
+	return &nhl.PlayerGameLog{
+		Season:   season,
+		GameType: nhl.GameTypeRegularSeason,
+		GameLog:  []nhl.GameLog{{GameID: nhl.GameID(2026020001), HomeRoadFlag: nhl.HomeRoadHome, PowerPlayPoints: ppp}},
+	}
+}
+
+// cacheGameLog stores a log with ppp power-play points written at written.
+func cacheGameLog(t *testing.T, mem *store.MemStorage, season nhl.Season, ppp int, written time.Time) {
+	t.Helper()
+	data, err := json.Marshal(testGameLog(season, ppp))
+	require.NoError(t, err)
+	mem.SetFileWithTime(gameLogTestRes(season).Path(), data, written)
+}
+
+// cachedPPP reads the cached log's power-play points.
+func cachedPPP(t *testing.T, s store.Storage, season nhl.Season) int {
+	t.Helper()
+	gameLog, err := resource.ReadParsed(context.Background(), s, gameLogTestRes(season))
+	require.NoError(t, err)
+	require.Len(t, gameLog.GameLog, 1)
+	return gameLog.GameLog[0].PowerPlayPoints
+}
+
+func gameLogTestActivities(s store.Storage, client *MockNHLClient, maxAge time.Duration) *Activities {
+	return &Activities{
+		Storage:       s,
+		NHLClient:     client,
+		GameLogMaxAge: maxAge,
+		Now:           func() time.Time { return gameLogTestNow },
+	}
+}
+
+func downloadTestGameLog(ctx context.Context, act *Activities, season nhl.Season, refresh bool) (gameLogDownloadStatus, error) {
+	return act.downloadPlayerGameLogToCache(ctx, refreshTestPlayerID, season, nhl.GameTypeRegularSeason,
+		gameLogDownloadOptions{refresh: refresh})
+}
+
+func TestDownloadPlayerGameLogRedownloadsStaleLog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		season  nhl.Season
+		written time.Time
+	}{
+		{"current season older than max age", gameLogTestCurrent, gameLogTestNow.Add(-gameLogTestMaxAge)},
+		{"past season written the day before it was over", gameLogTestPast,
+			time.Date(2026, time.June, 30, 23, 59, 59, 0, time.UTC)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mem := store.NewMemStorage()
+			cacheGameLog(t, mem, tc.season, cachedLogPPP, tc.written)
+			client := &MockNHLClient{}
+			client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, tc.season, nhl.GameTypeRegularSeason).
+				Return(testGameLog(tc.season, servedLogPPP), nil)
+
+			status, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, gameLogTestMaxAge), tc.season, false)
+
+			require.NoError(t, err)
+			assert.Equal(t, gameLogDownloaded, status)
+			assert.Equal(t, servedLogPPP, cachedPPP(t, mem, tc.season))
+			client.AssertExpectations(t)
+		})
+	}
+}
+
+func TestDownloadPlayerGameLogKeepsCurrentLog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		season  nhl.Season
+		written time.Time
+		maxAge  time.Duration
+	}{
+		{"younger than max age", gameLogTestCurrent, gameLogTestNow.Add(-gameLogTestMaxAge + time.Second), gameLogTestMaxAge},
+		{"written when its season was over", gameLogTestPast, time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC), gameLogTestMaxAge},
+		{"max age zero", gameLogTestCurrent, gameLogTestNow.AddDate(0, -1, 0), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mem := store.NewMemStorage()
+			cacheGameLog(t, mem, tc.season, cachedLogPPP, tc.written)
+			client := &MockNHLClient{}
+
+			status, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, tc.maxAge), tc.season, false)
+
+			require.NoError(t, err)
+			assert.Equal(t, gameLogCached, status)
+			assert.Equal(t, cachedLogPPP, cachedPPP(t, mem, tc.season))
+			client.AssertNotCalled(t, "PlayerGameLog", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func TestDownloadPlayerGameLogKeepsStaleLogWhenRefreshFails(t *testing.T) {
+	t.Parallel()
+	mem := store.NewMemStorage()
+	cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, gameLogTestNow.Add(-gameLogTestMaxAge))
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(nil, errors.New("API timeout"))
+
+	status, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, gameLogTestMaxAge), gameLogTestCurrent, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, gameLogCached, status)
+	assert.Equal(t, cachedLogPPP, cachedPPP(t, mem, gameLogTestCurrent))
+	client.AssertExpectations(t)
+}
+
+func TestDownloadPlayerGameLogReturnsCancellationOfStaleRefresh(t *testing.T) {
+	t.Parallel()
+	mem := store.NewMemStorage()
+	cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, gameLogTestNow.Add(-gameLogTestMaxAge))
+	ctx, cancel := context.WithCancel(context.Background())
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Run(func(mock.Arguments) { cancel() }).Return(nil, context.Canceled)
+
+	_, err := downloadTestGameLog(ctx, gameLogTestActivities(mem, client, gameLogTestMaxAge), gameLogTestCurrent, false)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, cachedLogPPP, cachedPPP(t, mem, gameLogTestCurrent))
+}
+
+func TestDownloadPlayerGameLogReturnsFailedForcedRefresh(t *testing.T) {
+	t.Parallel()
+	mem := store.NewMemStorage()
+	cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, gameLogTestNow)
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(nil, errors.New("API timeout"))
+
+	_, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, gameLogTestMaxAge), gameLogTestCurrent, true)
+
+	require.EqualError(t, err, "download: API timeout")
+	assert.Equal(t, cachedLogPPP, cachedPPP(t, mem, gameLogTestCurrent))
+}
+
+func TestDownloadPlayerGameLogReturnsStatError(t *testing.T) {
+	t.Parallel()
+	statErr := errors.New("disk gone")
+	s := &statFailStorage{MemStorage: store.NewMemStorage(), statErr: statErr}
+	client := &MockNHLClient{}
+
+	_, err := downloadTestGameLog(context.Background(), gameLogTestActivities(s, client, gameLogTestMaxAge), gameLogTestCurrent, false)
+
+	require.ErrorIs(t, err, statErr)
+	assert.EqualError(t, err, "stat player 8478402 game log: disk gone")
+	client.AssertNotCalled(t, "PlayerGameLog", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
