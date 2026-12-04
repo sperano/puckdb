@@ -13,7 +13,8 @@ import (
 const (
 	// statusUnknown is a status column with no data behind it: the player
 	// is not in the league's imported Yahoo pool, or has no active injury
-	// or suspension event on record. It never means healthy.
+	// or suspension event on record, or (news_effective_from) that event
+	// has no effective date. It never means healthy.
 	statusUnknown = "unknown"
 	// statusNone is a Yahoo column of a player the league's pool lists
 	// with no status or injury note: Yahoo reports nothing wrong.
@@ -28,8 +29,8 @@ const playerStatusDescription = "Each row ends with the player's availability: y
 	"or suspension), news_report_status (confirmed, reported or rumor), news_duration (games:N, days:N, " +
 	"until_date:YYYY-MM-DD, season, indefinite, day_to_day, ... or unknown), news_effective_from and " +
 	"news_last_reported describe the player's latest active injury or suspension news event (get_player_news " +
-	"has its quotes). unknown means no data: the player is not in the pool, or has no such news event on record; " +
-	"it never means healthy."
+	"has its quotes). unknown means no data: the player is not in the pool, or has no such news event on record, " +
+	"or (news_effective_from only) the event gives no effective date; it never means healthy."
 
 // absenceEventTypes are the news event types that keep a player out.
 var absenceEventTypes = map[newsevent.Type]bool{newsevent.TypeInjury: true, newsevent.TypeSuspension: true}

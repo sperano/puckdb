@@ -231,4 +231,10 @@ func TestYahooRosterToolReportsQueryErrors(t *testing.T) {
 	assert.True(t, result.IsError)
 	assert.Equal(t, "query failed", resultText(t, result))
 	assert.Empty(t, q.latestCalls)
+
+	q = &teamRosterQueries{fakeYahooQueries: newFakeYahooQueries()}
+	q.lookupErr = errors.New("db down")
+	result = callTeamRosterTool(t, q)
+	assert.True(t, result.IsError)
+	assert.Equal(t, fmt.Sprintf("load league %d: db down", allowedLeagueID), resultText(t, result))
 }

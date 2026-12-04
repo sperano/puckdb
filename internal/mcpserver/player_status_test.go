@@ -45,6 +45,8 @@ const (
 	statusHealthyYahooID int32 = 6743
 	statusUnlistedNHLID  int64 = 8484000
 	statusUnlistedYahoo  int32 = 9100
+	// statusNoYahooNHLID has no Yahoo ID and no event of its own.
+	statusNoYahooNHLID int64 = 8484001
 )
 
 var (
@@ -52,6 +54,7 @@ var (
 	statusEffective  = time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	statusFirstNews  = time.Date(2026, time.November, 21, 15, 0, 0, 0, time.UTC)
 	statusLatestNews = time.Date(2026, time.November, 24, 18, 0, 0, 0, time.UTC)
+	statusLastNews   = time.Date(2026, time.November, 27, 9, 0, 0, 0, time.UTC)
 )
 
 // statusPoolRow is a pool row with Yahoo's status and note.
@@ -63,7 +66,7 @@ func statusPoolRow(yahooID int32, status, note string) sqlcdb.ListYahooLeaguePla
 }
 
 // statusEvent is an active news event stored under nhlID and yahooID
-// (0: none).
+// (0: none), first and last reported at first.
 func statusEvent(id, nhlID int64, yahooID int32, typ newsevent.Type, first time.Time) sqlcdb.NewsEvent {
 	return sqlcdb.NewsEvent{
 		ID: id, NhlPlayerID: pgtype.Int8{Int64: nhlID, Valid: nhlID != 0}, YahooPlayerID: pgtype.Int4{Int32: yahooID, Valid: yahooID != 0},
@@ -74,7 +77,8 @@ func statusEvent(id, nhlID int64, yahooID int32, typ newsevent.Type, first time.
 }
 
 // statusFixture is the standard status data: the injured player's
-// season-long injury (reported last, under the Yahoo ID only) supersedes
+// season-long injury (first reported last, under the Yahoo ID only, and
+// reported again later) supersedes
 // an older injury event in recency, and a trade event is no absence.
 func statusFixture() fakeStatusData {
 	older := statusEvent(1, statusInjuredNHLID, 0, newsevent.TypeInjury, statusFirstNews)
@@ -82,6 +86,7 @@ func statusFixture() fakeStatusData {
 	latest := statusEvent(2, 0, statusInjuredYahooID, newsevent.TypeInjury, statusLatestNews)
 	latest.DurationKind = string(newsevent.DurationSeason)
 	latest.EffectiveFrom = pgtype.Date{Time: statusEffective, Valid: true}
+	latest.LastReportedAt = pgtype.Timestamptz{Time: statusLastNews, Valid: true}
 	trade := statusEvent(3, statusHealthyNHLID, statusHealthyYahooID, newsevent.TypeTrade, statusLatestNews)
 	return fakeStatusData{
 		pool: []sqlcdb.ListYahooLeaguePlayersWithNHLRow{
@@ -98,7 +103,7 @@ var (
 	injuredStatus = playerStatus{
 		YahooStatus: "IR-LT", YahooInjuryNote: "Knee", YahooStatusAsOf: "2026-12-03",
 		NewsAbsence: "injury", NewsReportStatus: "confirmed", NewsDuration: "season",
-		NewsEffectiveFrom: "2026-11-20", NewsLastReported: "2026-11-24",
+		NewsEffectiveFrom: "2026-11-20", NewsLastReported: "2026-11-27",
 	}
 	healthyStatus = playerStatus{
 		YahooStatus: statusNone, YahooInjuryNote: statusNone, YahooStatusAsOf: "2026-12-03",
@@ -129,16 +134,18 @@ func TestPlayerStatusesTellInjuredHealthyAndUnknownApart(t *testing.T) {
 		{NHLPlayerID: statusInjuredNHLID, YahooPlayerID: int(statusInjuredYahooID)},
 		{NHLPlayerID: statusHealthyNHLID, YahooPlayerID: int(statusHealthyYahooID)},
 		{NHLPlayerID: statusUnlistedNHLID, YahooPlayerID: int(statusUnlistedYahoo)},
+		{NHLPlayerID: statusNoYahooNHLID},
 	}
 	statuses, err := loadPlayerStatuses(context.Background(), q, allowedLeagueKey, players)
 	require.NoError(t, err)
 
-	assert.Equal(t, injuredStatus, statuses.statusOf(players[0]))
+	assert.Equal(t, injuredStatus, statuses.statusOf(players[0]), "news_last_reported is the last report, not the first")
 	assert.Equal(t, healthyStatus, statuses.statusOf(players[1]), "a trade is no absence")
 	assert.Equal(t, unknownStatus, statuses.statusOf(players[2]))
+	assert.Equal(t, unknownStatus, statuses.statusOf(players[3]), "a zero Yahoo ID matches no NHL-only event")
 	assert.Equal(t, []string{allowedLeagueKey}, q.status.poolKeys)
 	assert.Equal(t, []sqlcdb.ListNewsEventsNearParams{{
-		NhlPlayerIds:   []int64{statusInjuredNHLID, statusHealthyNHLID, statusUnlistedNHLID},
+		NhlPlayerIds:   []int64{statusInjuredNHLID, statusHealthyNHLID, statusUnlistedNHLID, statusNoYahooNHLID},
 		YahooPlayerIds: []int32{statusInjuredYahooID, statusHealthyYahooID, statusUnlistedYahoo},
 		Since:          pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true},
 	}}, q.status.eventCalls)
