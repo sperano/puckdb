@@ -102,7 +102,7 @@ func runWorker(cmd *cobra.Command, _ []string) error {
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	startWorkerMetricsServer(ctx, errCh)
+	startWorkerMetricsServer(ctx, queueType, errCh)
 
 	pool, closePool, err := openWorkerPool(ctx)
 	if err != nil {
@@ -173,17 +173,24 @@ func workerErrChCap(queueType string) int {
 	return errChCapAdmin
 }
 
-// startWorkerMetricsServer starts the metrics HTTP server (health check
-// verifies JuiceFS mount). ctx carries SIGINT/SIGTERM so the server drains
-// in-flight requests on shutdown instead of being hard-killed.
-func startWorkerMetricsServer(ctx context.Context, errCh chan<- error) {
+// startWorkerMetricsServer starts the metrics HTTP server. Its health check
+// verifies the data mount only for queues that use it. ctx carries
+// SIGINT/SIGTERM so the server drains in-flight requests on shutdown instead
+// of being hard-killed.
+func startWorkerMetricsServer(ctx context.Context, queueType string, errCh chan<- error) {
 	metricsAddr := fmt.Sprintf(":%d", viper.GetInt(config.FlagWorkerPort))
 	dataPath := viper.GetString(config.FlagDataPath)
 	go func() {
-		if err := metrics.StartWorkerServer(ctx, metricsAddr, dataPath); err != nil {
+		if err := metrics.StartWorkerServer(ctx, metricsAddr, dataPath, workerNeedsDataPath(queueType)); err != nil {
 			errCh <- fmt.Errorf("metrics server: %w", err)
 		}
 	}()
+}
+
+// workerNeedsDataPath reports whether queueType runs activities backed by the
+// mounted data filesystem. The sim worker only uses PostgreSQL and Temporal.
+func workerNeedsDataPath(queueType string) bool {
+	return queueType != workerQueueTypeSim
 }
 
 // openWorkerPool opens the database pool shared by activities and registers

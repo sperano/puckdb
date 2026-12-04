@@ -186,12 +186,14 @@ func StartServer(ctx context.Context, addr string) {
 }
 
 // StartWorkerServer starts the Prometheus metrics HTTP server for the worker.
-// dataPath is the filesystem path to check in the health endpoint (e.g. JuiceFS mount).
+// When checkDataPath is true, dataPath is the filesystem path to check in the
+// health endpoint (e.g. a JuiceFS mount). Workers without filesystem-backed
+// activities set checkDataPath to false.
 // Blocks until ctx is canceled or the server fails to listen, then performs a
 // graceful shutdown bounded by shutdownTimeout. Returns the listen/serve error
 // so the caller (which runs Temporal in a peer goroutine) can terminate the
 // whole process on failure.
-func StartWorkerServer(ctx context.Context, addr, dataPath string) error {
+func StartWorkerServer(ctx context.Context, addr, dataPath string, checkDataPath bool) error {
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", HandlerFor(WorkerRegistry))
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
@@ -200,6 +202,12 @@ func StartWorkerServer(ctx context.Context, addr, dataPath string) error {
 	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		if !checkDataPath {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(r.Context(), healthCheckTimeout)
 		defer cancel()
 
