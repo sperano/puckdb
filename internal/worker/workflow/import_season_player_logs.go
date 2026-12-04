@@ -16,52 +16,93 @@ const playerGameLogBatchSize = 50
 // GroupImportPlayerLogs is the single progress group for ImportSeasonPlayerLogsV2Workflow.
 const GroupImportPlayerLogs = 0
 
-// NewImportSeasonPlayerLogsReport creates the progress report for a single season's player log import.
-func NewImportSeasonPlayerLogsReport(season nhl.SeasonInfo, playerCount int) *shared.ProgressReport {
+// NewImportSeasonPlayerLogsReport creates the progress report for a single
+// season's player log import, logCount being the game logs it imports
+// (ImportSeasonPlayerLogsInput.LogCount).
+func NewImportSeasonPlayerLogsReport(season nhl.SeasonInfo, logCount int) *shared.ProgressReport {
 	return &shared.ProgressReport{
-		Total: playerCount,
+		Total: logCount,
 		Groups: []shared.ProgressGroup{
-			{Header: fmt.Sprintf("Importing player logs for %s...", season.Label()), Bars: []shared.ProgressBar{{Total: playerCount}}},
+			{Header: fmt.Sprintf("Importing player logs for %s...", season.Label()), Bars: []shared.ProgressBar{{Total: logCount}}},
 		},
 	}
 }
 
 // ImportSeasonPlayerLogsInput is one season of ImportPlayerLogsWorkflow: the
-// season and its skater manifest (worknhl.SeasonSkaterManifest.PlayerIDs),
-// the same IDs the parent sized the season's bar from.
+// season and its skater manifest, the regular-season skaters
+// (worknhl.SeasonSkaterManifest.PlayerIDs) and the playoff skaters
+// (Playoffs.PlayerIDs), whose LogCount the parent sized the season's bar
+// from.
 type ImportSeasonPlayerLogsInput struct {
-	Season    nhl.SeasonInfo `json:"season"`
-	PlayerIDs []int64        `json:"playerIDs"`
+	Season           nhl.SeasonInfo `json:"season"`
+	PlayerIDs        []int64        `json:"playerIDs"`
+	PlayoffPlayerIDs []int64        `json:"playoffPlayerIDs,omitempty"`
 }
 
-// ImportSeasonPlayerLogsV2Workflow imports the game logs of every player in
-// input.PlayerIDs, each counted once on the season's bar, so the bar reaches
-// exactly the total the parent gave it.
+// LogCount is the number of game logs the season imports: one
+// regular-season log per player, one playoff log per playoff player.
+func (in ImportSeasonPlayerLogsInput) LogCount() int {
+	return len(in.PlayerIDs) + len(in.PlayoffPlayerIDs)
+}
+
+// ImportSeasonPlayerLogsV2Workflow imports the regular-season game log of
+// every player in input.PlayerIDs and the playoff game log of every player in
+// input.PlayoffPlayerIDs, each counted once on the season's bar, so the bar
+// reaches exactly the total the parent gave it.
 func ImportSeasonPlayerLogsV2Workflow(ctx workflow.Context, input ImportSeasonPlayerLogsInput) (core.OriginCounts, error) {
 	season := input.Season
 	workflow.GetLogger(ctx).Info("ImportSeasonPlayerLogsV2Workflow started",
 		"start_year", season.ID.StartYear(),
-		"players", len(input.PlayerIDs))
+		"players", len(input.PlayerIDs),
+		"playoff_players", len(input.PlayoffPlayerIDs))
 
 	dayConcurrency, err := shared.SnapshotConfigInt(ctx, nil, shared.DayConcurrencyParam, nil)
 	if err != nil {
 		return nil, err
 	}
 	ctx = workflow.WithActivityOptions(ctx, shared.DefaultActivityOptions())
-	return importSeasonPlayerLogBatches(ctx, season, input.PlayerIDs, dayConcurrency)
+	return importSeasonPlayerLogBatches(ctx, input, dayConcurrency)
 }
 
-// importSeasonPlayerLogBatches imports playerIDs' game logs in batches of
-// playerGameLogBatchSize under a one-bar tracker sized len(playerIDs).
-func importSeasonPlayerLogBatches(ctx workflow.Context, season nhl.SeasonInfo, playerIDs []int64, concurrency int) (core.OriginCounts, error) {
+// seasonLogBatches splits a season's regular-season and playoff players into
+// batches of playerGameLogBatchSize: pool item i is a regular-season batch
+// below regular.Count(), a playoff batch from there.
+type seasonLogBatches struct {
+	regular, playoffs shared.Batches[int64]
+}
+
+func newSeasonLogBatches(input ImportSeasonPlayerLogsInput) seasonLogBatches {
+	return seasonLogBatches{
+		regular:  shared.NewBatches(input.PlayerIDs, playerGameLogBatchSize),
+		playoffs: shared.NewBatches(input.PlayoffPlayerIDs, playerGameLogBatchSize),
+	}
+}
+
+func (b seasonLogBatches) count() int { return b.regular.Count() + b.playoffs.Count() }
+
+// input is pool item i's ImportPlayerGameLogsBatch input.
+func (b seasonLogBatches) input(season nhl.Season, i int) worknhl.ImportPlayerGameLogsBatchInput {
+	if i < b.regular.Count() {
+		return worknhl.ImportPlayerGameLogsBatchInput{Season: season, PlayerIDs: b.regular.Batch(i)}
+	}
+	return worknhl.ImportPlayerGameLogsBatchInput{
+		Season: season, PlayerIDs: b.playoffs.Batch(i - b.regular.Count()), Playoffs: true,
+	}
+}
+
+// importSeasonPlayerLogBatches imports the season's game logs in batches of
+// playerGameLogBatchSize under a one-bar tracker sized input.LogCount().
+func importSeasonPlayerLogBatches(ctx workflow.Context, input ImportSeasonPlayerLogsInput, concurrency int) (core.OriginCounts, error) {
 	logger := workflow.GetLogger(ctx)
-	if len(playerIDs) == 0 {
+	season := input.Season
+	logCount := input.LogCount()
+	if logCount == 0 {
 		logger.Info("No players found for season", "start_year", season.ID.StartYear())
 		return nil, nil
 	}
 
-	batches := shared.NewBatches(playerIDs, playerGameLogBatchSize)
-	tracker, err := shared.InitTracker(ctx, NewImportSeasonPlayerLogsReport(season, len(playerIDs)))
+	batches := newSeasonLogBatches(input)
+	tracker, err := shared.InitTracker(ctx, NewImportSeasonPlayerLogsReport(season, logCount))
 	if err != nil {
 		return nil, err
 	}
@@ -69,28 +110,28 @@ func importSeasonPlayerLogBatches(ctx workflow.Context, season nhl.SeasonInfo, p
 
 	logger.Info("Importing player game logs",
 		"start_year", season.ID.StartYear(),
-		"player_count", len(playerIDs),
-		"batches", batches.Count(),
+		"player_count", len(input.PlayerIDs),
+		"playoff_player_count", len(input.PlayoffPlayerIDs),
+		"batches", batches.count(),
 		"concurrency", concurrency)
 
 	var ia *worknhl.ImportActivities
 	totals := seasonPlayerLogTotals{origins: core.OriginCounts{}}
 	err = tracker.RunWorkerPool(ctx, shared.PoolOptions{
-		Total: batches.Count(), Concurrency: concurrency,
-		Progress: batches.ItemProgress(shared.BarRef{Group: GroupImportPlayerLogs}),
-		Start: func(activityCtx workflow.Context, i int) workflow.Future {
-			input := worknhl.ImportPlayerGameLogsBatchInput{
-				Season:    season.ID,
-				PlayerIDs: batches.Batch(i),
-			}
-			return workflow.ExecuteActivity(activityCtx, ia.ImportPlayerGameLogsBatch, input)
+		Total: batches.count(), Concurrency: concurrency,
+		Progress: shared.SingleBar{
+			Bar:       shared.BarRef{Group: GroupImportPlayerLogs},
+			Increment: func(i int) int { return len(batches.input(season.ID, i).PlayerIDs) },
 		},
-		Handle: func(resultCtx workflow.Context, _ int, f workflow.Future) error {
+		Start: func(activityCtx workflow.Context, i int) workflow.Future {
+			return workflow.ExecuteActivity(activityCtx, ia.ImportPlayerGameLogsBatch, batches.input(season.ID, i))
+		},
+		Handle: func(resultCtx workflow.Context, i int, f workflow.Future) error {
 			var batchResult worknhl.ImportPlayerGameLogsBatchResult
 			if err := f.Get(resultCtx, &batchResult); err != nil {
 				return err
 			}
-			totals.add(batchResult)
+			totals.add(batchResult, batches.input(season.ID, i).Playoffs)
 			return nil
 		},
 	})
@@ -99,40 +140,71 @@ func importSeasonPlayerLogBatches(ctx workflow.Context, season nhl.SeasonInfo, p
 	}
 
 	tracker.CompleteGroup(ctx, GroupImportPlayerLogs,
-		totals.summary(len(playerIDs), tracker.GetElapsed(ctx, GroupImportPlayerLogs)))
-	logger.Info("Imported season player logs",
-		"start_year", season.ID.StartYear(),
-		"players", len(playerIDs),
-		"imported", totals.imported,
-		"without_log", totals.withoutLog,
-		"unreadable", totals.unreadable)
+		totals.summary(input, tracker.GetElapsed(ctx, GroupImportPlayerLogs)))
+	totals.log(ctx, input)
 	return totals.origins, nil
 }
 
-// seasonPlayerLogTotals sums one season's ImportPlayerGameLogsBatch results.
-type seasonPlayerLogTotals struct {
-	origins    core.OriginCounts
+// logTypeTotals sums one game type's ImportPlayerGameLogsBatch results.
+type logTypeTotals struct {
 	imported   int
 	withoutLog int
 	unreadable int
 }
 
-func (t *seasonPlayerLogTotals) add(r worknhl.ImportPlayerGameLogsBatchResult) {
+// seasonPlayerLogTotals sums one season's ImportPlayerGameLogsBatch results,
+// regular-season and playoff logs apart.
+type seasonPlayerLogTotals struct {
+	origins  core.OriginCounts
+	regular  logTypeTotals
+	playoffs logTypeTotals
+}
+
+func (t *seasonPlayerLogTotals) add(r worknhl.ImportPlayerGameLogsBatchResult, playoffs bool) {
 	t.origins.Add(r.Origins)
-	t.imported += r.PlayersProcessed
-	t.withoutLog += r.PlayersWithoutLog
-	t.unreadable += r.PlayersUnreadable
+	typed := &t.regular
+	if playoffs {
+		typed = &t.playoffs
+	}
+	typed.imported += r.PlayersProcessed
+	typed.withoutLog += r.PlayersWithoutLog
+	typed.unreadable += r.PlayersUnreadable
+}
+
+// log logs the season's totals.
+func (t *seasonPlayerLogTotals) log(ctx workflow.Context, input ImportSeasonPlayerLogsInput) {
+	workflow.GetLogger(ctx).Info("Imported season player logs",
+		"start_year", input.Season.ID.StartYear(),
+		"players", len(input.PlayerIDs),
+		"imported", t.regular.imported,
+		"without_log", t.regular.withoutLog,
+		"unreadable", t.regular.unreadable,
+		"playoff_players", len(input.PlayoffPlayerIDs),
+		"playoff_imported", t.playoffs.imported,
+		"playoff_without_log", t.playoffs.withoutLog,
+		"playoff_unreadable", t.playoffs.unreadable)
 }
 
 // summary is the season group's completion message: how many of the
-// players had a log imported, and why the others did not.
-func (t *seasonPlayerLogTotals) summary(players int, elapsed string) string {
-	msg := fmt.Sprintf("Imported game logs for %d of %d players in %s.", t.imported, players, elapsed)
-	if t.withoutLog > 0 {
-		msg += fmt.Sprintf(" %d had no cached log.", t.withoutLog)
+// players had a log imported, and why the others did not. Playoff logs are
+// reported only for a season with playoff players.
+func (t *seasonPlayerLogTotals) summary(input ImportSeasonPlayerLogsInput, elapsed string) string {
+	msg := fmt.Sprintf("Imported game logs for %d of %d players", t.regular.imported, len(input.PlayerIDs))
+	if n := len(input.PlayoffPlayerIDs); n > 0 {
+		msg += fmt.Sprintf(" and playoff game logs for %d of %d playoff players", t.playoffs.imported, n)
 	}
-	if t.unreadable > 0 {
-		msg += fmt.Sprintf(" %d logs were unreadable.", t.unreadable)
+	msg += fmt.Sprintf(" in %s.", elapsed)
+	if t.regular.withoutLog > 0 {
+		msg += fmt.Sprintf(" %d had no cached log.", t.regular.withoutLog)
+	}
+	if t.regular.unreadable > 0 {
+		msg += fmt.Sprintf(" %d logs were unreadable.", t.regular.unreadable)
+	}
+	if t.playoffs.withoutLog > 0 {
+		msg += fmt.Sprintf(" %d had no cached playoff log.", t.playoffs.withoutLog)
+	}
+	if t.playoffs.unreadable > 0 {
+		msg += fmt.Sprintf(" %d playoff logs were unreadable.", t.playoffs.unreadable)
 	}
 	return msg
 }

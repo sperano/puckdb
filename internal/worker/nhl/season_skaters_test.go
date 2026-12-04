@@ -105,3 +105,96 @@ func TestCollectSeasonSkatersCompleteCache(t *testing.T) {
 	assert.Equal(t, []int64{10}, manifest.PlayerIDs)
 	assert.False(t, manifest.Incomplete())
 }
+
+// testPlayoffSeason is the season collectSkaters scans.
+const testPlayoffSeason = 2023
+
+// seedPlayoffClubSchedule caches a team's club schedule of testPlayoffSeason.
+func seedPlayoffClubSchedule(t *testing.T, mem *store.MemStorage, team string, games ...nhlapi.ScheduleGame) {
+	t.Helper()
+	require.NoError(t, resource.WriteParsed(context.Background(), mem,
+		resource.ClubScheduleSeason{Season: nhlapi.NewSeason(testPlayoffSeason), TeamAbbrev: team},
+		&nhlapi.TeamScheduleResponse{Games: games}))
+}
+
+// TestCollectSeasonSkatersListsPlayoffSkaters: the playoff skaters come from
+// the final playoff games of the club schedules (a game listed by both
+// teams scanned once, a regular-season or unfinished playoff game not at
+// all), each listed once, in order, goalies not; a final playoff game
+// without a cached boxscore is counted.
+func TestCollectSeasonSkatersListsPlayoffSkaters(t *testing.T) {
+	mem := store.NewMemStorage()
+	day := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
+	regular := nhlapi.GameID(2023020001)
+	seedSchedule(t, mem, day, regular)
+	seedTeams(t, mem, resource.Boxscore{Date: day, GameID: regular},
+		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(10), skater(20)}}, nhlapi.TeamPlayerStats{})
+
+	const round1, round2, missing, future = 2023030111, 2023030121, 2023030112, 2023030113
+	seedPlayoffClubSchedule(t, mem, "TOR",
+		scheduleGame(2023020002, nhlapi.GameTypeRegularSeason, nhlapi.GameStateOff, "TOR", "BOS", "2024-01-16"),
+		scheduleGame(round1, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-20"),
+		scheduleGame(missing, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "BOS", "TOR", "2024-04-22"),
+		scheduleGame(future, nhlapi.GameTypePlayoffs, nhlapi.GameStateFuture, "TOR", "BOS", "2024-04-24"))
+	seedPlayoffClubSchedule(t, mem, "BOS",
+		scheduleGame(round1, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-20"),
+		scheduleGame(round2, nhlapi.GameTypePlayoffs, nhlapi.GameStateFinal, "BOS", "FLA", "2024-05-06"))
+	seedTeams(t, mem, resource.Boxscore{Date: time.Date(2024, 4, 20, 0, 0, 0, 0, time.UTC), GameID: round1},
+		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(50), skater(20)}, Goalies: []nhlapi.GoalieStats{{PlayerID: 91}}},
+		nhlapi.TeamPlayerStats{Defense: []nhlapi.SkaterStats{skater(40)}})
+	seedTeams(t, mem, resource.Boxscore{Date: time.Date(2024, 5, 6, 0, 0, 0, 0, time.UTC), GameID: round2},
+		nhlapi.TeamPlayerStats{Defense: []nhlapi.SkaterStats{skater(50)}}, nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(60)}})
+
+	manifest := collectSkaters(t, mem, day, day)
+
+	assert.Equal(t, SeasonSkaterManifest{
+		PlayerIDs: []int64{10, 20},
+		Playoffs:  PlayoffSkaters{PlayerIDs: []int64{20, 40, 50, 60}, MissingBoxscores: 1},
+	}, manifest)
+	assert.True(t, manifest.Incomplete())
+}
+
+// TestCollectSeasonSkatersUnreadableClubSchedule: club schedules that
+// cannot be read list no playoff skater and mark the scan incomplete, while
+// the regular-season skaters are still listed.
+func TestCollectSeasonSkatersUnreadableClubSchedule(t *testing.T) {
+	mem := store.NewMemStorage()
+	day := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
+	game := nhlapi.GameID(2023020001)
+	seedSchedule(t, mem, day, game)
+	seedTeams(t, mem, resource.Boxscore{Date: day, GameID: game},
+		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(10)}}, nhlapi.TeamPlayerStats{})
+	require.NoError(t, mem.Write(context.Background(),
+		resource.ClubScheduleSeason{Season: nhlapi.NewSeason(testPlayoffSeason), TeamAbbrev: "TOR"}.Path(), []byte("{not json")))
+
+	manifest := collectSkaters(t, mem, day, day)
+
+	assert.Equal(t, SeasonSkaterManifest{
+		PlayerIDs: []int64{10},
+		Playoffs:  PlayoffSkaters{UnreadableSchedules: true},
+	}, manifest)
+	assert.True(t, manifest.Incomplete())
+}
+
+// TestCollectPlayoffSkatersActivity: the fetch's activity lists the same
+// playoff skaters as the import's scan, without the regular season.
+func TestCollectPlayoffSkatersActivity(t *testing.T) {
+	mem := store.NewMemStorage()
+	const game = 2023030111
+	seedPlayoffClubSchedule(t, mem, "TOR",
+		scheduleGame(game, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-20"))
+	seedTeams(t, mem, resource.Boxscore{Date: time.Date(2024, 4, 20, 0, 0, 0, 0, time.UTC), GameID: game},
+		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(30), skater(10)}}, nhlapi.TeamPlayerStats{})
+
+	var ts testsuite.WorkflowTestSuite
+	env := ts.NewTestActivityEnvironment()
+	act := &ImportActivities{Storage: mem, GobCache: cache.NewGobCache(nil)}
+	env.RegisterActivity(act.CollectPlayoffSkaters)
+	future, err := env.ExecuteActivity(act.CollectPlayoffSkaters, CollectPlayoffSkatersInput{StartYear: testPlayoffSeason})
+	require.NoError(t, err)
+	var skaters PlayoffSkaters
+	require.NoError(t, future.Get(&skaters))
+
+	assert.Equal(t, PlayoffSkaters{PlayerIDs: []int64{10, 30}}, skaters)
+	assert.False(t, skaters.Incomplete())
+}
