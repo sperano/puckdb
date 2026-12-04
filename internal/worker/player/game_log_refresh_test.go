@@ -7,7 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"github.com/sperano/nhl-api-go/nhl"
+	"github.com/sperano/puckdb/internal/cache"
+	"github.com/sperano/puckdb/internal/core"
+	"github.com/sperano/puckdb/internal/fixtures/metricsfixtures"
+	"github.com/sperano/puckdb/internal/metrics"
 	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/store"
 	"github.com/stretchr/testify/assert"
@@ -164,16 +170,95 @@ func TestDownloadPlayerGameLogReturnsCancellationOfStaleRefresh(t *testing.T) {
 
 func TestDownloadPlayerGameLogReturnsFailedForcedRefresh(t *testing.T) {
 	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		written time.Time
+	}{
+		{"current log", gameLogTestNow},
+		{"stale log", gameLogTestNow.Add(-gameLogTestMaxAge)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mem := store.NewMemStorage()
+			cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, tc.written)
+			client := &MockNHLClient{}
+			client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+				Return(nil, errors.New("API timeout"))
+
+			_, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, gameLogTestMaxAge), gameLogTestCurrent, true)
+
+			require.EqualError(t, err, "download: API timeout")
+			assert.Equal(t, cachedLogPPP, cachedPPP(t, mem, gameLogTestCurrent))
+		})
+	}
+}
+
+// TestDownloadPlayerGameLogCountsKeptStaleLogAsHit is not parallel: it
+// compares the process-global download counter before and after.
+func TestDownloadPlayerGameLogCountsKeptStaleLogAsHit(t *testing.T) {
 	mem := store.NewMemStorage()
-	cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, gameLogTestNow)
+	cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, gameLogTestNow.Add(-gameLogTestMaxAge))
 	client := &MockNHLClient{}
 	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
 		Return(nil, errors.New("API timeout"))
+	hits := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultHit)
+	errs := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError)
 
-	_, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, gameLogTestMaxAge), gameLogTestCurrent, true)
+	_, err := downloadTestGameLog(context.Background(), gameLogTestActivities(mem, client, gameLogTestMaxAge), gameLogTestCurrent, false)
 
-	require.EqualError(t, err, "download: API timeout")
-	assert.Equal(t, cachedLogPPP, cachedPPP(t, mem, gameLogTestCurrent))
+	require.NoError(t, err)
+	assert.Equal(t, hits+1, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultHit))
+	assert.Equal(t, errs, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError))
+}
+
+// gameLogGobActivities returns activities whose gob cache is a miniredis
+// server, primed with the cached log's power-play points through a read.
+func gameLogGobActivities(t *testing.T, client *MockNHLClient) (*Activities, *miniredis.Miniredis) {
+	t.Helper()
+	mem := store.NewMemStorage()
+	cacheGameLog(t, mem, gameLogTestCurrent, cachedLogPPP, gameLogTestNow.Add(-gameLogTestMaxAge))
+	server := miniredis.RunT(t)
+	act := gameLogTestActivities(mem, client, gameLogTestMaxAge)
+	act.GobCache = cache.NewGobCache(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	require.Equal(t, cachedLogPPP, gobCachedPPP(t, act))
+	return act, server
+}
+
+// gobCachedPPP reads the log's power-play points the way the import does.
+func gobCachedPPP(t *testing.T, act *Activities) int {
+	t.Helper()
+	gameLog, _, err := act.GobCache.ReadParsedCached(context.Background(), act.Storage, gameLogTestRes(gameLogTestCurrent))
+	require.NoError(t, err)
+	require.Len(t, gameLog.GameLog, 1)
+	return gameLog.GameLog[0].PowerPlayPoints
+}
+
+func TestDownloadPlayerGameLogRefreshInvalidatesGobCache(t *testing.T) {
+	t.Parallel()
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
+	act, _ := gameLogGobActivities(t, client)
+
+	status, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, gameLogDownloaded, status)
+	assert.Equal(t, servedLogPPP, gobCachedPPP(t, act))
+}
+
+func TestDownloadPlayerGameLogKeepsFileWhenGobInvalidationFails(t *testing.T) {
+	t.Parallel()
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
+	act, server := gameLogGobActivities(t, client)
+	server.SetError("redis down")
+
+	_, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
+
+	require.EqualError(t, err, "invalidate Redis cache: redis down")
+	assert.Equal(t, cachedLogPPP, cachedPPP(t, act.Storage, gameLogTestCurrent))
 }
 
 func TestDownloadPlayerGameLogReturnsStatError(t *testing.T) {

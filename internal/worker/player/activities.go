@@ -386,8 +386,9 @@ type gameLogDownloadOptions struct {
 
 // downloadPlayerGameLogToCache downloads a single player game log to cache.
 // A cached log is used as is unless opts.refresh forces a download or it is
-// stale (cachedGameLogState); a stale log whose download fails is kept, to
-// be retried on the next run.
+// stale (cachedGameLogState). When the download of a stale log fails, the
+// log is kept (counted as a cache hit) and retried on the next run, except
+// for a forced refresh or a cancelled context, which return the error.
 func (a *Activities) downloadPlayerGameLogToCache(ctx context.Context, playerID nhl.PlayerID, season nhl.Season, gameType nhl.GameType, opts gameLogDownloadOptions) (gameLogDownloadStatus, error) {
 	gameLogRes := resource.PlayerGameLog{PlayerID: playerID, Season: season, GameType: gameType}
 	cached, err := a.cachedGameLogState(ctx, gameLogRes)
@@ -410,19 +411,23 @@ func (a *Activities) downloadPlayerGameLogToCache(ctx context.Context, playerID 
 
 	gameLog, err := a.NHLClient.PlayerGameLog(ctx, playerID, season, gameType)
 	if err != nil {
-		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
 		if cached == gameLogStale && !opts.refresh && ctx.Err() == nil {
 			log.Warn().Err(err).Str("player_id", playerID.String()).Str("season", season.String()).
 				Str("game_type", gameType.String()).Msg("Stale player game log refresh failed, using the cached log")
+			metrics.IncDownload(core.PlayerGameLog, metrics.ResultHit)
 			return gameLogCached, nil
 		}
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
 		return gameLogDownloaded, fmt.Errorf("download: %w", err)
 	}
 
 	return gameLogDownloaded, a.saveGameLog(ctx, gameLogRes, gameLog)
 }
 
-// saveGameLog writes a downloaded game log to the cache.
+// saveGameLog writes a downloaded game log to the cache. Its Redis (gob)
+// entry is removed first, so the import reads the new file rather than the
+// replaced log until the entry's TTL; when that removal fails, the error is
+// returned and the cached file is left unchanged.
 func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.PlayerGameLog, gameLog *nhl.PlayerGameLog) error {
 	content, err := json.Marshal(gameLog)
 	if err != nil {
@@ -430,6 +435,10 @@ func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.Player
 		return fmt.Errorf("marshal player %s season %s: %w", gameLogRes.PlayerID, gameLogRes.Season, err)
 	}
 
+	if err := a.GobCache.Delete(ctx, core.RedisKey(gameLogRes)); err != nil && !errors.Is(err, cache.ErrNilCache) {
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
+		return fmt.Errorf("invalidate Redis cache: %w", err)
+	}
 	if err := resource.Write(ctx, a.Storage, gameLogRes, content); err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
 		return fmt.Errorf("save: %w", err)
