@@ -247,18 +247,79 @@ func TestDownloadPlayerGameLogRefreshInvalidatesGobCache(t *testing.T) {
 	assert.Equal(t, servedLogPPP, gobCachedPPP(t, act))
 }
 
+// Not parallel: it reads the process-wide download counters.
 func TestDownloadPlayerGameLogKeepsFileWhenGobInvalidationFails(t *testing.T) {
-	t.Parallel()
 	client := &MockNHLClient{}
 	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
 		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
 	act, server := gameLogGobActivities(t, client)
 	server.SetError("redis down")
+	errs := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError)
 
 	_, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
 
 	require.EqualError(t, err, "invalidate Redis cache: redis down")
 	assert.Equal(t, cachedLogPPP, cachedPPP(t, act.Storage, gameLogTestCurrent))
+	assert.Equal(t, errs+1, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError))
+}
+
+// onWriteStorage runs beforeWrite before each write, standing in for what
+// another process does while the log is being replaced.
+type onWriteStorage struct {
+	*store.MemStorage
+	beforeWrite func()
+}
+
+func (s *onWriteStorage) Write(ctx context.Context, path string, data []byte) error {
+	s.beforeWrite()
+	return s.MemStorage.Write(ctx, path, data)
+}
+
+// gameLogConcurrentActivities is gameLogGobActivities over a storage whose
+// writes first run beforeWrite(act, server).
+func gameLogConcurrentActivities(t *testing.T, client *MockNHLClient, beforeWrite func(*Activities, *miniredis.Miniredis)) (*Activities, *miniredis.Miniredis) {
+	t.Helper()
+	act, server := gameLogGobActivities(t, client)
+	s := &onWriteStorage{MemStorage: act.Storage.(*store.MemStorage)}
+	s.beforeWrite = func() { beforeWrite(act, server) }
+	act.Storage = s
+	return act, server
+}
+
+func TestDownloadPlayerGameLogRefreshInvalidatesGobRepopulatedDuringWrite(t *testing.T) {
+	t.Parallel()
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
+	// A concurrent import misses Redis after the first invalidation and
+	// caches the old file again before it is replaced.
+	act, _ := gameLogConcurrentActivities(t, client, func(act *Activities, _ *miniredis.Miniredis) {
+		require.Equal(t, cachedLogPPP, gobCachedPPP(t, act))
+	})
+
+	_, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, servedLogPPP, gobCachedPPP(t, act))
+}
+
+// Not parallel: it reads the process-wide download counters.
+func TestDownloadPlayerGameLogReturnsFailedInvalidationAfterWrite(t *testing.T) {
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
+	act, _ := gameLogConcurrentActivities(t, client, func(_ *Activities, server *miniredis.Miniredis) {
+		server.SetError("redis down")
+	})
+	errs := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError)
+	misses := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultMiss)
+
+	_, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
+
+	require.EqualError(t, err, "invalidate Redis cache after save: redis down")
+	assert.Equal(t, servedLogPPP, cachedPPP(t, act.Storage, gameLogTestCurrent))
+	assert.Equal(t, errs+1, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError))
+	assert.Equal(t, misses, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultMiss))
 }
 
 func TestDownloadPlayerGameLogReturnsStatError(t *testing.T) {
