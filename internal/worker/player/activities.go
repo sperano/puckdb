@@ -93,6 +93,12 @@ type Activities struct {
 	// totals follow the season; zero: a cached landing is never downloaded
 	// again.
 	LandingMaxAge time.Duration
+	// GameLogMaxAge is the age past which a cached player game log written
+	// before its season was over is downloaded again
+	// (--player-game-log-max-age), so the power-play points it alone carries
+	// follow the season; zero: a cached game log is never downloaded again
+	// (unless the workflow forces a refresh).
+	GameLogMaxAge time.Duration
 	// Manifests holds the durable player manifests and per-player errors of
 	// ProcessPlayers chains.
 	Manifests ProcessPlayersStore
@@ -373,58 +379,114 @@ const (
 	gameLogCached
 )
 
+// savedGameLogDeleteTimeout bounds deleteSavedGameLog, which runs detached
+// from the activity's cancellation.
+const savedGameLogDeleteTimeout = 10 * time.Second
+
 // gameLogDownloadOptions controls download behavior.
 type gameLogDownloadOptions struct {
 	refresh bool // True if cached files for this season should be overwritten
 }
 
 // downloadPlayerGameLogToCache downloads a single player game log to cache.
+// A cached log is used as is unless opts.refresh forces a download or it is
+// stale (cachedGameLogState). When the download of a stale log fails, the
+// log is kept (counted as a cache hit) and retried on the next run, except
+// for a forced refresh or a cancelled context, which return the error.
 func (a *Activities) downloadPlayerGameLogToCache(ctx context.Context, playerID nhl.PlayerID, season nhl.Season, gameType nhl.GameType, opts gameLogDownloadOptions) (gameLogDownloadStatus, error) {
 	gameLogRes := resource.PlayerGameLog{PlayerID: playerID, Season: season, GameType: gameType}
-	fileExists := resource.Exists(ctx, a.Storage, gameLogRes)
-
-	if fileExists {
-		if !opts.refresh {
-			log.Debug().
-				Str("player_id", playerID.String()).
-				Str("season", season.String()).
-				Str("game_type", gameType.String()).
-				Msg("PlayerGameLog already cached")
-			metrics.IncDownload(core.PlayerGameLog, metrics.ResultHit)
-			return gameLogCached, nil
-		}
-
-		log.Debug().
-			Str("player_id", playerID.String()).
-			Str("season", season.String()).
-			Str("game_type", gameType.String()).
-			Msg("Refreshing cached player log")
+	cached, err := a.cachedGameLogState(ctx, gameLogRes)
+	if err != nil {
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
+		return gameLogCached, err
+	}
+	logEvent := func(msg string) {
+		log.Debug().Str("player_id", playerID.String()).Str("season", season.String()).
+			Str("game_type", gameType.String()).Msg(msg)
+	}
+	switch {
+	case cached == gameLogCurrent && !opts.refresh:
+		logEvent("PlayerGameLog already cached")
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultHit)
+		return gameLogCached, nil
+	case cached != gameLogAbsent:
+		logEvent("Refreshing cached player log")
 	}
 
 	gameLog, err := a.NHLClient.PlayerGameLog(ctx, playerID, season, gameType)
 	if err != nil {
+		if cached == gameLogStale && !opts.refresh && ctx.Err() == nil {
+			log.Warn().Err(err).Str("player_id", playerID.String()).Str("season", season.String()).
+				Str("game_type", gameType.String()).Msg("Stale player game log refresh failed, using the cached log")
+			metrics.IncDownload(core.PlayerGameLog, metrics.ResultHit)
+			return gameLogCached, nil
+		}
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
 		return gameLogDownloaded, fmt.Errorf("download: %w", err)
 	}
 
+	return gameLogDownloaded, a.saveGameLog(ctx, gameLogRes, gameLog)
+}
+
+// saveGameLog writes a downloaded game log to the cache. Its Redis (gob)
+// entry is removed before and after the write, so the import reads the new
+// file rather than the replaced log until the entry's TTL, even when a
+// concurrent import cached the old file while it was being replaced. When
+// the first removal fails, the error is returned and the cached file is left
+// unchanged; when the second fails, the new file is deleted and the error
+// returned, so the next run downloads the log again and retries the removal
+// instead of taking the new file as current and keeping a stale entry.
+func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.PlayerGameLog, gameLog *nhl.PlayerGameLog) error {
 	content, err := json.Marshal(gameLog)
 	if err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
-		return gameLogDownloaded, fmt.Errorf("marshal player %s season %s: %w", playerID, season, err)
+		return fmt.Errorf("marshal player %s season %s: %w", gameLogRes.PlayerID, gameLogRes.Season, err)
 	}
 
+	if err := a.invalidateGameLogGob(ctx, gameLogRes); err != nil {
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
+		return fmt.Errorf("invalidate Redis cache: %w", err)
+	}
 	if err := resource.Write(ctx, a.Storage, gameLogRes, content); err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
-		return gameLogDownloaded, fmt.Errorf("save: %w", err)
+		return fmt.Errorf("save: %w", err)
+	}
+	if err := a.invalidateGameLogGob(ctx, gameLogRes); err != nil {
+		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
+		err = fmt.Errorf("invalidate Redis cache after save: %w", err)
+		if delErr := a.deleteSavedGameLog(ctx, gameLogRes); delErr != nil {
+			return errors.Join(err, fmt.Errorf("delete saved log: %w", delErr))
+		}
+		return err
 	}
 
 	log.Info().
-		Str("player_id", playerID.String()).
-		Str("season", season.String()).
-		Str("game_type", gameType.String()).
+		Str("player_id", gameLogRes.PlayerID.String()).
+		Str("season", gameLogRes.Season.String()).
+		Str("game_type", gameLogRes.GameType.String()).
 		Str("path", gameLogRes.Path()).
 		Msg("Saved player game log")
 	metrics.IncDownload(core.PlayerGameLog, metrics.ResultMiss)
 
-	return gameLogDownloaded, nil
+	return nil
+}
+
+// deleteSavedGameLog removes a log saved by saveGameLog. It runs detached
+// from ctx's cancellation, bounded by savedGameLogDeleteTimeout, because the
+// failed invalidation it cleans up after is often ctx's own cancellation
+// (activity timeout or Temporal cancel), which would otherwise stop the
+// delete too and leave the new file taken as current with a stale gob entry.
+func (a *Activities) deleteSavedGameLog(ctx context.Context, gameLogRes resource.PlayerGameLog) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), savedGameLogDeleteTimeout)
+	defer cancel()
+	return resource.Delete(ctx, a.Storage, gameLogRes)
+}
+
+// invalidateGameLogGob removes a game log's Redis (gob) entry; no gob cache
+// is not an error.
+func (a *Activities) invalidateGameLogGob(ctx context.Context, gameLogRes resource.PlayerGameLog) error {
+	if err := a.GobCache.Delete(ctx, core.RedisKey(gameLogRes)); err != nil && !errors.Is(err, cache.ErrNilCache) {
+		return err
+	}
+	return nil
 }

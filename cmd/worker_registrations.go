@@ -78,6 +78,7 @@ type taskActivityDeps struct {
 	yahooGameKeys          *yahoo.GameKeys
 	boxscorePlayerCacheTTL time.Duration
 	playerLandingMaxAge    time.Duration
+	playerGameLogMaxAge    time.Duration
 }
 
 // registerTasksActivities registers all activities for the tasks queue.
@@ -94,6 +95,10 @@ func registerTasksActivities(w worker.Worker, pool *pgxpool.Pool, redisClient *r
 	if err != nil {
 		return err
 	}
+	gameLogMaxAge, err := playerGameLogMaxAgeFrom(viper.GetViper())
+	if err != nil {
+		return err
+	}
 
 	d := taskActivityDeps{
 		storage:                newDefaultStorage(),
@@ -107,6 +112,7 @@ func registerTasksActivities(w worker.Worker, pool *pgxpool.Pool, redisClient *r
 		yahooGameKeys:          yahoo.NewGameKeys(nil),
 		boxscorePlayerCacheTTL: boxscorePlayerCacheTTLFrom(viper.GetViper()),
 		playerLandingMaxAge:    landingMaxAge,
+		playerGameLogMaxAge:    gameLogMaxAge,
 	}
 
 	registerTaskQueueActivities(w, d)
@@ -293,6 +299,7 @@ func registerPlayerActivities(w worker.Worker, d taskActivityDeps) {
 		YahooPlayerPages:       d.yahooPlayerPages,
 		BoxscorePlayerCacheTTL: d.boxscorePlayerCacheTTL,
 		LandingMaxAge:          d.playerLandingMaxAge,
+		GameLogMaxAge:          d.playerGameLogMaxAge,
 		Manifests:              workplayer.NewPgProcessPlayersStore(d.pool),
 	})
 	w.RegisterActivity(playerActivities.FetchPlayerLandingsBatch)

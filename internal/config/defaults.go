@@ -160,6 +160,10 @@ const (
 const (
 	DefaultPlayerLogsBatchSize        = 10 // Players per batch (smaller = more frequent progress)
 	DefaultPlayerLogsBatchConcurrency = 10 // Concurrent batches
+	DefaultPlayerGameLogMaxAge        = 24 // hours
+	// MaxPlayerGameLogMaxAge bounds --player-game-log-max-age (hours, one
+	// year), so the hours never overflow a time.Duration.
+	MaxPlayerGameLogMaxAge = 24 * 365
 )
 
 // Cache defaults

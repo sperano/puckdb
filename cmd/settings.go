@@ -147,10 +147,21 @@ func boxscorePlayerCacheTTLFrom(v *viper.Viper) time.Duration {
 // cached landing page is downloaded again (zero: never), refusing hours
 // outside [0, config.MaxPlayerLandingMaxAge].
 func playerLandingMaxAgeFrom(v *viper.Viper) (time.Duration, error) {
-	hours := v.GetInt(config.FlagPlayerLandingMaxAge)
-	if hours < 0 || hours > config.MaxPlayerLandingMaxAge {
-		return 0, fmt.Errorf("--%s: %d hours is outside [0, %d]",
-			config.FlagPlayerLandingMaxAge, hours, config.MaxPlayerLandingMaxAge)
+	return maxAgeHoursFrom(v, config.FlagPlayerLandingMaxAge, config.MaxPlayerLandingMaxAge)
+}
+
+// playerGameLogMaxAgeFrom reads the age past which a cached player game log
+// of a season not over yet is downloaded again (zero: never), refusing hours
+// outside [0, config.MaxPlayerGameLogMaxAge].
+func playerGameLogMaxAgeFrom(v *viper.Viper) (time.Duration, error) {
+	return maxAgeHoursFrom(v, config.FlagPlayerGameLogMaxAge, config.MaxPlayerGameLogMaxAge)
+}
+
+// maxAgeHoursFrom reads flag as hours, refusing values outside [0, maxHours].
+func maxAgeHoursFrom(v *viper.Viper, flag string, maxHours int) (time.Duration, error) {
+	hours := v.GetInt(flag)
+	if hours < 0 || hours > maxHours {
+		return 0, fmt.Errorf("--%s: %d hours is outside [0, %d]", flag, hours, maxHours)
 	}
 	return time.Duration(hours) * time.Hour, nil
 }
