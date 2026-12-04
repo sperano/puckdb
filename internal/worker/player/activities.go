@@ -429,7 +429,9 @@ func (a *Activities) downloadPlayerGameLogToCache(ctx context.Context, playerID 
 // file rather than the replaced log until the entry's TTL, even when a
 // concurrent import cached the old file while it was being replaced. When
 // the first removal fails, the error is returned and the cached file is left
-// unchanged; when the second fails, the error is returned after the write.
+// unchanged; when the second fails, the new file is deleted and the error
+// returned, so the next run downloads the log again and retries the removal
+// instead of taking the new file as current and keeping a stale entry.
 func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.PlayerGameLog, gameLog *nhl.PlayerGameLog) error {
 	content, err := json.Marshal(gameLog)
 	if err != nil {
@@ -447,7 +449,11 @@ func (a *Activities) saveGameLog(ctx context.Context, gameLogRes resource.Player
 	}
 	if err := a.invalidateGameLogGob(ctx, gameLogRes); err != nil {
 		metrics.IncDownload(core.PlayerGameLog, metrics.ResultError)
-		return fmt.Errorf("invalidate Redis cache after save: %w", err)
+		err = fmt.Errorf("invalidate Redis cache after save: %w", err)
+		if delErr := resource.Delete(ctx, a.Storage, gameLogRes); delErr != nil {
+			return errors.Join(err, fmt.Errorf("delete saved log: %w", delErr))
+		}
+		return err
 	}
 
 	log.Info().

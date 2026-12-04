@@ -308,18 +308,63 @@ func TestDownloadPlayerGameLogReturnsFailedInvalidationAfterWrite(t *testing.T) 
 	client := &MockNHLClient{}
 	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
 		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
-	act, _ := gameLogConcurrentActivities(t, client, func(_ *Activities, server *miniredis.Miniredis) {
-		server.SetError("redis down")
-	})
+	act, server := failFirstPostWriteInvalidation(t, client)
 	errs := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError)
 	misses := metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultMiss)
 
 	_, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
 
 	require.EqualError(t, err, "invalidate Redis cache after save: redis down")
-	assert.Equal(t, servedLogPPP, cachedPPP(t, act.Storage, gameLogTestCurrent))
+	assert.False(t, resource.Exists(context.Background(), act.Storage, gameLogTestRes(gameLogTestCurrent)),
+		"the saved log must be deleted so the next run downloads it again")
 	assert.Equal(t, errs+1, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultError))
 	assert.Equal(t, misses, metricsfixtures.DownloadCount(t, core.PlayerGameLog, metrics.ResultMiss))
+
+	// The old log a concurrent import cached during the write is still in
+	// Redis; the retry downloads the log again and removes it.
+	server.SetError("")
+	require.Equal(t, cachedLogPPP, gobCachedPPP(t, act))
+	status, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, gameLogDownloaded, status)
+	assert.Equal(t, servedLogPPP, gobCachedPPP(t, act))
+}
+
+// failFirstPostWriteInvalidation is gameLogConcurrentActivities whose first
+// write sees a concurrent import cache the old log, then Redis fail, so the
+// invalidation after that write fails.
+func failFirstPostWriteInvalidation(t *testing.T, client *MockNHLClient) (*Activities, *miniredis.Miniredis) {
+	t.Helper()
+	first := true
+	return gameLogConcurrentActivities(t, client, func(act *Activities, server *miniredis.Miniredis) {
+		if !first {
+			return
+		}
+		first = false
+		require.Equal(t, cachedLogPPP, gobCachedPPP(t, act))
+		server.SetError("redis down")
+	})
+}
+
+// deleteFailStorage is onWriteStorage whose deletes fail.
+type deleteFailStorage struct {
+	*onWriteStorage
+	deleteErr error
+}
+
+func (s *deleteFailStorage) Delete(context.Context, string) error { return s.deleteErr }
+
+func TestDownloadPlayerGameLogJoinsFailedDeleteAfterFailedInvalidation(t *testing.T) {
+	client := &MockNHLClient{}
+	client.On("PlayerGameLog", mock.Anything, refreshTestPlayerID, gameLogTestCurrent, nhl.GameTypeRegularSeason).
+		Return(testGameLog(gameLogTestCurrent, servedLogPPP), nil)
+	act, _ := failFirstPostWriteInvalidation(t, client)
+	act.Storage = &deleteFailStorage{onWriteStorage: act.Storage.(*onWriteStorage), deleteErr: errors.New("disk gone")}
+
+	_, err := downloadTestGameLog(context.Background(), act, gameLogTestCurrent, false)
+
+	require.EqualError(t, err, "invalidate Redis cache after save: redis down\ndelete saved log: disk gone")
 }
 
 func TestDownloadPlayerGameLogReturnsStatError(t *testing.T) {
