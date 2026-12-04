@@ -83,6 +83,10 @@ func runWorker(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	opts, err := workerOptions()
+	if err != nil {
+		return err
+	}
 	errCh := make(chan error, workerErrChCap(queueType))
 
 	// Wire SIGINT/SIGTERM into a context so the non-Temporal resources
@@ -116,7 +120,7 @@ func runWorker(cmd *cobra.Command, _ []string) error {
 	}
 	defer closeTemporal()
 
-	w := worker.New(tclient, queueName, workerOptions())
+	w := worker.New(tclient, queueName, opts)
 
 	switch queueType {
 	case workerQueueTypeAdmin:
@@ -124,7 +128,7 @@ func runWorker(cmd *cobra.Command, _ []string) error {
 	case workerQueueTypeSim:
 		registerSimQueueActivities(w, pool, sqlcdb.New(pool))
 	default:
-		if err := startTasksQueue(ctx, tclient, w, pool, redisClient, errCh); err != nil {
+		if err := startTasksQueue(ctx, tclient, w, opts, pool, redisClient, errCh); err != nil {
 			return err
 		}
 	}
@@ -223,15 +227,39 @@ func newWorkerTemporalClient() (client.Client, func(), error) {
 }
 
 // workerOptions returns the poller and execution limits and the activity
-// interceptors shared by the main and asset workers.
-func workerOptions() worker.Options {
-	return worker.Options{
+// interceptors shared by the main and asset workers, or an error when a
+// workflow task limit is one the SDK refuses (checkWorkflowTaskConcurrency).
+func workerOptions() (worker.Options, error) {
+	opts := worker.Options{
 		Interceptors:                           workerInterceptors(),
 		MaxConcurrentWorkflowTaskPollers:       viper.GetInt(config.FlagWorkerMaxWorkflowPollers),
 		MaxConcurrentActivityTaskPollers:       viper.GetInt(config.FlagWorkerMaxActivityPollers),
 		MaxConcurrentWorkflowTaskExecutionSize: viper.GetInt(config.FlagWorkerMaxWorkflowExecution),
 		MaxConcurrentActivityExecutionSize:     viper.GetInt(config.FlagWorkerMaxActivityExecution),
 	}
+	if err := checkWorkflowTaskConcurrency(config.FlagWorkerMaxWorkflowPollers, opts.MaxConcurrentWorkflowTaskPollers); err != nil {
+		return worker.Options{}, err
+	}
+	if err := checkWorkflowTaskConcurrency(config.FlagWorkerMaxWorkflowExecution, opts.MaxConcurrentWorkflowTaskExecutionSize); err != nil {
+		return worker.Options{}, err
+	}
+	return opts, nil
+}
+
+// unsupportedWorkflowTaskConcurrency is the one workflow task poller or
+// execution slot count the Temporal Go SDK refuses: with a single slot the
+// worker would only ever poll its sticky queue, so worker.New panics.
+const unsupportedWorkflowTaskConcurrency = 1
+
+// checkWorkflowTaskConcurrency turns the SDK's worker.New panic on a workflow
+// task poller or execution count of 1 into a startup error naming the flag
+// and its environment variable. Zero or less keeps the SDK default.
+func checkWorkflowTaskConcurrency(flag string, value int) error {
+	if value != unsupportedWorkflowTaskConcurrency {
+		return nil
+	}
+	return fmt.Errorf("--%s (%s) is %d: Temporal requires at least 2 (0 keeps the SDK default)",
+		flag, config.EnvVarName(flag), value)
 }
 
 // workerInterceptors returns the activity interceptors of every worker queue
@@ -262,8 +290,8 @@ func registerAdminQueue(w worker.Worker, pool *pgxpool.Pool, redisClient *redis.
 }
 
 // startTasksQueue registers the main workloads on w and starts the asset
-// worker, whose error reaches errCh.
-func startTasksQueue(ctx context.Context, tclient client.Client, w worker.Worker, pool *pgxpool.Pool, redisClient *redis.Client, errCh chan<- error) error {
+// worker, built with opts, whose error reaches errCh.
+func startTasksQueue(ctx context.Context, tclient client.Client, w worker.Worker, opts worker.Options, pool *pgxpool.Pool, redisClient *redis.Client, errCh chan<- error) error {
 	registerTasksWorkflows(w)
 	if err := ensureNewsSchedule(ctx, tclient.ScheduleClient(), viper.GetInt(config.FlagNewsScheduleMinutes)); err != nil {
 		return err
@@ -274,7 +302,7 @@ func startTasksQueue(ctx context.Context, tclient client.Client, w worker.Worker
 
 	// Asset worker: separate task queue so asset downloads cannot
 	// starve the main puckdb-tasks queue (architectural delta 4).
-	aw := worker.New(tclient, shared.TaskQueueAssets, workerOptions())
+	aw := worker.New(tclient, shared.TaskQueueAssets, opts)
 	registerAssetWorkflows(aw)
 	registerAssetQueueActivities(aw, sqlcdb.New(pool), redisClient)
 
