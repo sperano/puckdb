@@ -286,3 +286,45 @@ func numericText(t *testing.T, n pgtype.Numeric) string {
 	require.True(t, ok, "a valid numeric is a string, got %T", value)
 	return text
 }
+
+// TestUnrosteredSkatersToolReadsStatusFromDatabase runs the tool over the
+// real queries: Free is in the league's Yahoo pool as IR-LT, Scorer has an
+// active suspension news event and is in no pool.
+func TestUnrosteredSkatersToolReadsStatusFromDatabase(t *testing.T) {
+	q := openUnrosteredFixture(t)
+	pool := pgtest.Open(t)
+	ctx := context.Background()
+	cleanup := func() {
+		_, err := pool.Exec(ctx, `DELETE FROM yahoo_league_players WHERE league_key = $1`, pgUnrosteredLeagueKey)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, `DELETE FROM news_events WHERE nhl_player_id = $1`, int64(pgUnrosteredScorer))
+		require.NoError(t, err)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+	_, err := pool.Exec(ctx, `INSERT INTO yahoo_league_players (league_key, season, league_id, game_key, player_id, player_key,
+		full_name, eligible_positions, status, injury_note, fetched_at)
+		VALUES ($1, 3008, $2, 466, $3, $4, 'Fay Free', '{C}', 'IR-LT', 'Knee', '3008-10-04T12:00:00Z')`,
+		pgUnrosteredLeagueKey, pgUnrosteredLeague, pgUnrosteredFreeSkater, fmt.Sprintf("466.p.%d", pgUnrosteredFreeSkater))
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO news_events (nhl_player_id, player_name, event_type, report_status, duration_kind,
+		duration_games, effective_from, first_reported_at, last_reported_at)
+		VALUES ($1, 'Sal Scorer', 'suspension', 'confirmed', 'games', 3, '3008-10-03', '3008-10-03T18:00:00Z', '3008-10-04T18:00:00Z')`,
+		int64(pgUnrosteredScorer))
+	require.NoError(t, err)
+
+	tool := yahooTestServer(q, nil).GetTool(unrosteredSkatersToolName)
+	result := callTool(t, tool.Handler, map[string]any{leagueIDArg: float64(pgUnrosteredLeague),
+		"season": float64(pgUnrosteredSeason), "date": pgUnrosteredAsOf})
+	require.False(t, result.IsError, resultText(t, result))
+	rows := parseCSV(t, resultText(t, result))
+	require.Len(t, rows, 3)
+	n := len(rows[0]) - len(statusHeader)
+	assert.Equal(t, statusHeader, rows[0][n:])
+	assert.Equal(t, fmt.Sprint(pgUnrosteredScorer), rows[1][0])
+	assert.Equal(t, []string{statusUnknown, statusUnknown, statusUnknown, "suspension", "confirmed", "games:3", "3008-10-03", "3008-10-04"},
+		rows[1][n:])
+	assert.Equal(t, fmt.Sprint(pgUnrosteredFreeSkater), rows[2][0])
+	assert.Equal(t, []string{"IR-LT", "Knee", "3008-10-04", statusUnknown, statusUnknown, statusUnknown, statusUnknown, statusUnknown},
+		rows[2][n:])
+}

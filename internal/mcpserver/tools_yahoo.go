@@ -8,6 +8,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/sperano/puckdb/internal/draft"
+	"github.com/sperano/puckdb/internal/newsevent"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
 
@@ -43,6 +44,7 @@ type yahooQueries interface {
 	GetYahooTeam(ctx context.Context, arg sqlcdb.GetYahooTeamParams) (sqlcdb.YahooTeam, error)
 	ListYahooLeaguePlayerWindowTotals(ctx context.Context, arg sqlcdb.ListYahooLeaguePlayerWindowTotalsParams) ([]sqlcdb.ListYahooLeaguePlayerWindowTotalsRow, error)
 	ListProjectionValuesByNHLPlayers(ctx context.Context, arg sqlcdb.ListProjectionValuesByNHLPlayersParams) ([]sqlcdb.ListProjectionValuesByNHLPlayersRow, error)
+	newsevent.ActiveEventQueries
 }
 
 // leagueIndependentYahooTools names the yahoo tools that take no league ID or

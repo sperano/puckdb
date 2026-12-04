@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -73,7 +74,7 @@ func csvText(items any) (string, error) {
 			elem = elem.Elem()
 		}
 		for j, idx := range info.indices {
-			row[j] = formatField(elem.Field(idx))
+			row[j] = formatField(elem.FieldByIndex(idx))
 		}
 		if err := w.Write(row); err != nil {
 			return "", fmt.Errorf("write CSV row %d: %w", i, err)
@@ -126,46 +127,46 @@ func csvSection(title string, rows any) (string, error) {
 	return commentPrefix + title + "\n" + strings.TrimSuffix(text, "\n") + "\n", nil
 }
 
-// typeInfo caches header names and field indices for a struct type.
+// typeInfo caches header names and field index paths for a struct type.
 type typeInfo struct {
 	headers []string
-	indices []int
+	indices [][]int
 }
 
 var typeInfoCache sync.Map // reflect.Type → *typeInfo
 
+// cachedTypeInfo lists the columns of a row type: each exported field with
+// a json tag, in declaration order, and the columns of each embedded
+// struct without a tag in its place, so a row type can extend a query row
+// with more columns.
 func cachedTypeInfo(t reflect.Type) *typeInfo {
 	if v, ok := typeInfoCache.Load(t); ok {
 		return v.(*typeInfo)
 	}
-
-	var headers []string
-	var indices []int
-	for i := range t.NumField() {
-		f := t.Field(i)
-		if !f.IsExported() {
-			continue
-		}
-		tag := f.Tag.Get("json")
-		if tag == "" || tag == "-" {
-			continue
-		}
-		// Strip ",omitempty" etc.
-		if idx := len(tag); idx > 0 {
-			for k, c := range tag {
-				if c == ',' {
-					tag = tag[:k]
-					break
-				}
-			}
-		}
-		headers = append(headers, tag)
-		indices = append(indices, i)
-	}
-
-	info := &typeInfo{headers: headers, indices: indices}
+	info := &typeInfo{}
+	collectColumns(t, nil, info)
 	typeInfoCache.Store(t, info)
 	return info
+}
+
+// collectColumns appends t's columns to info, each index path under
+// prefix.
+func collectColumns(t reflect.Type, prefix []int, info *typeInfo) {
+	for i := range t.NumField() {
+		f := t.Field(i)
+		tag := f.Tag.Get("json")
+		path := append(slices.Clone(prefix), i)
+		if f.Anonymous && tag == "" && f.Type.Kind() == reflect.Struct {
+			collectColumns(f.Type, path, info)
+			continue
+		}
+		if !f.IsExported() || tag == "" || tag == "-" {
+			continue
+		}
+		name, _, _ := strings.Cut(tag, ",")
+		info.headers = append(info.headers, name)
+		info.indices = append(info.indices, path)
+	}
 }
 
 // formatDate prints a date as YYYY-MM-DD, or "" when it is NULL.

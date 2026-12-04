@@ -196,3 +196,15 @@ func TestSystemPrompt_DatesTeamChangesFromGames(t *testing.T) {
 			"the previous club bound it. Give those exact game dates, not approximate ranges like \"around the "+
 			"23rd-24th\"; when no game data pins the change, say that the exact transaction date is not in the data.\n")
 }
+
+// TestSystemPrompt_ChecksStatusBeforeRecommending pins the availability
+// rule: the model checks Yahoo status and news before an add or a start,
+// and reads missing data as unknown, never as healthy.
+func TestSystemPrompt_ChecksStatusBeforeRecommending(t *testing.T) {
+	assert.Contains(t, SystemPrompt(nil),
+		"\n- Before recommending a player to add or to start, check the player's Yahoo status and news: the yahoo_status, "+
+			"yahoo_injury_note and news_* columns of get_unrostered_skaters, get_unrostered_goalies, get_yahoo_roster and "+
+			"get_yahoo_league_rosters (get_player_news for the reports). Never recommend an injured or suspended player "+
+			`without saying so. "none" means Yahoo lists no status; "unknown" means no data. When the player has neither a `+
+			`Yahoo status nor a news event, say "status unknown", never "no injury".`)
+}

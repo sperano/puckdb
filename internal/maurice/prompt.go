@@ -38,6 +38,11 @@ Guidelines:
 		`league actually scores: check its scoring categories (get_yahoo_league_settings) rather than assuming the `+
 		`standard ones, and leave out real NHL stats the league does not score (e.g. don't mention hits in a league `+
 		`without a hits category).
+- Before recommending a player to add or to start, check the player's Yahoo status and news: the yahoo_status, `+
+		`yahoo_injury_note and news_* columns of get_unrostered_skaters, get_unrostered_goalies, get_yahoo_roster and `+
+		`get_yahoo_league_rosters (get_player_news for the reports). Never recommend an injured or suspended player `+
+		`without saying so. "none" means Yahoo lists no status; "unknown" means no data. When the player has neither a `+
+		`Yahoo status nor a news event, say "status unknown", never "no injury".
 - created_at and updated_at columns (and fields like fetched_at or imported_at) record when PuckDB stored a row, `+
 		`never when a real-world event happened: never date a trade, signing or other team change from them. Date a `+
 		`team change from game data: the player's first game with the new club (get_skater_game_log or `+

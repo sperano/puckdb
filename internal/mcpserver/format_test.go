@@ -376,3 +376,32 @@ func TestCSVSection(t *testing.T) {
 	_, err = csvSection("rows", row{})
 	require.ErrorContains(t, err, "rows: CSV rows must be a slice")
 }
+
+// csvBaseRow and csvExtraColumns are embedded in csvExtendedRow.
+type csvBaseRow struct {
+	ID   int32  `json:"id"`
+	Name string `json:"name"`
+}
+
+type csvExtraColumns struct {
+	Status string `json:"status"`
+	hidden string
+}
+
+type csvExtendedRow struct {
+	csvBaseRow
+	Note string `json:"note"`
+	csvExtraColumns
+}
+
+func TestResultCSV_FlattensUntaggedEmbeddedStructs(t *testing.T) {
+	result, err := ResultCSV([]csvExtendedRow{{
+		csvBaseRow: csvBaseRow{ID: 7, Name: "Shesterkin"}, Note: "n",
+		csvExtraColumns: csvExtraColumns{Status: "IR-LT", hidden: "x"},
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{
+		{"id", "name", "note", "status"},
+		{"7", "Shesterkin", "n", "IR-LT"},
+	}, parseCSV(t, resultText(t, result)))
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
+	"github.com/sperano/puckdb/internal/newsevent"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -122,6 +123,10 @@ func leagueRostersOutput(t *testing.T, result *mcp.CallToolResult) settingsOutpu
 
 func TestYahooLeagueRostersToolReportsEveryTeam(t *testing.T) {
 	q := newFakeLeagueRosterQueries()
+	q.status = fakeStatusData{
+		pool:   []sqlcdb.ListYahooLeaguePlayersWithNHLRow{statusPoolRow(101, "", ""), statusPoolRow(102, "O", "Knee")},
+		events: []sqlcdb.NewsEvent{statusEvent(1, 0, 102, newsevent.TypeInjury, statusFirstNews)},
+	}
 	out := leagueRostersOutput(t, callLeagueRostersTool(t, q, nil))
 
 	wantDate, err := time.Parse(time.DateOnly, rosterDate)
@@ -139,12 +144,27 @@ func TestYahooLeagueRostersToolReportsEveryTeam(t *testing.T) {
 	}, out.sections[leagueRosterTeamsSection], "every team is listed, even one with no rows on the date")
 	assert.Empty(t, q.latestCalls, "a date with rosters needs no latest date")
 	assert.Equal(t, [][]string{
-		{"team_id", "selected_position", "yahoo_player_id", "player_key", "name", "nhl_player_id", "team", "positions",
-			"status", "injury_note"},
-		{"1", "C", "101", "465.p.101", "Connor Center", "8471675", "EDM", "C,LW", "", ""},
-		{"1", "IR", "102", "465.p.102", "Wade Winger", "", "TOR", "RW", "IR-LT", "Lower body"},
-		{"2", "G", "103", "465.p.103", "Gus Goalie", "8476883", "MTL", "G", "DTD", ""},
-	}, out.sections[leagueRostersSection])
+		append([]string{"team_id", "selected_position", "yahoo_player_id", "player_key", "name", "nhl_player_id", "team",
+			"positions", "status", "injury_note"}, statusHeader...),
+		append([]string{"1", "C", "101", "465.p.101", "Connor Center", "8471675", "EDM", "C,LW", "", ""},
+			statusCells(healthyStatus)...),
+		append([]string{"1", "IR", "102", "465.p.102", "Wade Winger", "", "TOR", "RW", "IR-LT", "Lower body"},
+			"O", "Knee", "2026-12-03", "injury", "confirmed", "unknown", "unknown", "2026-11-21"),
+		append([]string{"2", "G", "103", "465.p.103", "Gus Goalie", "8476883", "MTL", "G", "DTD", ""},
+			statusCells(unknownStatus)...),
+	}, out.sections[leagueRostersSection], "roster-day status, then the pool's and the news'")
+	assert.Equal(t, []string{allowedLeagueKey}, q.status.poolKeys)
+	require.Len(t, q.status.eventCalls, 1)
+	assert.Equal(t, []int64{8471675, 8476883}, q.status.eventCalls[0].NhlPlayerIds)
+	assert.Equal(t, []int32{101, 102, 103}, q.status.eventCalls[0].YahooPlayerIds)
+}
+
+func TestYahooLeagueRostersToolReportsStatusErrors(t *testing.T) {
+	q := newFakeLeagueRosterQueries()
+	q.status.poolErr = errors.New("pool down")
+	result := callLeagueRostersTool(t, q, nil)
+	require.True(t, result.IsError)
+	assert.Equal(t, "load player pool of league "+allowedLeagueKey+": pool down", resultText(t, result))
 }
 
 func TestYahooLeagueRostersToolLimit(t *testing.T) {
