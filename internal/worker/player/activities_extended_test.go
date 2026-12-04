@@ -421,7 +421,6 @@ func (s *DownloadGameLogSuite) TestCurrentSeasonRefresh() {
 	input := DownloadPlayerGameLogsInput{
 		PlayerIDs:      []int64{int64(playerID)},
 		StartSeason:    startYear,
-		GameTypes:      []int{nhl.GameTypeRegularSeason.Int()},
 		RefreshCurrent: true,
 	}
 	future, err := s.env.ExecuteActivity(act.DownloadPlayerGameLogsBatch, input)
@@ -454,7 +453,6 @@ func (s *DownloadGameLogSuite) TestDownloadAPIError() {
 	input := DownloadPlayerGameLogsInput{
 		PlayerIDs:   []int64{int64(playerID)},
 		StartSeason: historicalStartYear,
-		GameTypes:   []int{nhl.GameTypeRegularSeason.Int()},
 	}
 	future, err := s.env.ExecuteActivity(act.DownloadPlayerGameLogsBatch, input)
 	require.NoError(s.T(), err)
@@ -965,7 +963,6 @@ func (s *DownloadGameLogStorageErrorSuite) TestStorageWriteError() {
 	input := DownloadPlayerGameLogsInput{
 		PlayerIDs:   []int64{int64(playerID)},
 		StartSeason: historicalStartYear,
-		GameTypes:   []int{nhl.GameTypeRegularSeason.Int()},
 	}
 	future, err := s.env.ExecuteActivity(act.DownloadPlayerGameLogsBatch, input)
 	require.NoError(s.T(), err)

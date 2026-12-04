@@ -212,16 +212,19 @@ func TestImportPlayerLogsSizesEachSeasonFromItsManifest(t *testing.T) {
 		testSeasonW(2023, "2023-10-10", "2023-10-12"),
 	}
 	manifests := map[nhl.Season][]int64{seasons[0].ID: {1, 2}, seasons[1].ID: {1, 2, 3}}
+	playoffs := map[nhl.Season][]int64{seasons[1].ID: {2, 3}}
 	env := newImportPlayerLogsEnv(t, seasons...)
 	recordSavedReports(env)
 	var ia *worknhl.ImportActivities
 	env.OnActivity(ia.CollectSeasonSkaters, mock.Anything, mock.Anything).
 		Return(func(_ context.Context, in worknhl.CollectSeasonSkatersInput) (worknhl.SeasonSkaterManifest, error) {
-			return worknhl.SeasonSkaterManifest{PlayerIDs: manifests[in.Season.ID]}, nil
+			return worknhl.SeasonSkaterManifest{PlayerIDs: manifests[in.Season.ID],
+				Playoffs: worknhl.PlayoffSkaters{PlayerIDs: playoffs[in.Season.ID]}}, nil
 		})
 	for _, s := range seasons {
 		env.OnWorkflow(ImportSeasonPlayerLogsV2Workflow, mock.Anything,
-			ImportSeasonPlayerLogsInput{Season: s, PlayerIDs: manifests[s.ID]}).Return(core.OriginCounts{}, nil).Once()
+			ImportSeasonPlayerLogsInput{Season: s, PlayerIDs: manifests[s.ID], PlayoffPlayerIDs: playoffs[s.ID]}).
+			Return(core.OriginCounts{}, nil).Once()
 	}
 
 	env.ExecuteWorkflow(ImportPlayerLogsWorkflow, &model.SeasonsInput{})
@@ -233,7 +236,7 @@ func TestImportPlayerLogsSizesEachSeasonFromItsManifest(t *testing.T) {
 	scanBar := report.Groups[GroupImportPlayerLogsScan].Bars[0]
 	assert.Equal(t, [2]int{len(seasons), len(seasons)}, [2]int{scanBar.Current, scanBar.Total})
 	for i, bar := range report.Groups[GroupImportPlayerLogsImport].Bars {
-		n := len(manifests[seasons[i].ID])
+		n := len(manifests[seasons[i].ID]) + len(playoffs[seasons[i].ID])
 		assert.Equal(t, [2]int{n, n}, [2]int{bar.Current, bar.Total}, seasons[i].Label())
 	}
 }
@@ -345,4 +348,11 @@ func TestScanSummary(t *testing.T) {
 		scanSummary([]worknhl.SeasonSkaterManifest{{PlayerIDs: []int64{1}}}, "1s"))
 	assert.Equal(t, "Listed 0 season skaters from 1 season in 1s. 1 unreadable schedules. 2 boxscores not cached. 3 unreadable boxscores.",
 		scanSummary([]worknhl.SeasonSkaterManifest{{UnreadableSchedules: 1, MissingBoxscores: 2, UnreadableBoxscores: 3}}, "1s"))
+	assert.Equal(t, "Listed 2 season skaters and 1 playoff skater from 2 seasons in 1s. "+
+		"Club schedules unreadable for 1 season, no playoff skaters listed. 3 boxscores not cached. 5 unreadable boxscores.",
+		scanSummary([]worknhl.SeasonSkaterManifest{
+			{PlayerIDs: []int64{1}, MissingBoxscores: 1, UnreadableBoxscores: 2,
+				Playoffs: worknhl.PlayoffSkaters{PlayerIDs: []int64{1}, MissingBoxscores: 2, UnreadableBoxscores: 3}},
+			{PlayerIDs: []int64{2}, Playoffs: worknhl.PlayoffSkaters{UnreadableSchedules: true}},
+		}, "1s"))
 }

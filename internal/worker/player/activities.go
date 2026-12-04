@@ -283,9 +283,11 @@ func (a *Activities) LoadAllBoxscorePlayers(ctx context.Context) ([]store.Boxsco
 
 // DownloadPlayerGameLogsInput specifies which player game logs to download.
 type DownloadPlayerGameLogsInput struct {
-	PlayerIDs   []int64 // NHL player IDs
+	PlayerIDs   []int64 // NHL player IDs, whose regular-season logs are downloaded
 	StartSeason int     // Season start year (e.g., 2024 for 2024-2025 season)
-	GameTypes   []int   // Game types to download (2=regular season, 3=playoffs)
+	// PlayoffPlayerIDs are the players whose playoff logs are downloaded
+	// too: those of PlayerIDs who played a playoff game this season.
+	PlayoffPlayerIDs []int64
 	// RefreshCurrent overwrites cached files for this season. The workflow
 	// decides which seasons get it (explicit season range, or the latest
 	// season) — see FetchPlayerLogsWorkflow; activities must not gate it on
@@ -299,7 +301,10 @@ type DownloadPlayerGameLogsResult struct {
 	Players    int // Number of players processed in this batch
 	Downloaded int
 	CacheHits  int
-	Errors     []string
+	// PlayoffLogsMissing counts the playoff logs the NHL API does not have
+	// (not found); they are skipped, not errors.
+	PlayoffLogsMissing int
+	Errors             []string
 }
 
 // DownloadPlayerGameLogsBatch downloads player game logs for a batch of players.
@@ -314,49 +319,26 @@ func (a *Activities) DownloadPlayerGameLogsBatch(ctx context.Context, input Down
 		return result, nil
 	}
 
-	gameTypes := input.GameTypes
-	if len(gameTypes) == 0 {
-		gameTypes = []int{nhl.GameTypeRegularSeason.Int()}
+	season := nhl.NewSeason(input.StartSeason)
+	playoffPlayers := make(map[int64]bool, len(input.PlayoffPlayerIDs))
+	for _, id := range input.PlayoffPlayerIDs {
+		playoffPlayers[id] = true
 	}
 
-	season := nhl.NewSeason(input.StartSeason)
-
 	for _, playerID := range input.PlayerIDs {
-		select {
-		case <-ctx.Done():
-			return result, ctx.Err()
-		default:
+		if err := ctx.Err(); err != nil {
+			return result, err
 		}
-
 		activity.RecordHeartbeat(ctx, playerID)
 		pid := nhl.PlayerID(playerID)
-
-		for _, gt := range gameTypes {
-			select {
-			case <-ctx.Done():
-				return result, ctx.Err()
-			default:
-			}
-
-			gameType, err := nhl.GameTypeFromInt(gt)
-			if err != nil {
-				result.Errors = append(result.Errors, fmt.Sprintf("player %d: invalid game type %d", playerID, gt))
-				continue
-			}
-
-			opts := gameLogDownloadOptions{refresh: input.RefreshCurrent}
-			status, err := a.downloadPlayerGameLogToCache(ctx, pid, season, gameType, opts)
-			if err != nil {
-				result.Errors = append(result.Errors, fmt.Sprintf("player %d season %s %s: %v", playerID, season, gameType, err))
-				continue
-			}
-
-			switch status {
-			case gameLogDownloaded:
-				result.Downloaded++
-			case gameLogCached:
-				result.CacheHits++
-			}
+		if err := a.downloadPlayerLog(ctx, result, pid, season, nhl.GameTypeRegularSeason, input.RefreshCurrent); err != nil {
+			return result, err
+		}
+		if !playoffPlayers[playerID] {
+			continue
+		}
+		if err := a.downloadPlayerLog(ctx, result, pid, season, nhl.GameTypePlayoffs, input.RefreshCurrent); err != nil {
+			return result, err
 		}
 	}
 
@@ -365,10 +347,35 @@ func (a *Activities) DownloadPlayerGameLogsBatch(ctx context.Context, input Down
 		Int("start_season", input.StartSeason).
 		Int("downloaded", result.Downloaded).
 		Int("cache_hits", result.CacheHits).
+		Int("playoff_logs_missing", result.PlayoffLogsMissing).
 		Int("errors", len(result.Errors)).
 		Msg("Download player game logs batch complete")
 
 	return result, nil
+}
+
+// downloadPlayerLog downloads one player's log of one game type and counts
+// the outcome in result: a download error is recorded in result.Errors, a
+// playoff log the API does not have in result.PlayoffLogsMissing. Only a
+// cancelled ctx is returned.
+func (a *Activities) downloadPlayerLog(ctx context.Context, result *DownloadPlayerGameLogsResult, playerID nhl.PlayerID,
+	season nhl.Season, gameType nhl.GameType, refresh bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	status, err := a.downloadPlayerGameLogToCache(ctx, playerID, season, gameType, gameLogDownloadOptions{refresh: refresh})
+	switch {
+	case err != nil && gameType == nhl.GameTypePlayoffs && errors.Is(err, nhl.ErrNotFound):
+		log.Debug().Str("player_id", playerID.String()).Str("season", season.String()).Msg("No playoff game log, skipping")
+		result.PlayoffLogsMissing++
+	case err != nil:
+		result.Errors = append(result.Errors, fmt.Sprintf("player %d season %s %s: %v", playerID, season, gameType, err))
+	case status == gameLogDownloaded:
+		result.Downloaded++
+	default:
+		result.CacheHits++
+	}
+	return nil
 }
 
 // gameLogDownloadStatus indicates the result of a download attempt.

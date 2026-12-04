@@ -62,9 +62,14 @@ func planImportPlayerLogs(ctx workflow.Context, state SeasonFanOutState) (Season
 			return workflow.ExecuteChildWorkflow(
 				shared.WithChildOptions(ctx, WorkflowIDImportSeasonPlayerLogs(season.ID.StartYear())),
 				ImportSeasonPlayerLogsV2Workflow,
-				ImportSeasonPlayerLogsInput{Season: season, PlayerIDs: manifests[i].PlayerIDs})
+				seasonPlayerLogsInput(season, manifests[i]))
 		},
 	}, nil
+}
+
+// seasonPlayerLogsInput is the child input of a season and its manifest.
+func seasonPlayerLogsInput(season nhl.SeasonInfo, m worknhl.SeasonSkaterManifest) ImportSeasonPlayerLogsInput {
+	return ImportSeasonPlayerLogsInput{Season: season, PlayerIDs: m.PlayerIDs, PlayoffPlayerIDs: m.Playoffs.PlayerIDs}
 }
 
 // collectSeasonSkaters runs CollectSeasonSkaters for every season, at most
@@ -114,22 +119,38 @@ func warnIncompleteManifest(ctx workflow.Context, season nhl.SeasonInfo, m workn
 		"skaters", len(m.PlayerIDs),
 		"unreadable_schedules", m.UnreadableSchedules,
 		"missing_boxscores", m.MissingBoxscores,
-		"unreadable_boxscores", m.UnreadableBoxscores)
+		"unreadable_boxscores", m.UnreadableBoxscores,
+		"playoff_skaters", len(m.Playoffs.PlayerIDs),
+		"playoff_schedules_unreadable", m.Playoffs.UnreadableSchedules,
+		"missing_playoff_boxscores", m.Playoffs.MissingBoxscores,
+		"unreadable_playoff_boxscores", m.Playoffs.UnreadableBoxscores)
 }
 
 // scanSummary is the scan group's completion message: the skaters listed
-// and, when any, the cached files the scan could not use.
+// and, when any, the cached files the scan could not use. Boxscores count
+// regular-season and playoff games together.
 func scanSummary(manifests []worknhl.SeasonSkaterManifest, elapsed string) string {
-	var skaters, schedules, missing, unreadable int
+	var skaters, playoffSkaters, schedules, missing, unreadable, playoffSchedules int
 	for _, m := range manifests {
 		skaters += len(m.PlayerIDs)
+		playoffSkaters += len(m.Playoffs.PlayerIDs)
 		schedules += m.UnreadableSchedules
-		missing += m.MissingBoxscores
-		unreadable += m.UnreadableBoxscores
+		missing += m.MissingBoxscores + m.Playoffs.MissingBoxscores
+		unreadable += m.UnreadableBoxscores + m.Playoffs.UnreadableBoxscores
+		if m.Playoffs.UnreadableSchedules {
+			playoffSchedules++
+		}
 	}
-	msg := fmt.Sprintf("Listed %s from %s in %s.", countNoun(skaters, "season skater", "season skaters"), seasonCount(len(manifests)), elapsed)
+	msg := fmt.Sprintf("Listed %s", countNoun(skaters, "season skater", "season skaters"))
+	if playoffSkaters > 0 {
+		msg += fmt.Sprintf(" and %s", countNoun(playoffSkaters, "playoff skater", "playoff skaters"))
+	}
+	msg += fmt.Sprintf(" from %s in %s.", seasonCount(len(manifests)), elapsed)
 	if schedules > 0 {
 		msg += fmt.Sprintf(" %d unreadable schedules.", schedules)
+	}
+	if playoffSchedules > 0 {
+		msg += fmt.Sprintf(" Club schedules unreadable for %s, no playoff skaters listed.", seasonCount(playoffSchedules))
 	}
 	if missing > 0 {
 		msg += fmt.Sprintf(" %d boxscores not cached.", missing)
@@ -141,11 +162,11 @@ func scanSummary(manifests []worknhl.SeasonSkaterManifest, elapsed string) strin
 }
 
 // manifestCounter sizes each season's import bar from its manifest, the
-// list its child imports.
+// logs its child imports.
 func manifestCounter(seasons []nhl.SeasonInfo, manifests []worknhl.SeasonSkaterManifest) shared.SeasonCounterFunc {
 	counts := make(map[nhl.Season]int, len(seasons))
 	for i, s := range seasons {
-		counts[s.ID] = len(manifests[i].PlayerIDs)
+		counts[s.ID] = seasonPlayerLogsInput(s, manifests[i]).LogCount()
 	}
 	return func(_ workflow.Context, season nhl.SeasonInfo) (int, error) {
 		return counts[season.ID], nil

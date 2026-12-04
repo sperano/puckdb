@@ -17,22 +17,35 @@ import (
 type ImportPlayerGameLogsBatchInput struct {
 	Season    nhlapi.Season `json:"season"`
 	PlayerIDs []int64       `json:"playerIDs"`
+	// Playoffs imports the players' playoff game logs instead of their
+	// regular-season ones.
+	Playoffs bool `json:"playoffs,omitempty"`
+}
+
+// gameType is the game type of the logs the batch imports.
+func (in ImportPlayerGameLogsBatchInput) gameType() nhlapi.GameType {
+	if in.Playoffs {
+		return nhlapi.GameTypePlayoffs
+	}
+	return nhlapi.GameTypeRegularSeason
 }
 
 // ImportPlayerGameLogsBatchResult contains results of importing player game logs.
 type ImportPlayerGameLogsBatchResult struct {
 	PlayersProcessed int `json:"playersProcessed"`
-	// PlayersWithoutLog counts the batch's players with no cached
-	// regular-season game log; PlayersUnreadable those whose log failed to
-	// read. Neither is imported.
+	// PlayersWithoutLog counts the batch's players with no cached game log
+	// of the batch's game type; PlayersUnreadable those whose log failed to
+	// read. Neither is imported, and neither is an error.
 	PlayersWithoutLog int               `json:"playersWithoutLog,omitempty"`
 	PlayersUnreadable int               `json:"playersUnreadable,omitempty"`
 	GamesUpdated      int               `json:"gamesUpdated"`
 	Origins           core.OriginCounts `json:"origins"`
 }
 
-// ImportPlayerGameLogsBatch imports game log stats (PPP, GWG, OT goals) for a batch of players.
-// These stats are available in the player game log API but not in boxscores.
+// ImportPlayerGameLogsBatch imports game log stats (PPP, GWG, OT goals) for a
+// batch of players, from their regular-season or (input.Playoffs) playoff
+// game logs. These stats are available in the player game log API but not in
+// boxscores.
 func (a *ImportActivities) ImportPlayerGameLogsBatch(ctx context.Context, input ImportPlayerGameLogsBatchInput) (*ImportPlayerGameLogsBatchResult, error) {
 	defer metrics.TrackActivityDuration("ImportPlayerGameLogsBatch")()
 
@@ -43,7 +56,7 @@ func (a *ImportActivities) ImportPlayerGameLogsBatch(ctx context.Context, input 
 		gameLogRes := resource.PlayerGameLog{
 			PlayerID: nhlapi.NewPlayerID(playerID),
 			Season:   input.Season,
-			GameType: nhlapi.GameTypeRegularSeason,
+			GameType: input.gameType(),
 		}
 
 		if !resource.Exists(ctx, a.Storage, gameLogRes) {
@@ -68,6 +81,7 @@ func (a *ImportActivities) ImportPlayerGameLogsBatch(ctx context.Context, input 
 	}
 
 	logger.Info("Imported player game logs batch",
+		"playoffs", input.Playoffs,
 		"players", result.PlayersProcessed,
 		"without_log", result.PlayersWithoutLog,
 		"unreadable", result.PlayersUnreadable,

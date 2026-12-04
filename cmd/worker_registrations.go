@@ -255,6 +255,7 @@ func registerNHLActivities(w worker.Worker, d taskActivityDeps, importYahooActiv
 	w.RegisterActivity(importActivities.ImportDayIfChanged)
 	w.RegisterActivity(importActivities.ImportPlayerGameLogsBatch)
 	w.RegisterActivity(importActivities.CollectSeasonSkaters)
+	w.RegisterActivity(importActivities.CollectPlayoffSkaters)
 
 	dailyScheduleActivities := &worknhl.DailyScheduleActivities{
 		Storage:     d.storage,

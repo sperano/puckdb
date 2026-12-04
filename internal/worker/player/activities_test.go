@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/store"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"go.temporal.io/sdk/testsuite"
@@ -98,7 +99,6 @@ func (s *PlayerGameLogTestSuite) TestCacheHit() {
 	input := DownloadPlayerGameLogsInput{
 		PlayerIDs:   []int64{8478402},
 		StartSeason: 2024,
-		GameTypes:   []int{nhl.GameTypeRegularSeason.Int()},
 	}
 
 	s.env.RegisterActivity(act.DownloadPlayerGameLogsBatch)
@@ -112,20 +112,27 @@ func (s *PlayerGameLogTestSuite) TestCacheHit() {
 	assert.Empty(s.T(), result.Errors)
 }
 
-func (s *PlayerGameLogTestSuite) TestMultipleGameTypes() {
+// TestPlayoffLogOnlyForPlayoffPlayers: every player's regular-season log is
+// read, the playoff log only for the players in PlayoffPlayerIDs.
+func (s *PlayerGameLogTestSuite) TestPlayoffLogOnlyForPlayoffPlayers() {
 	mem := store.NewMemStorage()
-	act := newTestActivities(mem)
+	client := &MockNHLClient{}
+	act := &Activities{Storage: mem, NHLClient: client}
 
-	playerID := nhl.PlayerID(8478402)
+	const playoffPlayer, regularOnly = nhl.PlayerID(8478402), nhl.PlayerID(8479318)
 	season := nhl.NewSeason(2024)
-
-	mem.Write(context.Background(), resource.PlayerGameLog{PlayerID: playerID, Season: season, GameType: nhl.GameTypeRegularSeason}.Path(), []byte(`{"gameLog":[]}`))
-	mem.Write(context.Background(), resource.PlayerGameLog{PlayerID: playerID, Season: season, GameType: nhl.GameTypePlayoffs}.Path(), []byte(`{"gameLog":[]}`))
+	for _, res := range []resource.PlayerGameLog{
+		{PlayerID: playoffPlayer, Season: season, GameType: nhl.GameTypeRegularSeason},
+		{PlayerID: playoffPlayer, Season: season, GameType: nhl.GameTypePlayoffs},
+		{PlayerID: regularOnly, Season: season, GameType: nhl.GameTypeRegularSeason},
+	} {
+		require.NoError(s.T(), mem.Write(context.Background(), res.Path(), []byte(`{"gameLog":[]}`)))
+	}
 
 	input := DownloadPlayerGameLogsInput{
-		PlayerIDs:   []int64{8478402},
-		StartSeason: 2024,
-		GameTypes:   []int{nhl.GameTypeRegularSeason.Int(), nhl.GameTypePlayoffs.Int()},
+		PlayerIDs:        []int64{int64(playoffPlayer), int64(regularOnly)},
+		PlayoffPlayerIDs: []int64{int64(playoffPlayer)},
+		StartSeason:      2024,
 	}
 
 	s.env.RegisterActivity(act.DownloadPlayerGameLogsBatch)
@@ -134,18 +141,28 @@ func (s *PlayerGameLogTestSuite) TestMultipleGameTypes() {
 	require.NoError(s.T(), err)
 	var result DownloadPlayerGameLogsResult
 	require.NoError(s.T(), future.Get(&result))
-	assert.Equal(s.T(), 0, result.Downloaded)
-	assert.Equal(s.T(), 2, result.CacheHits)
-	assert.Empty(s.T(), result.Errors)
+	assert.Equal(s.T(), DownloadPlayerGameLogsResult{Players: 2, CacheHits: 3}, result)
+	// No playoff log of regularOnly was asked for: the mock has no expectation.
+	client.AssertNotCalled(s.T(), "PlayerGameLog", mock.Anything, regularOnly, season, nhl.GameTypePlayoffs)
 }
 
-func (s *PlayerGameLogTestSuite) TestInvalidGameType() {
-	act := newTestActivities(store.NewMemStorage())
+// TestPlayoffLogNotFoundIsSkipped: a playoff log the NHL API does not have
+// is counted as missing, not as an error, while a regular-season log that
+// is not found stays an error.
+func (s *PlayerGameLogTestSuite) TestPlayoffLogNotFoundIsSkipped() {
+	client := &MockNHLClient{}
+	act := &Activities{Storage: store.NewMemStorage(), NHLClient: client}
+
+	const playerID = nhl.PlayerID(8478402)
+	const startYear = 2020
+	season := nhl.NewSeason(startYear)
+	client.On("PlayerGameLog", mock.Anything, playerID, season, nhl.GameTypeRegularSeason).Return(nil, nhl.ErrNotFound).Once()
+	client.On("PlayerGameLog", mock.Anything, playerID, season, nhl.GameTypePlayoffs).Return(nil, nhl.ErrNotFound).Once()
 
 	input := DownloadPlayerGameLogsInput{
-		PlayerIDs:   []int64{8478402},
-		StartSeason: 2024,
-		GameTypes:   []int{99},
+		PlayerIDs:        []int64{int64(playerID)},
+		PlayoffPlayerIDs: []int64{int64(playerID)},
+		StartSeason:      startYear,
 	}
 
 	s.env.RegisterActivity(act.DownloadPlayerGameLogsBatch)
@@ -154,10 +171,11 @@ func (s *PlayerGameLogTestSuite) TestInvalidGameType() {
 	require.NoError(s.T(), err)
 	var result DownloadPlayerGameLogsResult
 	require.NoError(s.T(), future.Get(&result))
+	assert.Equal(s.T(), 1, result.PlayoffLogsMissing)
 	assert.Equal(s.T(), 0, result.Downloaded)
-	assert.Equal(s.T(), 0, result.CacheHits)
-	assert.Len(s.T(), result.Errors, 1)
-	assert.Contains(s.T(), result.Errors[0], "invalid game type")
+	require.Len(s.T(), result.Errors, 1)
+	assert.Contains(s.T(), result.Errors[0], "player 8478402 season 2020-2021 Regular Season")
+	client.AssertExpectations(s.T())
 }
 
 func (s *PlayerGameLogTestSuite) TestDefaultsToRegularSeason() {
