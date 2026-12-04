@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 )
 
 // seedSchedule caches a day's schedule of final regular-season games.
@@ -119,9 +120,10 @@ func seedPlayoffClubSchedule(t *testing.T, mem *store.MemStorage, team string, g
 
 // TestCollectSeasonSkatersListsPlayoffSkaters: the playoff skaters come from
 // the final playoff games of the club schedules (a game listed by both
-// teams scanned once, a regular-season or unfinished playoff game not at
-// all), each listed once, in order, goalies not; a final playoff game
-// without a cached boxscore is counted.
+// teams scanned once, so its missing boxscore is counted once; a
+// regular-season or unfinished playoff game not at all), each listed once,
+// in order, goalies not; a final playoff game without a cached boxscore is
+// counted.
 func TestCollectSeasonSkatersListsPlayoffSkaters(t *testing.T) {
 	mem := store.NewMemStorage()
 	day := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
@@ -130,14 +132,16 @@ func TestCollectSeasonSkatersListsPlayoffSkaters(t *testing.T) {
 	seedTeams(t, mem, resource.Boxscore{Date: day, GameID: regular},
 		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(10), skater(20)}}, nhlapi.TeamPlayerStats{})
 
-	const round1, round2, missing, future = 2023030111, 2023030121, 2023030112, 2023030113
+	const round1, round2, missing, sharedMissing, future = 2023030111, 2023030121, 2023030112, 2023030114, 2023030113
 	seedPlayoffClubSchedule(t, mem, "TOR",
 		scheduleGame(2023020002, nhlapi.GameTypeRegularSeason, nhlapi.GameStateOff, "TOR", "BOS", "2024-01-16"),
 		scheduleGame(round1, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-20"),
 		scheduleGame(missing, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "BOS", "TOR", "2024-04-22"),
+		scheduleGame(sharedMissing, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-23"),
 		scheduleGame(future, nhlapi.GameTypePlayoffs, nhlapi.GameStateFuture, "TOR", "BOS", "2024-04-24"))
 	seedPlayoffClubSchedule(t, mem, "BOS",
 		scheduleGame(round1, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-20"),
+		scheduleGame(sharedMissing, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-23"),
 		scheduleGame(round2, nhlapi.GameTypePlayoffs, nhlapi.GameStateFinal, "BOS", "FLA", "2024-05-06"))
 	seedTeams(t, mem, resource.Boxscore{Date: time.Date(2024, 4, 20, 0, 0, 0, 0, time.UTC), GameID: round1},
 		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(50), skater(20)}, Goalies: []nhlapi.GoalieStats{{PlayerID: 91}}},
@@ -149,7 +153,7 @@ func TestCollectSeasonSkatersListsPlayoffSkaters(t *testing.T) {
 
 	assert.Equal(t, SeasonSkaterManifest{
 		PlayerIDs: []int64{10, 20},
-		Playoffs:  PlayoffSkaters{PlayerIDs: []int64{20, 40, 50, 60}, MissingBoxscores: 1},
+		Playoffs:  PlayoffSkaters{PlayerIDs: []int64{20, 40, 50, 60}, MissingBoxscores: 2},
 	}, manifest)
 	assert.True(t, manifest.Incomplete())
 }
@@ -174,6 +178,37 @@ func TestCollectSeasonSkatersUnreadableClubSchedule(t *testing.T) {
 		Playoffs:  PlayoffSkaters{UnreadableSchedules: true},
 	}, manifest)
 	assert.True(t, manifest.Incomplete())
+}
+
+// TestCollectSeasonSkatersCancelledDuringPlayoffScan: a scan cancelled
+// once the regular-season days are done (here: none to scan) returns the
+// context's error, not a manifest with a truncated playoff list.
+func TestCollectSeasonSkatersCancelledDuringPlayoffScan(t *testing.T) {
+	mem := store.NewMemStorage()
+	const game = 2023030111
+	seedPlayoffClubSchedule(t, mem, "TOR",
+		scheduleGame(game, nhlapi.GameTypePlayoffs, nhlapi.GameStateOff, "TOR", "BOS", "2024-04-20"))
+	seedTeams(t, mem, resource.Boxscore{Date: time.Date(2024, 4, 20, 0, 0, 0, 0, time.UTC), GameID: game},
+		nhlapi.TeamPlayerStats{Forwards: []nhlapi.SkaterStats{skater(30)}}, nhlapi.TeamPlayerStats{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var ts testsuite.WorkflowTestSuite
+	env := ts.NewTestActivityEnvironment()
+	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: ctx})
+	act := &ImportActivities{Storage: mem, GobCache: cache.NewGobCache(nil)}
+	env.RegisterActivity(act.CollectSeasonSkaters)
+	start := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
+	_, err := env.ExecuteActivity(act.CollectSeasonSkaters, CollectSeasonSkatersInput{
+		Season: nhlapi.SeasonInfo{
+			ID:             nhlapi.NewSeason(testPlayoffSeason),
+			StandingsStart: nhlapi.DateFromTime(start),
+			StandingsEnd:   nhlapi.DateFromTime(start),
+		},
+		EndDate: start.AddDate(0, 0, -1),
+	})
+
+	require.ErrorContains(t, err, context.Canceled.Error())
 }
 
 // TestCollectPlayoffSkatersActivity: the fetch's activity lists the same

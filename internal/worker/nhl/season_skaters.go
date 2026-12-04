@@ -73,7 +73,10 @@ type CollectPlayoffSkatersInput struct {
 
 // CollectSeasonSkaters scans the season's cached daily schedules and
 // boxscores, from the season start through input.EndDate, and returns the
-// season's SeasonSkaterManifest.
+// season's SeasonSkaterManifest. Its Playoffs lists the season's playoff
+// skaters from the cached club schedules and playoff boxscores (not bound by
+// input.EndDate), as CollectPlayoffSkaters does. A cancelled scan returns the
+// context's error, never a partial manifest.
 func (a *ImportActivities) CollectSeasonSkaters(ctx context.Context, input CollectSeasonSkatersInput) (SeasonSkaterManifest, error) {
 	defer metrics.TrackActivityDuration("CollectSeasonSkaters")()
 
@@ -89,6 +92,9 @@ func (a *ImportActivities) CollectSeasonSkaters(ctx context.Context, input Colle
 
 	manifest.PlayerIDs = sortedIDs(seen)
 	manifest.Playoffs = a.collectPlayoffSkaters(ctx, input.Season.ID.StartYear())
+	if err := ctx.Err(); err != nil {
+		return SeasonSkaterManifest{}, err
+	}
 	return manifest, nil
 }
 
