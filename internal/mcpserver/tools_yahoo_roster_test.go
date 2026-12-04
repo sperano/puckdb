@@ -30,6 +30,7 @@ type teamRosterQueries struct {
 	// rows are the roster of teamRosterTestDate, latestRows (or
 	// latestRowsErr) the roster of any other date.
 	rows          []sqlcdb.YahooRosterPlayer
+	rowsErr       error
 	latestRows    []sqlcdb.YahooRosterPlayer
 	latestRowsErr error
 	rosterCalls   []sqlcdb.GetYahooRosterWithPlayersParams
@@ -41,7 +42,7 @@ type teamRosterQueries struct {
 func (q *teamRosterQueries) GetYahooRosterWithPlayers(_ context.Context, arg sqlcdb.GetYahooRosterWithPlayersParams) ([]sqlcdb.YahooRosterPlayer, error) {
 	q.rosterCalls = append(q.rosterCalls, arg)
 	if arg.Date.Time.Format(time.DateOnly) == teamRosterTestDate {
-		return q.rows, nil
+		return q.rows, q.rowsErr
 	}
 	return q.latestRows, q.latestRowsErr
 }
@@ -160,4 +161,74 @@ func TestLatestRosterDatesReadDatabase(t *testing.T) {
 	league := leagueRostersOutput(t, callTool(t, server.GetTool(leagueRostersToolName).Handler,
 		map[string]any{leagueIDArg: float64(pgTestLeagueID), "date": teamRosterTestDate}))
 	assert.Contains(t, league.header, " roster_rows=0 returned=0 latest_roster_date="+pgRosterLaterDate)
+}
+
+func TestYahooRosterToolAddsStatusColumns(t *testing.T) {
+	q := &teamRosterQueries{fakeYahooQueries: newFakeYahooQueries(), rows: []sqlcdb.YahooRosterPlayer{
+		{TeamID: teamRosterTestTeam, SelectedPosition: "G", YahooPlayerID: statusInjuredYahooID,
+			NhlPlayerID: pgtype.Int8{Int64: statusInjuredNHLID, Valid: true}},
+		{TeamID: teamRosterTestTeam, SelectedPosition: "BN", YahooPlayerID: statusUnlistedYahoo},
+	}}
+	q.status = statusFixture()
+	result := callTeamRosterTool(t, q)
+	require.False(t, result.IsError, resultText(t, result))
+	rows := parseCSV(t, resultText(t, result))
+	require.Len(t, rows, 3)
+	n := len(rows[0]) - len(statusHeader)
+	assert.Equal(t, statusHeader, rows[0][n:])
+	assert.Equal(t, statusCells(injuredStatus), rows[1][n:])
+	assert.Equal(t, statusCells(unknownStatus), rows[2][n:])
+	assert.Equal(t, []string{allowedLeagueKey}, q.status.poolKeys)
+}
+
+func TestYahooRosterToolLatestRosterHasStatusColumns(t *testing.T) {
+	latest := pgtype.Date{Time: time.Date(2026, time.November, 17, 0, 0, 0, 0, time.UTC), Valid: true}
+	q := &teamRosterQueries{fakeYahooQueries: newFakeYahooQueries(), latest: latest,
+		latestRows: []sqlcdb.YahooRosterPlayer{{TeamID: teamRosterTestTeam, Date: latest, YahooPlayerID: statusHealthyYahooID}}}
+	q.status = statusFixture()
+	result := callTeamRosterTool(t, q)
+	require.False(t, result.IsError, resultText(t, result))
+	_, table, found := strings.Cut(resultText(t, result), "\n")
+	require.True(t, found)
+	rows := parseCSV(t, table)
+	require.Len(t, rows, 2)
+	n := len(rows[0]) - len(statusHeader)
+	assert.Equal(t, statusHeader, rows[0][n:])
+	assert.Equal(t, statusCells(healthyStatus), rows[1][n:])
+}
+
+func TestYahooRosterToolReportsStatusErrors(t *testing.T) {
+	latest := pgtype.Date{Time: time.Date(2026, time.November, 17, 0, 0, 0, 0, time.UTC), Valid: true}
+	for name, q := range map[string]*teamRosterQueries{
+		"roster date": {fakeYahooQueries: newFakeYahooQueries(),
+			rows: []sqlcdb.YahooRosterPlayer{{TeamID: teamRosterTestTeam, YahooPlayerID: statusHealthyYahooID}}},
+		"latest roster": {fakeYahooQueries: newFakeYahooQueries(), latest: latest,
+			latestRows: []sqlcdb.YahooRosterPlayer{{TeamID: teamRosterTestTeam, YahooPlayerID: statusHealthyYahooID}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q.status.poolErr = errors.New("pool down")
+			result := callTeamRosterTool(t, q)
+			assert.True(t, result.IsError)
+			assert.Equal(t, "load player pool of league "+allowedLeagueKey+": pool down", resultText(t, result))
+		})
+	}
+}
+
+func TestYahooRosterToolRefusesUnimportedLeague(t *testing.T) {
+	q := &teamRosterQueries{fakeYahooQueries: newFakeYahooQueries()}
+	tool := yahooTestServer(q, nil).GetTool("get_yahoo_roster")
+	result := callTool(t, tool.Handler, map[string]any{
+		leagueIDArg: float64(missingLeagueID), "team_id": float64(teamRosterTestTeam), "date": teamRosterTestDate,
+	})
+	assert.True(t, result.IsError)
+	assert.Equal(t, fmt.Sprintf("unknown %s %d", leagueIDArg, missingLeagueID), resultText(t, result))
+	assert.Empty(t, q.rosterCalls)
+}
+
+func TestYahooRosterToolReportsQueryErrors(t *testing.T) {
+	q := &teamRosterQueries{fakeYahooQueries: newFakeYahooQueries(), rowsErr: errors.New("query failed")}
+	result := callTeamRosterTool(t, q)
+	assert.True(t, result.IsError)
+	assert.Equal(t, "query failed", resultText(t, result))
+	assert.Empty(t, q.latestCalls)
 }

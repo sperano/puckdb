@@ -36,6 +36,9 @@ type fakeYahooQueries struct {
 	totals      []sqlcdb.YahooSeasonTeamTotal
 	totalsErr   error
 	totalsCalls []int32
+	// status serves the pool and news event queries behind the player
+	// status columns (player_status_test.go).
+	status fakeStatusData
 }
 
 func newFakeYahooQueries() *fakeYahooQueries {

@@ -2,12 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/sperano/puckdb/internal/news"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
 
@@ -22,7 +24,7 @@ func yahooRosterTool(q yahooQueries, guard leagueGuard) server.ServerTool {
 			mcp.WithDescription("Get the roster for a Yahoo fantasy team on a specific date, joined with player details. "+
 				rosterFreshnessNote+" When the date is after the team's latest imported roster, the result is that "+
 				"latest roster, under a first line naming its date; when an earlier date has no imported roster, the result "+
-				"says so and gives the team's latest imported roster date instead of rows."),
+				"says so and gives the team's latest imported roster date instead of rows. "+playerStatusDescription),
 			mcp.WithNumber(leagueIDArg, mcp.Required(), mcp.Description("Yahoo league ID")),
 			mcp.WithNumber("team_id", mcp.Required(), mcp.Description("Yahoo team ID")),
 			mcp.WithString("date", mcp.Required(), mcp.Description("Roster date in YYYY-MM-DD format")),
@@ -36,15 +38,25 @@ func yahooRosterTool(q yahooQueries, guard leagueGuard) server.ServerTool {
 			if errResult != nil {
 				return errResult, nil
 			}
+			league, err := loadLeague(ctx, q, leagueID)
+			if errors.Is(err, errLeagueNotImported) {
+				return unknownLeagueResult(leagueID), nil
+			}
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
 			rows, err := q.GetYahooRosterWithPlayers(ctx, sqlcdb.GetYahooRosterWithPlayersParams{
 				LeagueID: leagueID,
 				TeamID:   teamID,
 				Date:     d,
 			})
-			if err != nil || len(rows) > 0 {
-				return toolResult(rows, err)
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return noTeamRosterResult(ctx, q, leagueID, teamID, d), nil
+			if len(rows) > 0 {
+				return toolResult(rosterWithStatuses(ctx, q, league.LeagueKey, rows))
+			}
+			return noTeamRosterResult(ctx, q, league, teamID, d), nil
 		}),
 	}
 }
@@ -52,7 +64,8 @@ func yahooRosterTool(q yahooQueries, guard leagueGuard) server.ServerTool {
 // noTeamRosterResult answers a date with no roster rows for the team: a
 // date after the team's latest imported roster gets that roster, any other
 // date the latest imported date.
-func noTeamRosterResult(ctx context.Context, q yahooQueries, leagueID, teamID int32, date pgtype.Date) *mcp.CallToolResult {
+func noTeamRosterResult(ctx context.Context, q yahooQueries, league sqlcdb.YahooLeague, teamID int32, date pgtype.Date) *mcp.CallToolResult {
+	leagueID := league.ID
 	latest, err := q.GetLatestYahooTeamRosterDate(ctx, sqlcdb.GetLatestYahooTeamRosterDateParams{
 		LeagueID: leagueID,
 		TeamID:   teamID,
@@ -61,7 +74,7 @@ func noTeamRosterResult(ctx context.Context, q yahooQueries, leagueID, teamID in
 		return mcp.NewToolResultError(fmt.Sprintf("load latest roster date of team %d in league %d: %v", teamID, leagueID, err))
 	}
 	if latest.Valid && date.Time.After(latest.Time) {
-		return latestTeamRosterResult(ctx, q, leagueID, teamID, date, latest)
+		return latestTeamRosterResult(ctx, q, league, teamID, date, latest)
 	}
 	return mcp.NewToolResultText(fmt.Sprintf("no roster imported for team %d of league %d on %s; %s",
 		teamID, leagueID, date.Time.Format(time.DateOnly), latestRosterDateText(latest)))
@@ -69,7 +82,8 @@ func noTeamRosterResult(ctx context.Context, q yahooQueries, leagueID, teamID in
 
 // latestTeamRosterResult answers a date after the team's latest imported
 // roster with that roster, under a line naming both dates.
-func latestTeamRosterResult(ctx context.Context, q yahooQueries, leagueID, teamID int32, date, latest pgtype.Date) *mcp.CallToolResult {
+func latestTeamRosterResult(ctx context.Context, q yahooQueries, league sqlcdb.YahooLeague, teamID int32, date, latest pgtype.Date) *mcp.CallToolResult {
+	leagueID := league.ID
 	rows, err := q.GetYahooRosterWithPlayers(ctx, sqlcdb.GetYahooRosterWithPlayersParams{
 		LeagueID: leagueID, TeamID: teamID, Date: latest,
 	})
@@ -77,7 +91,11 @@ func latestTeamRosterResult(ctx context.Context, q yahooQueries, leagueID, teamI
 		return mcp.NewToolResultError(fmt.Sprintf("load roster of team %d in league %d on %s: %v",
 			teamID, leagueID, latest.Time.Format(time.DateOnly), err))
 	}
-	text, err := csvText(rows)
+	withStatus, err := rosterWithStatuses(ctx, q, league.LeagueKey, rows)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error())
+	}
+	text, err := csvText(withStatus)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error())
 	}
@@ -93,4 +111,21 @@ func latestRosterDateText(latest pgtype.Date) string {
 		return "no roster of this team has been imported"
 	}
 	return "latest imported date: " + latest.Time.Format(time.DateOnly)
+}
+
+// teamRosterRow is a roster row with the player's status columns.
+type teamRosterRow struct {
+	sqlcdb.YahooRosterPlayer
+	playerStatus
+}
+
+// rosterWithStatuses adds the status columns to a team's roster rows.
+func rosterWithStatuses(ctx context.Context, q yahooQueries, leagueKey string, rows []sqlcdb.YahooRosterPlayer) ([]teamRosterRow, error) {
+	return withStatuses(ctx, q, leagueKey, rows,
+		func(r sqlcdb.YahooRosterPlayer) news.Identity {
+			return news.Identity{NHLPlayerID: r.NhlPlayerID.Int64, YahooPlayerID: int(r.YahooPlayerID)}
+		},
+		func(r sqlcdb.YahooRosterPlayer, s playerStatus) teamRosterRow {
+			return teamRosterRow{YahooRosterPlayer: r, playerStatus: s}
+		})
 }

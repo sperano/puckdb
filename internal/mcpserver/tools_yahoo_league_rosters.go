@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/sperano/puckdb/internal/news"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
 
@@ -51,6 +52,7 @@ type leagueRosterRow struct {
 	Positions        string      `json:"positions"`
 	Status           string      `json:"status"`
 	InjuryNote       string      `json:"injury_note"`
+	playerStatus
 }
 
 func yahooLeagueRostersTool(q yahooQueries, guard leagueGuard) server.ServerTool {
@@ -62,9 +64,11 @@ func yahooLeagueRostersTool(q yahooQueries, guard leagueGuard) server.ServerTool
 				"one row per rostered player as CSV ordered by team, selected position and Yahoo player ID. name is the "+
 				"matched NHL player's, else Yahoo's from the league's imported player pool; nhl_player_id is empty when no "+
 				"NHL player is matched. team is the player's NHL team abbreviation as Yahoo lists it, status the Yahoo "+
-				"status code (DTD, O, IR, ...; empty when Yahoo lists none). "+rosterFreshnessNote+" A date with no "+
+				"status code (DTD, O, IR, ...) and injury_note Yahoo's note, both on the roster date (empty when Yahoo lists none). "+
+				rosterFreshnessNote+" A date with no "+
 				"imported rosters (before the season, or not imported yet) has roster_rows=0, and the header then adds "+
-				"latest_roster_date, the league's latest date with imported rosters (none when it has no rosters)."),
+				"latest_roster_date, the league's latest date with imported rosters (none when it has no rosters). "+
+				playerStatusDescription),
 			mcp.WithNumber(leagueIDArg, mcp.Required(), mcp.Description("Yahoo league ID (use get_yahoo_leagues to find IDs)")),
 			mcp.WithString("date", mcp.Required(), mcp.Description("Roster date in YYYY-MM-DD format")),
 			mcp.WithNumber("limit", mcp.Description(fmt.Sprintf("Max roster rows (default %d, max %d)",
@@ -102,6 +106,8 @@ type leagueRosters struct {
 	date   pgtype.Date
 	teams  []sqlcdb.YahooTeam
 	rows   []sqlcdb.GetYahooLeagueRostersWithPlayersRow
+	// statuses are the rows' players' status columns, in row order.
+	statuses []playerStatus
 	// latest is the league's latest imported roster date, read only when
 	// the date has no rows.
 	latest pgtype.Date
@@ -128,7 +134,9 @@ func loadLeagueRosters(ctx context.Context, q yahooQueries, leagueID int32, date
 	}
 	result := leagueRosters{league: league, date: date, teams: teams, rows: rows}
 	if len(rows) > 0 {
-		return result, nil
+		result.statuses, err = withStatuses(ctx, q, league.LeagueKey, rows, leagueRosterIdentity,
+			func(_ sqlcdb.GetYahooLeagueRostersWithPlayersRow, s playerStatus) playerStatus { return s })
+		return result, err
 	}
 	result.latest, err = q.GetLatestYahooLeagueRosterDate(ctx, leagueID)
 	if err != nil {
@@ -141,8 +149,8 @@ func loadLeagueRosters(ctx context.Context, q yahooQueries, leagueID int32, date
 func (r leagueRosters) text(limit int32) (string, error) {
 	n := min(len(r.rows), int(limit))
 	rows := make([]leagueRosterRow, 0, n)
-	for _, row := range r.rows[:n] {
-		rows = append(rows, leagueRosterRowOf(row))
+	for i, row := range r.rows[:n] {
+		rows = append(rows, leagueRosterRowOf(row, r.statuses[i]))
 	}
 	teams, err := csvSection(leagueRosterTeamsSection, r.teamRows())
 	if err != nil {
@@ -197,8 +205,13 @@ func latestRosterDateValue(latest pgtype.Date) string {
 	return latest.Time.Format(time.DateOnly)
 }
 
-func leagueRosterRowOf(row sqlcdb.GetYahooLeagueRostersWithPlayersRow) leagueRosterRow {
-	return leagueRosterRow{
+// leagueRosterIdentity names a rostered player by both IDs.
+func leagueRosterIdentity(row sqlcdb.GetYahooLeagueRostersWithPlayersRow) news.Identity {
+	return news.Identity{NHLPlayerID: row.NhlPlayerID.Int64, YahooPlayerID: int(row.YahooPlayerID)}
+}
+
+func leagueRosterRowOf(row sqlcdb.GetYahooLeagueRostersWithPlayersRow, status playerStatus) leagueRosterRow {
+	return leagueRosterRow{playerStatus: status,
 		TeamID: row.TeamID, SelectedPosition: row.SelectedPosition, YahooPlayerID: row.YahooPlayerID,
 		PlayerKey: row.PlayerKey, Name: row.Name, NHLPlayerID: row.NhlPlayerID, Team: row.EditorialTeamAbbr.String,
 		Positions: row.DisplayPosition.String, Status: row.PlayerStatus.String, InjuryNote: row.InjuryNote.String,
