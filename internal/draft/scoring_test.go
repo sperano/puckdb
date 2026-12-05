@@ -137,3 +137,24 @@ func clearBonus(league *store.League, statID int) {
 		}
 	}
 }
+
+func TestScoringFormatOf(t *testing.T) {
+	tests := []struct {
+		scoringType string
+		want        ScoringFormat
+		known       bool
+	}{
+		{"roto", FormatCategories, true},
+		{"head", FormatCategories, true},
+		{"headone", FormatCategories, true},
+		{"point", FormatPoints, true},
+		{"headpoint", FormatPoints, true},
+		{"rotisserie", "", false},
+		{"", "", false},
+	}
+	for _, tt := range tests {
+		got, known := ScoringFormatOf(tt.scoringType)
+		assert.Equal(t, tt.want, got, tt.scoringType)
+		assert.Equal(t, tt.known, known, tt.scoringType)
+	}
+}
