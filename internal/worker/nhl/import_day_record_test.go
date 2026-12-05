@@ -71,9 +71,13 @@ func (f *fakeDayImportStore) UpsertNHLDayImport(_ context.Context, arg sqlcdb.Up
 type fakeFeatureInputs struct {
 	seasons []int32
 	err     error
+	// deadlines records each call's context deadline (zero: none).
+	deadlines []time.Time
 }
 
 func (f *fakeFeatureInputs) BumpPlayerFeatureInputRevision(ctx context.Context, season int32) error {
+	deadline, _ := ctx.Deadline()
+	f.deadlines = append(f.deadlines, deadline)
 	if f.err != nil {
 		return f.err
 	}
@@ -403,4 +407,21 @@ func TestMarkFeatureInputsOutlivesACancelledActivity(t *testing.T) {
 
 	assert.Equal(t, []int32{recordTestSeasonID}, marks.seasons,
 		"rows were written before the cancellation, so the season must still be marked")
+}
+
+// TestMarkFeatureInputsIsBounded: the mark ignores the activity's
+// cancellation but not its own deadline, so a stalled database cannot hold
+// the activity forever.
+func TestMarkFeatureInputsIsBounded(t *testing.T) {
+	marks := &fakeFeatureInputs{}
+	act := &ImportActivities{FeatureInputs: marks}
+	before := time.Now()
+
+	require.NoError(t, act.markFeatureInputs(context.Background(), recordTestSeasonID))
+
+	require.Len(t, marks.deadlines, 1)
+	deadline := marks.deadlines[0]
+	require.False(t, deadline.IsZero(), "the mark must run under a deadline")
+	assert.False(t, deadline.Before(before.Add(featureInputMarkTimeout)))
+	assert.False(t, deadline.After(time.Now().Add(featureInputMarkTimeout)))
 }

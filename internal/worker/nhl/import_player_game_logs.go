@@ -158,9 +158,17 @@ func collectPlayerIDs(b *nhlapi.Boxscore, seen map[int64]struct{}) {
 	}
 }
 
+// featureInputMarkTimeout bounds markFeatureInputs, which ignores the
+// activity's cancellation: a stalled database must not hold the activity
+// (and a worker shutdown) forever. The bump is a single-row write.
+const featureInputMarkTimeout = 30 * time.Second
+
 // markFeatureInputs bumps the season's player feature input revision. It
-// runs after rows were written, so it outlives the activity's cancellation:
-// a cancelled mark would leave the season's snapshot fresh over changed rows.
+// runs after rows were written, so it outlives the activity's cancellation
+// (a cancelled mark would leave the season's snapshot fresh over changed
+// rows), within featureInputMarkTimeout.
 func (a *ImportActivities) markFeatureInputs(ctx context.Context, season int) error {
-	return a.FeatureInputs.BumpPlayerFeatureInputRevision(context.WithoutCancel(ctx), int32(season))
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), featureInputMarkTimeout)
+	defer cancel()
+	return a.FeatureInputs.BumpPlayerFeatureInputRevision(ctx, int32(season))
 }
