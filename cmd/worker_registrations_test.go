@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -147,5 +148,15 @@ func TestRegisteredActivitiesAreScheduled(t *testing.T) {
 			assert.True(t, scheduled[name],
 				"%s is registered on %s but no workflow schedules it: unregister it", name, queue)
 		}
+	}
+}
+
+// TestPlayerFeatureRefreshRunsOnTheTasksQueue: the NHL season and player log
+// imports schedule RefreshPlayerFeatures on their own queue, puckdb-tasks, so
+// only the tasks worker may register it.
+func TestPlayerFeatureRefreshRunsOnTheTasksQueue(t *testing.T) {
+	const refresh = "RefreshPlayerFeatures"
+	for queue, registered := range registeredWorkerActivities() {
+		assert.Equal(t, queue == temporal.QueueTasks, slices.Contains(registered, refresh), queue)
 	}
 }

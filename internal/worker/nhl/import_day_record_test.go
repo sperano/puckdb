@@ -20,6 +20,7 @@ import (
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/store"
 	"github.com/sperano/puckdb/internal/worker/yahoo"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -65,15 +66,19 @@ func (f *fakeDayImportStore) UpsertNHLDayImport(_ context.Context, arg sqlcdb.Up
 }
 
 // fakeFeatureInputs records the seasons whose player feature inputs an
-// import marked changed, failing with err when set.
+// import marked changed, failing with err when set and, like a database
+// call, on a cancelled context.
 type fakeFeatureInputs struct {
 	seasons []int32
 	err     error
 }
 
-func (f *fakeFeatureInputs) BumpPlayerFeatureInputRevision(_ context.Context, season int32) error {
+func (f *fakeFeatureInputs) BumpPlayerFeatureInputRevision(ctx context.Context, season int32) error {
 	if f.err != nil {
 		return f.err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	f.seasons = append(f.seasons, season)
 	return nil
@@ -386,4 +391,16 @@ func (s *ImportDayIfChangedSuite) TestStaleRedisEntryIsNotImported() {
 	s.False(result.Skipped)
 	s.Equal(int32(recordTestDayFiles), s.onlyRecord().InputFiles)
 	q.AssertExpectations(s.T())
+}
+
+func TestMarkFeatureInputsOutlivesACancelledActivity(t *testing.T) {
+	marks := &fakeFeatureInputs{}
+	act := &ImportActivities{FeatureInputs: marks}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	require.NoError(t, act.markFeatureInputs(ctx, recordTestSeasonID))
+
+	assert.Equal(t, []int32{recordTestSeasonID}, marks.seasons,
+		"rows were written before the cancellation, so the season must still be marked")
 }

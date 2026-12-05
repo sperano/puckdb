@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,7 +57,7 @@ func playerFeaturesTool(features PlayerFeatureReader, names playerNameQueries) s
 				"say so when it is not fresh or coverage is incomplete. Empty rate = unknown (no games or time on ice), never zero."),
 			mcp.WithNumber("season", mcp.Required(), mcp.Description("Season ID (e.g. 20262027)")),
 			mcp.WithArray(playerFeatureIDsParam.name, mcp.Required(), mcp.WithNumberItems(),
-				mcp.Description(fmt.Sprintf("NHL player IDs (use search_player), 1 to %d", playerfeature.MaxReadPlayers))),
+				mcp.Description(fmt.Sprintf("NHL player IDs (use search_player), 1 to %d distinct", playerfeature.MaxReadPlayers))),
 			mcp.WithString(playerFeaturesWindowArg,
 				mcp.Description("One of "+strings.Join(windows, ", ")+" (default: every window)")),
 		),
@@ -83,8 +84,9 @@ func playerFeaturesTool(features PlayerFeatureReader, names playerNameQueries) s
 	}
 }
 
-// playerFeaturesRequest reads get_player_features' arguments; the player
-// count is checked before any read, so an oversized list never reaches it.
+// playerFeaturesRequest reads get_player_features' arguments; the count of
+// distinct players is checked before any read, so an oversized list never
+// reaches it, while a repeated ID counts once.
 func playerFeaturesRequest(req mcp.CallToolRequest) (playerfeature.ReadRequest, *mcp.CallToolResult) {
 	var read playerfeature.ReadRequest
 	season, errResult := requireInt[int32](req, seasonParam)
@@ -95,8 +97,10 @@ func playerFeaturesRequest(req mcp.CallToolRequest) (playerfeature.ReadRequest, 
 	if errResult != nil {
 		return read, errResult
 	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
 	if len(ids) == 0 || len(ids) > playerfeature.MaxReadPlayers {
-		return read, mcp.NewToolResultError(fmt.Sprintf("%s: %d IDs, want 1 to %d",
+		return read, mcp.NewToolResultError(fmt.Sprintf("%s: %d distinct IDs, want 1 to %d",
 			playerFeatureIDsParam.name, len(ids), playerfeature.MaxReadPlayers))
 	}
 	window, errResult := optionalString(req, playerFeaturesWindowArg)
@@ -111,7 +115,8 @@ func playerFeaturesRequest(req mcp.CallToolRequest) (playerfeature.ReadRequest, 
 }
 
 // playerFeaturesText is the header line, a note when the result is not
-// fresh or its coverage incomplete, and the skater and goalie CSV sections.
+// fresh or its coverage incomplete, then, only when the season has a
+// snapshot (fresh or stale), the skater and goalie CSV sections.
 func playerFeaturesText(r playerfeature.ReadResult, nameRows []sqlcdb.ListPlayerNamesByIDsRow) (string, error) {
 	var b strings.Builder
 	b.WriteString(playerFeaturesHeader(r).String() + "\n")
@@ -152,7 +157,7 @@ func playerFeaturesHeader(r playerfeature.ReadResult) metadataHeader {
 	c := s.Coverage
 	h.add("cutoff", s.Cutoff.Format(time.DateOnly))
 	h.add("latest_game", optionalDateText(c.LatestGameDate))
-	h.add("built_at", s.LastSeenAt.UTC().Format(time.RFC3339))
+	h.add("built_at", s.CreatedAt.UTC().Format(time.RFC3339))
 	h.add("calculation_version", s.CalculationVersion)
 	h.add("final_games", c.FinalGames)
 	h.add("complete_games", c.CompleteGames)

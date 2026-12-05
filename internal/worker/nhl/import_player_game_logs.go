@@ -103,7 +103,7 @@ func (a *ImportActivities) markGameLogFeatureInputs(ctx context.Context, input I
 	if input.Playoffs || result.GamesUpdated == 0 {
 		return nil
 	}
-	if err := a.FeatureInputs.BumpPlayerFeatureInputRevision(ctx, int32(input.Season.ID())); err != nil {
+	if err := a.markFeatureInputs(ctx, input.Season.ID()); err != nil {
 		return fmt.Errorf("mark player feature inputs of season %d changed: %w", input.Season.ID(), err)
 	}
 	return nil
@@ -156,4 +156,11 @@ func collectPlayerIDs(b *nhlapi.Boxscore, seen map[int64]struct{}) {
 			seen[int64(s.PlayerID)] = struct{}{}
 		}
 	}
+}
+
+// markFeatureInputs bumps the season's player feature input revision. It
+// runs after rows were written, so it outlives the activity's cancellation:
+// a cancelled mark would leave the season's snapshot fresh over changed rows.
+func (a *ImportActivities) markFeatureInputs(ctx context.Context, season int) error {
+	return a.FeatureInputs.BumpPlayerFeatureInputRevision(context.WithoutCancel(ctx), int32(season))
 }

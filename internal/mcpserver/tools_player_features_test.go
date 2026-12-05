@@ -62,23 +62,32 @@ func featureArgs(ids ...any) map[string]any {
 	return map[string]any{"season": float64(featureTestSeason), "player_ids": ids}
 }
 
-// freshFeatureResult is a fresh read of one skater window and one goalie
-// window, the goalie having faced no shot.
+// freshFeatureResult is a fresh read of one skater window and two goalie
+// windows, every count distinct so a swapped column shows, the second
+// goalie having faced no shot.
 func freshFeatureResult() playerfeature.ReadResult {
 	span := playerfeature.Span{Window: playerfeature.WindowLast5, TeamID: featureTestClub, GamesPlayed: 3,
 		FirstGameDate: featureDay(10), LastGameDate: featureDay(14)}
+	goalieSpan := playerfeature.Span{Window: playerfeature.WindowLast5, TeamID: featureTestClub, GamesPlayed: 6,
+		FirstGameDate: featureDay(3), LastGameDate: featureDay(14)}
 	return playerfeature.ReadResult{
 		Season: featureTestSeason, Freshness: playerfeature.FreshnessFresh, CurrentRevision: 4,
 		InputsChangedAt: time.Date(2026, time.October, 15, 7, 0, 0, 0, time.UTC),
 		Snapshot: playerfeature.Snapshot{
+			CreatedAt:  time.Date(2026, time.October, 12, 8, 0, 0, 0, time.UTC),
 			LastSeenAt: time.Date(2026, time.October, 15, 8, 0, 0, 0, time.UTC),
 			Features: playerfeature.Features{
 				Season: featureTestSeason, Cutoff: featureDay(15), CalculationVersion: playerfeature.CalculationVersion,
 				InputRevision: 4,
 				Coverage:      playerfeature.Coverage{FinalGames: 40, CompleteGames: 40, LatestGameDate: featureDay(14)},
 				Skaters: []playerfeature.SkaterLine{{PlayerID: featureTestSkater, Span: span, TOISeconds: 3600,
-					Goals: 2, Assists: 2, Points: 4, ShotsOnGoal: 9, PowerPlayPoints: 1}},
-				Goalies: []playerfeature.GoalieLine{{PlayerID: featureTestGoalie, Span: span, TOISeconds: 600}},
+					Goals: 2, Assists: 2, Points: 4, PlusMinus: -3, ShotsOnGoal: 9, PowerPlayGoals: 1,
+					PowerPlayPoints: 2, Hits: 7, BlockedShots: 6, PenaltyMinutes: 8}},
+				Goalies: []playerfeature.GoalieLine{
+					{PlayerID: featureTestGoalie, Span: goalieSpan, GamesStarted: 5, TOISeconds: 18000,
+						ShotsAgainst: 150, Saves: 141, GoalsAgainst: 9, Wins: 3, Losses: 1, OvertimeLosses: 2, Shutouts: 1},
+					{PlayerID: featureTestGoalie + 1, Span: span, TOISeconds: 600},
+				},
 			},
 		},
 		MissingPlayers: []int64{matchedPlayerID},
@@ -103,18 +112,19 @@ func TestPlayerFeaturesToolRendersAFreshRead(t *testing.T) {
 		Windows: []playerfeature.Window{playerfeature.WindowLast5},
 	}}, reader.requests)
 	assert.Equal(t, "# season=20262027 freshness=fresh inputs_changed_at=2026-10-15T07:00:00Z cutoff=2026-10-15 "+
-		"latest_game=2026-10-14 built_at=2026-10-15T08:00:00Z calculation_version=player-features-v1 final_games=40 "+
+		"latest_game=2026-10-14 built_at=2026-10-12T08:00:00Z calculation_version=player-features-v1 final_games=40 "+
 		"complete_games=40 partial_games=0 missing_games=0 unfinished_games=0 players_without_games=8480018\n"+
 		"# skaters\n"+
 		"player_id,first_name,last_name,window,team_id,games_played,first_game_date,last_game_date,toi_seconds,goals,"+
 		"assists,points,plus_minus,shots_on_goal,power_play_goals,power_play_points,hits,blocked_shots,penalty_minutes,"+
 		"points_per_game,goals_per_60,points_per_60,shots_per_60,toi_seconds_per_game\n"+
-		"8000101,Nick,Feature,last5,8,3,2026-10-10,2026-10-14,3600,2,2,4,0,9,0,1,0,0,0,1.333,2,4,9,1200\n"+
+		"8000101,Nick,Feature,last5,8,3,2026-10-10,2026-10-14,3600,2,2,4,-3,9,1,2,7,6,8,1.333,2,4,9,1200\n"+
 		"# goalies\n"+
 		"player_id,first_name,last_name,window,team_id,games_played,first_game_date,last_game_date,games_started,"+
 		"toi_seconds,shots_against,saves,goals_against,wins,losses,ot_losses,shutouts,save_pct,goals_against_average\n"+
-		"8100101,Sam,Goalie,last5,8,3,2026-10-10,2026-10-14,0,600,0,0,0,0,0,0,0,,0\n", text,
-		"no shot against: an unknown save percentage, never 0")
+		"8100101,Sam,Goalie,last5,8,6,2026-10-03,2026-10-14,5,18000,150,141,9,3,1,2,1,0.94,1.8\n"+
+		"8100102,,,last5,8,3,2026-10-10,2026-10-14,0,600,0,0,0,0,0,0,0,,0\n", text,
+		"built_at is the build time, not the last reuse; no shot against: an unknown save percentage, never 0")
 }
 
 func TestPlayerFeaturesToolFlagsStaleAndIncompleteReads(t *testing.T) {
@@ -157,10 +167,25 @@ func TestPlayerFeaturesToolRefusesAPlayerListOutOfBoundsBeforeReading(t *testing
 
 			assert.True(t, result.IsError)
 			assert.Equal(t, "player_ids: "+map[string]string{"empty": "0", "too many": "51"}[name]+
-				" IDs, want 1 to 50", resultText(t, result))
+				" distinct IDs, want 1 to 50", resultText(t, result))
 			assert.Empty(t, reader.requests)
 		})
 	}
+}
+
+func TestPlayerFeaturesToolCountsARepeatedPlayerOnce(t *testing.T) {
+	ids := make([]any, playerfeature.MaxReadPlayers+1)
+	for i := range ids {
+		ids[i] = float64(featureTestSkater + int64(i%2))
+	}
+	reader := &fakeFeatureReader{result: freshFeatureResult()}
+
+	result := callFeatureTool(t, reader, fakePlayerNames{}, featureArgs(ids...))
+
+	require.False(t, result.IsError, resultText(t, result))
+	assert.Equal(t, []playerfeature.ReadRequest{{
+		Season: featureTestSeason, PlayerIDs: []int64{featureTestSkater, featureTestSkater + 1},
+	}}, reader.requests, "no window named: Windows nil, which the read takes as every window")
 }
 
 func TestPlayerFeaturesToolReturnsAReadFailureAsAToolError(t *testing.T) {
@@ -214,11 +239,18 @@ func TestPlayerFeaturesToolAgainstPostgres(t *testing.T) {
 		return callTool(t, srv.GetTool(playerFeaturesToolName).Handler, args)
 	}
 
-	args := featureArgs(float64(featureTestSkater))
+	all := resultText(t, call(featureArgs(float64(featureTestSkater), float64(featureTestGoalie))))
+	for _, w := range playerfeature.Windows() {
+		assert.Contains(t, all, "\n8000101,Nick,Feature,"+string(w)+",", "no window named: every window")
+		assert.Contains(t, all, "\n8100101,Sam,Goalie,"+string(w)+",", "no window named: every window")
+	}
+
+	args := featureArgs(float64(featureTestSkater), float64(featureTestGoalie))
 	args[playerFeaturesWindowArg] = "season"
 	text := resultText(t, call(args))
 	assert.Contains(t, text, "# season=20262027 freshness=fresh cutoff=2026-10-02 latest_game=2026-10-02 ")
 	assert.Contains(t, text, "\n8000101,Nick,Feature,season,8,2,2026-10-01,2026-10-02,2400,2,0,2,0,0,0,0,0,0,0,1,3,3,0,1200\n")
+	assert.Contains(t, text, "\n8100101,Sam,Goalie,season,8,2,2026-10-01,2026-10-02,2,7200,60,58,2,0,0,0,0,0.967,1\n")
 
 	require.NoError(t, store.MarkInputsChanged(ctx, featureTestSeason))
 	assert.Contains(t, resultText(t, call(args)), " freshness=stale ")
