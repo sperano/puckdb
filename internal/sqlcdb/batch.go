@@ -54,7 +54,7 @@ type EnsurePlayerExistsBatchParams struct {
 
 // Create stub player records for players not yet in the database.
 // Uses DO NOTHING to avoid overwriting existing player data.
-// Called before season roster import to satisfy the FK constraint.
+// Called before the season roster and club stats imports to satisfy the FK constraint.
 func (q *Queries) EnsurePlayerExistsBatch(ctx context.Context, arg []EnsurePlayerExistsBatchParams) *EnsurePlayerExistsBatchBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {

@@ -178,6 +178,15 @@ func (m *MockQueries) GetSeasonTeamAbbrevs(ctx context.Context, season int32) ([
 
 type MockClubStatsUpserter struct {
 	mock.Mock
+	// ensured records each EnsurePlayerExistsBatch call's rows; every call
+	// fails with ensureErr when it is set.
+	ensured   [][]sqlcdb.EnsurePlayerExistsBatchParams
+	ensureErr error
+}
+
+func (m *MockClubStatsUpserter) EnsurePlayerExistsBatch(_ context.Context, arg []sqlcdb.EnsurePlayerExistsBatchParams) *sqlcdb.EnsurePlayerExistsBatchBatchResults {
+	m.ensured = append(m.ensured, arg)
+	return sqlcdb.NewEnsurePlayerExistsBatchBatchResults(&mockBatchResults{ExecErr: m.ensureErr}, len(arg))
 }
 
 func (m *MockClubStatsUpserter) GetSeasonTeamAbbrevs(ctx context.Context, seasonID int32) ([]sqlcdb.GetSeasonTeamAbbrevsRow, error) {
