@@ -1765,6 +1765,64 @@ type PlayerAward struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
+type PlayerFeatureGoalieWindow struct {
+	SnapshotID    pgtype.UUID `json:"snapshot_id"`
+	PlayerID      int64       `json:"player_id"`
+	GameWindow    string      `json:"game_window"`
+	TeamID        int64       `json:"team_id"`
+	GamesPlayed   int32       `json:"games_played"`
+	FirstGameDate pgtype.Date `json:"first_game_date"`
+	LastGameDate  pgtype.Date `json:"last_game_date"`
+	GamesStarted  int32       `json:"games_started"`
+	TOISeconds    int32       `json:"toi_seconds"`
+	ShotsAgainst  int32       `json:"shots_against"`
+	Saves         int32       `json:"saves"`
+	GoalsAgainst  int32       `json:"goals_against"`
+	Wins          int32       `json:"wins"`
+	Losses        int32       `json:"losses"`
+	OtLosses      int32       `json:"ot_losses"`
+	Shutouts      int32       `json:"shutouts"`
+}
+
+type PlayerFeatureSkaterWindow struct {
+	SnapshotID      pgtype.UUID `json:"snapshot_id"`
+	PlayerID        int64       `json:"player_id"`
+	GameWindow      string      `json:"game_window"`
+	TeamID          int64       `json:"team_id"`
+	GamesPlayed     int32       `json:"games_played"`
+	FirstGameDate   pgtype.Date `json:"first_game_date"`
+	LastGameDate    pgtype.Date `json:"last_game_date"`
+	TOISeconds      int32       `json:"toi_seconds"`
+	Goals           int32       `json:"goals"`
+	Assists         int32       `json:"assists"`
+	Points          int32       `json:"points"`
+	PlusMinus       int32       `json:"plus_minus"`
+	ShotsOnGoal     int32       `json:"shots_on_goal"`
+	PowerPlayGoals  int32       `json:"power_play_goals"`
+	PowerPlayPoints int32       `json:"power_play_points"`
+	Hits            int32       `json:"hits"`
+	BlockedShots    int32       `json:"blocked_shots"`
+	PenaltyMinutes  int32       `json:"penalty_minutes"`
+}
+
+type PlayerFeatureSnapshot struct {
+	ID                 pgtype.UUID        `json:"id"`
+	Season             int32              `json:"season"`
+	Cutoff             pgtype.Date        `json:"cutoff"`
+	CalculationVersion string             `json:"calculation_version"`
+	InputHash          string             `json:"input_hash"`
+	FinalGames         int32              `json:"final_games"`
+	CompleteGames      int32              `json:"complete_games"`
+	PartialGames       int32              `json:"partial_games"`
+	MissingGames       int32              `json:"missing_games"`
+	UnfinishedGames    int32              `json:"unfinished_games"`
+	LatestGameDate     pgtype.Date        `json:"latest_game_date"`
+	Skaters            int32              `json:"skaters"`
+	Goalies            int32              `json:"goalies"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	LastSeenAt         pgtype.Timestamptz `json:"last_seen_at"`
+}
+
 type PlayerSeasonTotal struct {
 	PlayerID     int64              `json:"player_id"`
 	Season       int32              `json:"season"`
