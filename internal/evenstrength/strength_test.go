@@ -41,8 +41,7 @@ func TestDeriveStrength_ClassifiesEachClubsSegments(t *testing.T) {
 		{a1, awayClub, StrengthTOI{Even: 40, ShortHanded: 60}},
 		{a2, awayClub, StrengthTOI{Even: 40, ShortHanded: 60}},
 		{a3, awayClub, StrengthTOI{Even: 40, ShortHanded: 60}},
-		{a4, awayClub, StrengthTOI{}},
-	}, got.Skaters, "pulled-goalie and one-club segments count in no strength")
+	}, got.Skaters, "pulled-goalie and one-club segments count in no strength, and a4 played only those")
 	assert.Equal(t, []ClubStrength{
 		{homeClub, StrengthTOI{Even: 40, PowerPlay: 60}},
 		{awayClub, StrengthTOI{Even: 40, ShortHanded: 60}},
@@ -76,4 +75,17 @@ func TestDeriveStrength_TooManySkatersIsOther(t *testing.T) {
 	got := DeriveStrength(shifts)
 	assert.Equal(t, []ClubStrength{{TeamID: homeClub}, {TeamID: awayClub}}, got.Clubs,
 		"six skaters against five is no power play")
+}
+
+func TestDeriveStrength_ChartWithoutAGoalieListsNoSkater(t *testing.T) {
+	shifts := []Shift{goalie(homeGoalie, homeClub, 1, "00:00", "01:00")}
+	for _, p := range []int64{h1, h2, h3} {
+		shifts = append(shifts, skater(p, homeClub, 1, "00:00", "01:00"))
+	}
+	for _, p := range []int64{a1, a2, a3} {
+		shifts = append(shifts, skater(p, awayClub, 1, "00:00", "01:00"))
+	}
+	got := DeriveStrength(shifts)
+	assert.Empty(t, got.Skaters, "the away goalie's shifts are absent, so no segment is classified")
+	assert.Equal(t, []ClubStrength{{TeamID: homeClub}, {TeamID: awayClub}}, got.Clubs)
 }

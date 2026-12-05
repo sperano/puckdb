@@ -62,7 +62,11 @@ type StrengthTotals struct {
 
 // DeriveStrength computes one game's time on ice by strength from its
 // shifts, with the same segments as Derive: its even-strength seconds equal
-// Derive's for every skater.
+// Derive's for every skater. A skater is listed only when some of his time
+// falls in a classified strength, so a chart whose every segment is
+// StrengthOther (a club's goalie shifts absent) lists no skater instead of
+// reading as zero time in each strength; clubs are listed whenever on the
+// ice.
 func DeriveStrength(shifts []Shift) StrengthTotals {
 	type playerClub struct{ player, team int64 }
 	skaters := map[playerClub]*StrengthTOI{}
@@ -76,7 +80,7 @@ func DeriveStrength(shifts []Shift) StrengthTotals {
 				entry(clubs, team).add(strength, seconds)
 			}
 			for _, p := range players {
-				if p.isSkater {
+				if p.isSkater && strengths[p.teamID] != StrengthOther {
 					entry(skaters, playerClub{p.playerID, p.teamID}).add(strengths[p.teamID], seconds)
 				}
 			}

@@ -30,10 +30,12 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore {
 
 // Load reads the input of one season's usage features up to cutoff (a
 // date), deriving time on ice by strength and even-strength pairs from the
-// shift charts.
+// shift charts once the read transaction has ended, so the derivation holds
+// neither a connection nor a snapshot.
 func (s *PGStore) Load(ctx context.Context, season int, cutoff time.Time) (Input, error) {
 	in := Input{Season: season, Cutoff: dateOnly(cutoff)}
 	seasonID, day := int32(season), pgtype.Date{Time: in.Cutoff, Valid: true}
+	var shifts []sqlcdb.ListUsageFeatureShiftsRow
 	err := pgx.BeginTxFunc(ctx, s.pool, readSnapshot, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
 		var err error
@@ -49,11 +51,16 @@ func (s *PGStore) Load(ctx context.Context, season int, cutoff time.Time) (Input
 		if in.ShotAttempts, err = loadShotAttempts(ctx, q, seasonID, day); err != nil {
 			return err
 		}
-		return loadShiftCharts(ctx, q, seasonID, day, &in)
+		shifts, err = q.ListUsageFeatureShifts(ctx, sqlcdb.ListUsageFeatureShiftsParams{Season: seasonID, Cutoff: day})
+		if err != nil {
+			return fmt.Errorf("list shifts: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return Input{}, fmt.Errorf("load usage feature input of season %d: %w", season, err)
 	}
+	addShiftCharts(&in, shifts)
 	return in, nil
 }
 
@@ -152,13 +159,10 @@ func loadShotAttempts(ctx context.Context, q *sqlcdb.Queries, season int32, cuto
 	return attempts, nil
 }
 
-// loadShiftCharts reads every shift and derives each game's time on ice by
-// strength and even-strength pairs.
-func loadShiftCharts(ctx context.Context, q *sqlcdb.Queries, season int32, cutoff pgtype.Date, in *Input) error {
-	rows, err := q.ListUsageFeatureShifts(ctx, sqlcdb.ListUsageFeatureShiftsParams{Season: season, Cutoff: cutoff})
-	if err != nil {
-		return fmt.Errorf("list shifts: %w", err)
-	}
+// addShiftCharts splits the shifts, ordered by game, into one chart per
+// game and derives each game's time on ice by strength and even-strength
+// pairs.
+func addShiftCharts(in *Input, rows []sqlcdb.ListUsageFeatureShiftsRow) {
 	for start := 0; start < len(rows); {
 		end := start
 		for end < len(rows) && rows[end].GameID == rows[start].GameID {
@@ -167,7 +171,6 @@ func loadShiftCharts(ctx context.Context, q *sqlcdb.Queries, season int32, cutof
 		addShiftChart(in, rows[start].GameID, toShifts(rows[start:end]))
 		start = end
 	}
-	return nil
 }
 
 func toShifts(rows []sqlcdb.ListUsageFeatureShiftsRow) []evenstrength.Shift {
