@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
@@ -22,11 +23,7 @@ func (s *PGStore) Latest(ctx context.Context, season int) (Snapshot, error) {
 			return err
 		}
 		snap = snapshotFromRow(row)
-		if snap.Skaters, err = readSkaters(ctx, q, row); err != nil {
-			return err
-		}
-		snap.Goalies, err = readGoalies(ctx, q, row)
-		return err
+		return readLines(ctx, q, row.ID, nil, &snap.Features)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Snapshot{}, fmt.Errorf("season %d: %w", season, ErrNoSnapshot)
@@ -42,7 +39,7 @@ func snapshotFromRow(r sqlcdb.PlayerFeatureSnapshot) Snapshot {
 		ID: r.ID.String(), CreatedAt: r.CreatedAt.Time, LastSeenAt: r.LastSeenAt.Time,
 		Features: Features{
 			Season: int(r.Season), Cutoff: r.Cutoff.Time,
-			CalculationVersion: r.CalculationVersion, InputHash: r.InputHash,
+			CalculationVersion: r.CalculationVersion, InputHash: r.InputHash, InputRevision: r.InputRevision,
 			Coverage: Coverage{
 				FinalGames: int(r.FinalGames), CompleteGames: int(r.CompleteGames),
 				PartialGames: int(r.PartialGames), MissingGames: int(r.MissingGames),
@@ -52,8 +49,20 @@ func snapshotFromRow(r sqlcdb.PlayerFeatureSnapshot) Snapshot {
 	}
 }
 
-func readSkaters(ctx context.Context, q *sqlcdb.Queries, snap sqlcdb.PlayerFeatureSnapshot) ([]SkaterLine, error) {
-	rows, err := q.ListPlayerFeatureSkaterWindows(ctx, snap.ID)
+// readLines reads the snapshot's lines of players (nil: every player) into f.
+func readLines(ctx context.Context, q *sqlcdb.Queries, id pgtype.UUID, players []int64, f *Features) error {
+	var err error
+	if f.Skaters, err = readSkaters(ctx, q, id, players); err != nil {
+		return err
+	}
+	f.Goalies, err = readGoalies(ctx, q, id, players)
+	return err
+}
+
+func readSkaters(ctx context.Context, q *sqlcdb.Queries, id pgtype.UUID, players []int64) ([]SkaterLine, error) {
+	rows, err := q.ListPlayerFeatureSkaterWindows(ctx, sqlcdb.ListPlayerFeatureSkaterWindowsParams{
+		SnapshotID: id, PlayerIds: players,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list skater windows: %w", err)
 	}
@@ -75,8 +84,10 @@ func readSkaters(ctx context.Context, q *sqlcdb.Queries, snap sqlcdb.PlayerFeatu
 	return lines, nil
 }
 
-func readGoalies(ctx context.Context, q *sqlcdb.Queries, snap sqlcdb.PlayerFeatureSnapshot) ([]GoalieLine, error) {
-	rows, err := q.ListPlayerFeatureGoalieWindows(ctx, snap.ID)
+func readGoalies(ctx context.Context, q *sqlcdb.Queries, id pgtype.UUID, players []int64) ([]GoalieLine, error) {
+	rows, err := q.ListPlayerFeatureGoalieWindows(ctx, sqlcdb.ListPlayerFeatureGoalieWindowsParams{
+		SnapshotID: id, PlayerIds: players,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list goalie windows: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 )
 
 // TestImportPlayerGameLogsBatchCountsPlayersWithoutLog checks that a batch
@@ -89,5 +90,44 @@ func TestImportPlayerGameLogsBatchImportsPlayoffLogs(t *testing.T) {
 	assert.Equal(t, 1, result.PlayersWithoutLog)
 	assert.Equal(t, 0, result.PlayersUnreadable)
 	assert.Equal(t, 1, result.GamesUpdated)
+	queries.AssertExpectations(t)
+}
+
+// TestImportPlayerGameLogsBatchMarksSeasonWhenCancelledAfterWrites: a
+// regular-season batch cancelled after it updated a game row still marks
+// the season's feature inputs changed, or its snapshot would stay fresh
+// over the changed row.
+func TestImportPlayerGameLogsBatchMarksSeasonWhenCancelledAfterWrites(t *testing.T) {
+	mem := store.NewMemStorage()
+	season := nhlapi.NewSeason(2023)
+	const playerID = int64(1)
+	data, err := json.Marshal(&nhlapi.PlayerGameLog{Season: season, GameType: nhlapi.GameTypeRegularSeason,
+		GameLog: []nhlapi.GameLog{{GameID: nhlapi.GameID(2023020001), HomeRoadFlag: nhlapi.HomeRoadHome, PowerPlayPoints: 1}}})
+	require.NoError(t, err)
+	res := resource.PlayerGameLog{PlayerID: nhlapi.NewPlayerID(playerID), Season: season, GameType: nhlapi.GameTypeRegularSeason}
+	require.NoError(t, mem.Write(context.Background(), res.Path(), data))
+
+	activityCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	queries := &MockQueries{}
+	queries.On("UpdateSkaterGameLogStats", mock.Anything, mock.AnythingOfType("sqlcdb.UpdateSkaterGameLogStatsParams")).
+		Run(func(mock.Arguments) { cancel() }).Return(nil).Once()
+	marks := &fakeFeatureInputs{}
+
+	var ts testsuite.WorkflowTestSuite
+	env := ts.NewTestActivityEnvironment()
+	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: activityCtx})
+	act := &ImportActivities{Storage: mem, GobCache: cache.NewGobCache(nil), Queries: queries, FeatureInputs: marks}
+	env.RegisterActivity(act.ImportPlayerGameLogsBatch)
+	future, err := env.ExecuteActivity(act.ImportPlayerGameLogsBatch, ImportPlayerGameLogsBatchInput{
+		Season: season, PlayerIDs: []int64{playerID},
+	})
+	require.NoError(t, err)
+
+	var result ImportPlayerGameLogsBatchResult
+	require.NoError(t, future.Get(&result))
+	require.Error(t, activityCtx.Err(), "the activity's context must be cancelled before the mark")
+	assert.Equal(t, 1, result.GamesUpdated)
+	assert.Equal(t, []int32{int32(season.ID())}, marks.seasons)
 	queries.AssertExpectations(t)
 }

@@ -15,7 +15,7 @@ import (
 
 func openStore(t *testing.T) (*PGStore, *pgxpool.Pool) {
 	t.Helper()
-	pool := pgtest.Open(t, "player_feature_snapshots", "games", "players")
+	pool := pgtest.Open(t, "player_feature_snapshots", "player_feature_input_revisions", "games", "players")
 	return NewPGStore(pool), pool
 }
 

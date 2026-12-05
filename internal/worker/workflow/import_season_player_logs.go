@@ -48,7 +48,10 @@ func (in ImportSeasonPlayerLogsInput) LogCount() int {
 // ImportSeasonPlayerLogsV2Workflow imports the regular-season game log of
 // every player in input.PlayerIDs and the playoff game log of every player in
 // input.PlayoffPlayerIDs, each counted once on the season's bar, so the bar
-// reaches exactly the total the parent gave it.
+// reaches exactly the total the parent gave it. Once regular-season logs
+// were imported, it refreshes the season's player feature snapshot
+// (power-play points are a feature; a failed refresh does not fail the
+// import).
 func ImportSeasonPlayerLogsV2Workflow(ctx workflow.Context, input ImportSeasonPlayerLogsInput) (core.OriginCounts, error) {
 	season := input.Season
 	workflow.GetLogger(ctx).Info("ImportSeasonPlayerLogsV2Workflow started",
@@ -61,7 +64,14 @@ func ImportSeasonPlayerLogsV2Workflow(ctx workflow.Context, input ImportSeasonPl
 		return nil, err
 	}
 	ctx = workflow.WithActivityOptions(ctx, shared.DefaultActivityOptions())
-	return importSeasonPlayerLogBatches(ctx, input, dayConcurrency)
+	origins, err := importSeasonPlayerLogBatches(ctx, input, dayConcurrency)
+	if err != nil {
+		return nil, err
+	}
+	if len(input.PlayerIDs) > 0 {
+		refreshPlayerFeatures(ctx, season.ID.ID())
+	}
+	return origins, nil
 }
 
 // seasonLogBatches splits a season's regular-season and playoff players into

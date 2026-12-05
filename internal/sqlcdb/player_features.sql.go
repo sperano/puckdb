@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bumpPlayerFeatureInputRevision = `-- name: BumpPlayerFeatureInputRevision :exec
+INSERT INTO player_feature_input_revisions (season, revision, changed_at)
+VALUES ($1, 1, clock_timestamp())
+ON CONFLICT (season) DO UPDATE
+SET revision = player_feature_input_revisions.revision + 1, changed_at = clock_timestamp()
+`
+
+// Records that an import may have changed the season's feature inputs; run
+// after the import's writes are committed (see migration 000044).
+func (q *Queries) BumpPlayerFeatureInputRevision(ctx context.Context, season int32) error {
+	_, err := q.db.Exec(ctx, bumpPlayerFeatureInputRevision, season)
+	return err
+}
+
 type CopyPlayerFeatureGoalieWindowsParams struct {
 	SnapshotID    pgtype.UUID `json:"snapshot_id"`
 	PlayerID      int64       `json:"player_id"`
@@ -54,7 +68,7 @@ type CopyPlayerFeatureSkaterWindowsParams struct {
 const getLatestPlayerFeatureSnapshot = `-- name: GetLatestPlayerFeatureSnapshot :one
 SELECT id, season, cutoff, calculation_version, input_hash, final_games, complete_games,
        partial_games, missing_games, unfinished_games, latest_game_date, skaters, goalies,
-       created_at, last_seen_at
+       created_at, last_seen_at, input_revision
 FROM player_feature_snapshots
 WHERE season = $1
 ORDER BY cutoff DESC, last_seen_at DESC, id
@@ -82,8 +96,52 @@ func (q *Queries) GetLatestPlayerFeatureSnapshot(ctx context.Context, season int
 		&i.Goalies,
 		&i.CreatedAt,
 		&i.LastSeenAt,
+		&i.InputRevision,
 	)
 	return i, err
+}
+
+const getPlayerFeatureInputRevision = `-- name: GetPlayerFeatureInputRevision :one
+SELECT revision, changed_at FROM player_feature_input_revisions WHERE season = $1
+`
+
+type GetPlayerFeatureInputRevisionRow struct {
+	Revision  int64              `json:"revision"`
+	ChangedAt pgtype.Timestamptz `json:"changed_at"`
+}
+
+// The season's input revision and when it last moved; no row: never bumped.
+func (q *Queries) GetPlayerFeatureInputRevision(ctx context.Context, season int32) (GetPlayerFeatureInputRevisionRow, error) {
+	row := q.db.QueryRow(ctx, getPlayerFeatureInputRevision, season)
+	var i GetPlayerFeatureInputRevisionRow
+	err := row.Scan(&i.Revision, &i.ChangedAt)
+	return i, err
+}
+
+const getPlayerFeatureSeasonLastGameDate = `-- name: GetPlayerFeatureSeasonLastGameDate :one
+SELECT max(game_date)::date AS last_game_date
+FROM games
+WHERE season = $1 AND game_type = 'regular_season'
+`
+
+// The date of the season's last regular-season game, scheduled or played;
+// NULL when the season has none.
+func (q *Queries) GetPlayerFeatureSeasonLastGameDate(ctx context.Context, season int32) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getPlayerFeatureSeasonLastGameDate, season)
+	var last_game_date pgtype.Date
+	err := row.Scan(&last_game_date)
+	return last_game_date, err
+}
+
+const hasPlayerFeatureSnapshot = `-- name: HasPlayerFeatureSnapshot :one
+SELECT EXISTS (SELECT 1 FROM player_feature_snapshots WHERE season = $1)
+`
+
+func (q *Queries) HasPlayerFeatureSnapshot(ctx context.Context, season int32) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPlayerFeatureSnapshot, season)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listPlayerFeatureGames = `-- name: ListPlayerFeatureGames :many
@@ -202,8 +260,14 @@ SELECT player_id, game_window, team_id, games_played, first_game_date, last_game
        ot_losses, shutouts
 FROM player_feature_goalie_windows
 WHERE snapshot_id = $1
+  AND ($2::bigint[] IS NULL OR player_id = ANY($2::bigint[]))
 ORDER BY player_id, game_window
 `
+
+type ListPlayerFeatureGoalieWindowsParams struct {
+	SnapshotID pgtype.UUID `json:"snapshot_id"`
+	PlayerIds  []int64     `json:"player_ids"`
+}
 
 type ListPlayerFeatureGoalieWindowsRow struct {
 	PlayerID      int64       `json:"player_id"`
@@ -223,8 +287,9 @@ type ListPlayerFeatureGoalieWindowsRow struct {
 	Shutouts      int32       `json:"shutouts"`
 }
 
-func (q *Queries) ListPlayerFeatureGoalieWindows(ctx context.Context, snapshotID pgtype.UUID) ([]ListPlayerFeatureGoalieWindowsRow, error) {
-	rows, err := q.db.Query(ctx, listPlayerFeatureGoalieWindows, snapshotID)
+// Every goalie of the snapshot, or only sqlc.narg(player_ids) when given.
+func (q *Queries) ListPlayerFeatureGoalieWindows(ctx context.Context, arg ListPlayerFeatureGoalieWindowsParams) ([]ListPlayerFeatureGoalieWindowsRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerFeatureGoalieWindows, arg.SnapshotID, arg.PlayerIds)
 	if err != nil {
 		return nil, err
 	}
@@ -333,8 +398,14 @@ SELECT player_id, game_window, team_id, games_played, first_game_date, last_game
        power_play_points, hits, blocked_shots, penalty_minutes
 FROM player_feature_skater_windows
 WHERE snapshot_id = $1
+  AND ($2::bigint[] IS NULL OR player_id = ANY($2::bigint[]))
 ORDER BY player_id, game_window
 `
+
+type ListPlayerFeatureSkaterWindowsParams struct {
+	SnapshotID pgtype.UUID `json:"snapshot_id"`
+	PlayerIds  []int64     `json:"player_ids"`
+}
 
 type ListPlayerFeatureSkaterWindowsRow struct {
 	PlayerID        int64       `json:"player_id"`
@@ -356,8 +427,9 @@ type ListPlayerFeatureSkaterWindowsRow struct {
 	PenaltyMinutes  int32       `json:"penalty_minutes"`
 }
 
-func (q *Queries) ListPlayerFeatureSkaterWindows(ctx context.Context, snapshotID pgtype.UUID) ([]ListPlayerFeatureSkaterWindowsRow, error) {
-	rows, err := q.db.Query(ctx, listPlayerFeatureSkaterWindows, snapshotID)
+// Every skater of the snapshot, or only sqlc.narg(player_ids) when given.
+func (q *Queries) ListPlayerFeatureSkaterWindows(ctx context.Context, arg ListPlayerFeatureSkaterWindowsParams) ([]ListPlayerFeatureSkaterWindowsRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerFeatureSkaterWindows, arg.SnapshotID, arg.PlayerIds)
 	if err != nil {
 		return nil, err
 	}
@@ -440,16 +512,18 @@ const upsertPlayerFeatureSnapshot = `-- name: UpsertPlayerFeatureSnapshot :one
 INSERT INTO player_feature_snapshots (
     season, cutoff, calculation_version, input_hash, final_games, complete_games,
     partial_games, missing_games, unfinished_games, latest_game_date, skaters, goalies,
-    created_at, last_seen_at
+    created_at, last_seen_at, input_revision
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7,
     $8, $9, $10,
-    $11, $12, clock_timestamp(), clock_timestamp()
+    $11, $12, clock_timestamp(), clock_timestamp(),
+    $13
 )
 ON CONFLICT (season, cutoff, calculation_version, input_hash)
-DO UPDATE SET last_seen_at = clock_timestamp()
-RETURNING id, created_at, last_seen_at, (xmax = 0)::boolean AS inserted
+DO UPDATE SET last_seen_at = clock_timestamp(),
+    input_revision = GREATEST(player_feature_snapshots.input_revision, EXCLUDED.input_revision)
+RETURNING id, created_at, last_seen_at, input_revision, (xmax = 0)::boolean AS inserted
 `
 
 type UpsertPlayerFeatureSnapshotParams struct {
@@ -465,19 +539,23 @@ type UpsertPlayerFeatureSnapshotParams struct {
 	LatestGameDate     pgtype.Date `json:"latest_game_date"`
 	Skaters            int32       `json:"skaters"`
 	Goalies            int32       `json:"goalies"`
+	InputRevision      int64       `json:"input_revision"`
 }
 
 type UpsertPlayerFeatureSnapshotRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	LastSeenAt pgtype.Timestamptz `json:"last_seen_at"`
-	Inserted   bool               `json:"inserted"`
+	ID            pgtype.UUID        `json:"id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	LastSeenAt    pgtype.Timestamptz `json:"last_seen_at"`
+	InputRevision int64              `json:"input_revision"`
+	Inserted      bool               `json:"inserted"`
 }
 
 // inserted is false when the same identity was stored before: its rows are
 // already there and only last_seen_at moves. clock_timestamp(), not now():
 // the store runs under LockPlayerFeatureSeason, and the transaction's start
-// can precede a store that committed while it waited.
+// can precede a store that committed while it waited. A reused snapshot
+// keeps the greatest input revision any build of it read: the rows were the
+// same at that revision, so it is fresh up to there.
 func (q *Queries) UpsertPlayerFeatureSnapshot(ctx context.Context, arg UpsertPlayerFeatureSnapshotParams) (UpsertPlayerFeatureSnapshotRow, error) {
 	row := q.db.QueryRow(ctx, upsertPlayerFeatureSnapshot,
 		arg.Season,
@@ -492,12 +570,14 @@ func (q *Queries) UpsertPlayerFeatureSnapshot(ctx context.Context, arg UpsertPla
 		arg.LatestGameDate,
 		arg.Skaters,
 		arg.Goalies,
+		arg.InputRevision,
 	)
 	var i UpsertPlayerFeatureSnapshotRow
 	err := row.Scan(
 		&i.ID,
 		&i.CreatedAt,
 		&i.LastSeenAt,
+		&i.InputRevision,
 		&i.Inserted,
 	)
 	return i, err

@@ -132,6 +132,7 @@ func registerTaskQueueActivities(w worker.Worker, d taskActivityDeps) {
 	registerPlayerActivities(w, d)
 	registerNewsActivities(w, d.pool, d.queries)
 	registerDraftRankingActivities(w, d.pool)
+	registerPlayerFeatureActivities(w, d.pool)
 }
 
 // registerAssetQueueActivities registers every activity of the asset queue;
