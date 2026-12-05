@@ -1,0 +1,116 @@
+package workflow
+
+import (
+	"context"
+	"testing"
+
+	"github.com/sperano/puckdb/internal/core"
+	worknhl "github.com/sperano/puckdb/internal/worker/nhl"
+	"github.com/sperano/puckdb/internal/worker/playerfeatures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
+)
+
+// refreshTestSeasonID is the full ID of testSeasonW(2023, ...) and of
+// playerLogsFixtureSeason.
+const refreshTestSeasonID = 20232024
+
+// expectRefresh expects one RefreshPlayerFeatures of refreshTestSeasonID
+// returning err (nil: a built snapshot).
+func expectRefresh(env *testsuite.TestWorkflowEnvironment, err error) {
+	var fa *playerfeatures.Activities
+	env.OnActivity(fa.RefreshPlayerFeatures, mock.Anything, playerfeatures.RefreshInput{Season: refreshTestSeasonID}).
+		Return(playerfeatures.RefreshResult{Outcome: "built", Cutoff: "2023-10-12"}, err).Once()
+}
+
+// countRefreshes counts the RefreshPlayerFeatures calls.
+func countRefreshes(env *testsuite.TestWorkflowEnvironment) *int {
+	var calls int
+	var fa *playerfeatures.Activities
+	env.OnActivity(fa.RefreshPlayerFeatures, mock.Anything, mock.Anything).Return(
+		func(context.Context, playerfeatures.RefreshInput) (playerfeatures.RefreshResult, error) {
+			calls++
+			return playerfeatures.RefreshResult{}, nil
+		}).Maybe()
+	return &calls
+}
+
+func importSeasonDays(t *testing.T, dayErr error) *testsuite.TestWorkflowEnvironment {
+	t.Helper()
+	env := newImportSeasonDaysEnv(t)
+	var ia *worknhl.ImportActivities
+	env.OnActivity(ia.ImportDayIfChanged, mock.Anything, mock.Anything).
+		Return(worknhl.ImportDayIfChangedResult{Origins: core.OriginCounts{}}, dayErr)
+	return env
+}
+
+func TestImportNHLSeasonWorkflow_RefreshesPlayerFeaturesAfterTheImport(t *testing.T) {
+	env := importSeasonDays(t, nil)
+	expectRefresh(env, nil)
+
+	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t)
+}
+
+func TestImportNHLSeasonWorkflow_FailedRefreshDoesNotFailTheImport(t *testing.T) {
+	env := importSeasonDays(t, nil)
+	expectRefresh(env, temporal.NewNonRetryableApplicationError("refresh failed", "test", nil))
+
+	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t)
+}
+
+func TestImportNHLSeasonWorkflow_FailedImportRefreshesNothing(t *testing.T) {
+	env := importSeasonDays(t, temporal.NewNonRetryableApplicationError("day failed", "test", nil))
+	refreshes := countRefreshes(env)
+
+	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
+
+	require.ErrorContains(t, env.GetWorkflowError(), "day failed")
+	assert.Zero(t, *refreshes)
+}
+
+func TestImportSeasonPlayerLogsV2_RefreshesPlayerFeaturesAfterRegularLogs(t *testing.T) {
+	env := newImportSeasonPlayerLogsV2Env(t)
+	recordImportedPlayers(env)
+	expectRefresh(env, nil)
+
+	env.ExecuteWorkflow(ImportSeasonPlayerLogsV2Workflow,
+		ImportSeasonPlayerLogsInput{Season: playerLogsFixtureSeason(), PlayerIDs: []int64{1, 2}})
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t)
+}
+
+func TestImportSeasonPlayerLogsV2_PlayoffLogsAloneRefreshNothing(t *testing.T) {
+	env := newImportSeasonPlayerLogsV2Env(t)
+	recordImportedPlayers(env)
+	refreshes := countRefreshes(env)
+
+	env.ExecuteWorkflow(ImportSeasonPlayerLogsV2Workflow,
+		ImportSeasonPlayerLogsInput{Season: playerLogsFixtureSeason(), PlayoffPlayerIDs: []int64{1}})
+
+	require.NoError(t, env.GetWorkflowError())
+	assert.Zero(t, *refreshes)
+}
+
+func TestImportSeasonPlayerLogsV2_FailedImportRefreshesNothing(t *testing.T) {
+	env := newImportSeasonPlayerLogsV2Env(t)
+	var ia *worknhl.ImportActivities
+	env.OnActivity(ia.ImportPlayerGameLogsBatch, mock.Anything, mock.Anything).
+		Return((*worknhl.ImportPlayerGameLogsBatchResult)(nil), temporal.NewNonRetryableApplicationError("batch failed", "test", nil))
+	refreshes := countRefreshes(env)
+
+	env.ExecuteWorkflow(ImportSeasonPlayerLogsV2Workflow,
+		ImportSeasonPlayerLogsInput{Season: playerLogsFixtureSeason(), PlayerIDs: []int64{1}})
+
+	assert.ErrorContains(t, env.GetWorkflowError(), "batch failed")
+	assert.Zero(t, *refreshes)
+}

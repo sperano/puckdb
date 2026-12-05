@@ -64,12 +64,28 @@ func (f *fakeDayImportStore) UpsertNHLDayImport(_ context.Context, arg sqlcdb.Up
 	return nil
 }
 
+// fakeFeatureInputs records the seasons whose player feature inputs an
+// import marked changed, failing with err when set.
+type fakeFeatureInputs struct {
+	seasons []int32
+	err     error
+}
+
+func (f *fakeFeatureInputs) BumpPlayerFeatureInputRevision(_ context.Context, season int32) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.seasons = append(f.seasons, season)
+	return nil
+}
+
 type ImportDayIfChangedSuite struct {
 	suite.Suite
 	testsuite.WorkflowTestSuite
 	day     time.Time
 	mem     *store.MemStorage
 	records *fakeDayImportStore
+	marks   *fakeFeatureInputs
 }
 
 func TestImportDayIfChangedSuite(t *testing.T) {
@@ -80,6 +96,7 @@ func (s *ImportDayIfChangedSuite) SetupTest() {
 	s.day = time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
 	s.mem = store.NewMemStorage()
 	s.records = newFakeDayImportStore()
+	s.marks = &fakeFeatureInputs{}
 	seedRegularSeasonSchedule(s.T(), s.mem, s.day, recordTestGameID)
 	seedEmptyBoxscore(s.T(), s.mem, s.day, recordTestGameID)
 	seedEmptyPlayByPlay(s.T(), s.mem, s.day, recordTestGameID)
@@ -102,7 +119,8 @@ func (s *ImportDayIfChangedSuite) run(force, expectImport bool) ImportDayIfChang
 	if expectImport {
 		q.On("UpsertGame", mock.Anything, mock.AnythingOfType("sqlcdb.UpsertGameParams")).Return(nil).Once()
 	}
-	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records}
+	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records,
+		FeatureInputs: s.marks}
 	env := s.NewTestActivityEnvironment()
 	env.RegisterActivity(act.ImportDayIfChanged)
 	future, err := env.ExecuteActivity(act.ImportDayIfChanged, s.input(force))
@@ -131,6 +149,7 @@ func (s *ImportDayIfChangedSuite) TestFirstImportRecordsFingerprint() {
 	s.Equal(int32(DayImporterVersion), record.ImporterVersion)
 	s.Equal(int32(recordTestDayFiles), record.InputFiles)
 	s.NotEmpty(record.InputsHash)
+	s.Equal([]int32{recordTestSeasonID}, s.marks.seasons, "an imported day marks its season's feature inputs")
 }
 
 func (s *ImportDayIfChangedSuite) TestUnchangedDayIsSkipped() {
@@ -141,6 +160,7 @@ func (s *ImportDayIfChangedSuite) TestUnchangedDayIsSkipped() {
 	s.True(result.Skipped)
 	s.Empty(result.Origins)
 	s.Equal(1, s.records.upserts, "a skipped day is not recorded again")
+	s.Len(s.marks.seasons, 1, "a skipped day changes no feature input")
 }
 
 func (s *ImportDayIfChangedSuite) TestRewrittenFileReimportsDay() {
@@ -196,14 +216,34 @@ func (s *ImportDayIfChangedSuite) TestForceReimportsUnchangedDay() {
 func (s *ImportDayIfChangedSuite) TestFailedImportIsNotRecorded() {
 	q := &MockQueries{}
 	q.On("UpsertGame", mock.Anything, mock.Anything).Return(errors.New("db failure"))
-	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records}
+	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records,
+		FeatureInputs: s.marks}
 	env := s.NewTestActivityEnvironment()
 	env.RegisterActivity(act.ImportDayIfChanged)
 
 	_, err := env.ExecuteActivity(act.ImportDayIfChanged, s.input(false))
 
-	s.Require().Error(err)
+	s.Require().ErrorContains(err, "db failure")
 	s.Empty(s.records.records)
+	s.Equal([]int32{recordTestSeasonID}, s.marks.seasons, "a failed import may have written rows")
+}
+
+// A failed mark leaves the day unrecorded, so the retry imports and marks it
+// again instead of skipping a day whose snapshots were never made stale.
+func (s *ImportDayIfChangedSuite) TestFailedFeatureMarkIsNotRecorded() {
+	s.marks.err = errors.New("revision down")
+	q := &MockQueries{}
+	q.On("UpsertGame", mock.Anything, mock.AnythingOfType("sqlcdb.UpsertGameParams")).Return(nil).Once()
+	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records,
+		FeatureInputs: s.marks}
+	env := s.NewTestActivityEnvironment()
+	env.RegisterActivity(act.ImportDayIfChanged)
+
+	_, err := env.ExecuteActivity(act.ImportDayIfChanged, s.input(false))
+
+	s.Require().ErrorContains(err, "mark player feature inputs of 2024-01-15 changed: revision down")
+	s.Empty(s.records.records)
+	q.AssertExpectations(s.T())
 }
 
 func TestDayInputs_ListsYahooTeamFilesWithoutSchedule(t *testing.T) {
@@ -265,7 +305,8 @@ func (s *ImportDayIfChangedSuite) TestDayWithSkippedRowsIsNotRecorded() {
 	q.On("UpsertGame", mock.Anything, mock.Anything).Return(nil).Once()
 	q.On("GetGameTeamIDs", mock.Anything, int64(recordTestGameID)).
 		Return(sqlcdb.GetGameTeamIDsRow{}, errors.New("game not visible yet")).Once()
-	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records}
+	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records,
+		FeatureInputs: s.marks}
 	env := s.NewTestActivityEnvironment()
 	env.RegisterActivity(act.ImportDayIfChanged)
 
@@ -289,7 +330,8 @@ func (s *ImportDayIfChangedSuite) TestDayWithSkippedGameStoryRowsIsNotRecorded()
 	q.On("UpsertGame", mock.Anything, mock.Anything).Return(nil).Once()
 	q.On("UpsertGameThreeStar", mock.Anything, mock.AnythingOfType("sqlcdb.UpsertGameThreeStarParams")).
 		Return(errors.New("player not imported yet")).Once()
-	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records}
+	act := &ImportActivities{Storage: s.mem, GobCache: newImportTestGobCache(), Queries: q, DayImports: s.records,
+		FeatureInputs: s.marks}
 	env := s.NewTestActivityEnvironment()
 	env.RegisterActivity(act.ImportDayIfChanged)
 
@@ -331,7 +373,8 @@ func newStaleScheduleGobCache(t *testing.T, day time.Time) *cache.GobCache {
 func (s *ImportDayIfChangedSuite) TestStaleRedisEntryIsNotImported() {
 	q := &MockQueries{}
 	q.On("UpsertGame", mock.Anything, mock.AnythingOfType("sqlcdb.UpsertGameParams")).Return(nil).Once()
-	act := &ImportActivities{Storage: s.mem, GobCache: newStaleScheduleGobCache(s.T(), s.day), Queries: q, DayImports: s.records}
+	act := &ImportActivities{Storage: s.mem, GobCache: newStaleScheduleGobCache(s.T(), s.day), Queries: q, DayImports: s.records,
+		FeatureInputs: s.marks}
 	env := s.NewTestActivityEnvironment()
 	env.RegisterActivity(act.ImportDayIfChanged)
 

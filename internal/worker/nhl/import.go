@@ -91,33 +91,45 @@ type ImportQueries interface {
 // These activities read cached data from the filesystem and upsert into the database.
 // Tx runs the multi-statement writes that must be atomic, such as the
 // per-game even-strength segment rebuild after a shift chart import.
-// DayImports records the days ImportDayIfChanged imported. The worker builds
-// the struct with NewImportActivities.
+// DayImports records the days ImportDayIfChanged imported. FeatureInputs
+// records that an import may have changed a season's player feature inputs.
+// The worker builds the struct with NewImportActivities.
 type ImportActivities struct {
-	Storage    store.Storage
-	GobCache   *cache.GobCache
-	Queries    ImportQueries
-	Tx         Transactor
-	DayImports DayImportStore
-	Yahoo      *yahoo.ImportActivities
+	Storage       store.Storage
+	GobCache      *cache.GobCache
+	Queries       ImportQueries
+	Tx            Transactor
+	DayImports    DayImportStore
+	FeatureInputs FeatureInputMarker
+	Yahoo         *yahoo.ImportActivities
+}
+
+// FeatureInputMarker bumps a season's player feature input revision
+// (internal/playerfeature: snapshots built before become stale). An import
+// calls it after its writes are committed and before it records itself as
+// done, so a failed mark makes the retry import and mark again.
+type FeatureInputMarker interface {
+	BumpPlayerFeatureInputRevision(ctx context.Context, season int32) error
 }
 
 // ImportActivityQueries is every pool-scoped query the NHL import activities
-// run, the single dependency NewImportActivities spreads over Queries and
-// DayImports.
+// run, the single dependency NewImportActivities spreads over Queries,
+// DayImports and FeatureInputs.
 type ImportActivityQueries interface {
 	ImportQueries
 	DayImportStore
+	FeatureInputMarker
 }
 
 var _ ImportActivityQueries = (*sqlcdb.Queries)(nil)
 
-// NewImportActivities returns a copy of deps with Queries and DayImports set
+// NewImportActivities returns a copy of deps with Queries, DayImports and FeatureInputs set
 // to queries, so the worker cannot leave one nil; values already set in deps
 // are replaced. Tx stays the caller's: it is a transaction runner, not a
 // pool-scoped query.
 func NewImportActivities(queries ImportActivityQueries, deps ImportActivities) *ImportActivities {
 	deps.Queries = queries
 	deps.DayImports = queries
+	deps.FeatureInputs = queries
 	return &deps
 }

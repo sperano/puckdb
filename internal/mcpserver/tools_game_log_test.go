@@ -13,6 +13,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
+	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -237,7 +238,7 @@ func TestGameLogToolsAgainstPostgres(t *testing.T) {
 	seedGameLogFixture(t, pool)
 
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(pool))
+	registerNHLTools(srv, sqlcdb.New(pool), playerfeature.NewPGStore(pool))
 	game := func(n int) string { return strconv.FormatInt(gameLogTestGames[n-1].id, 10) }
 
 	tests := map[string]struct {
