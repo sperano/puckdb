@@ -8,6 +8,9 @@
 // and a Status that keeps a missing input (no shift chart, no play by play,
 // no game log) from reading as zero.
 //
+// ExtractSeries gives the same inputs game by game, for change detection
+// (internal/usagechange).
+//
 // Inputs and coverage requirements are on wiki
 // puckdb/usage-feature-inputs.md. Nothing is stored yet: the radar's
 // precompute step stores and serves these.
@@ -21,7 +24,7 @@ import (
 
 // CalculationVersion identifies the extraction. Bump it whenever the same
 // input would give different features.
-const CalculationVersion = "usage-features-v1"
+const CalculationVersion = "usage-features-v2"
 
 const (
 	// MinCoverageShare is the share of a window's games whose input must

@@ -20,7 +20,7 @@ func TestExtract_RecordsSeasonCutoffAndVersion(t *testing.T) {
 
 	assert.Equal(t, testSeason, f.Season)
 	assert.Equal(t, day(1), f.Cutoff, "the cutoff is a date")
-	assert.Equal(t, "usage-features-v1", f.CalculationVersion)
+	assert.Equal(t, "usage-features-v2", f.CalculationVersion)
 }
 
 func TestExtract_IgnoresInputOrder(t *testing.T) {

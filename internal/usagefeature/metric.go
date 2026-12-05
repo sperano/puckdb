@@ -41,6 +41,13 @@ func (t *tally) add(num, den float64) {
 	t.covered++
 }
 
+// observe adds a covered observation; an uncovered one leaves the tally.
+func (t *tally) observe(o Observation) {
+	if o.Covered {
+		t.add(o.Numerator, o.Denominator)
+	}
+}
+
 func (t tally) metric(games int, scale float64) Metric {
 	return ratio(t.num, t.den, t.covered, games, scale)
 }

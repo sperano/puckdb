@@ -12,8 +12,9 @@ const secondsPerMinute = 60
 func (s *season) skaterUsage() []SkaterUsage {
 	var out []SkaterUsage
 	for _, rows := range byPlayer(s.skaters, func(r SkaterGame) int64 { return r.PlayerID }) {
+		games := s.skaterGames(rows)
 		for _, w := range playerfeature.Windows() {
-			out = append(out, s.skaterWindow(w, windowTail(rows, w)))
+			out = append(out, s.skaterWindow(w, windowTail(rows, w), windowTail(games, w)))
 		}
 	}
 	return out
@@ -25,37 +26,32 @@ type skaterTallies struct {
 	shots, attempts, ppp                                tally
 }
 
-func (s *season) skaterWindow(w playerfeature.Window, rows []SkaterGame) SkaterUsage {
+// skaterWindow sums a window's rows and their per-game inputs (games[i]
+// is rows[i]'s).
+func (s *season) skaterWindow(w playerfeature.Window, rows []SkaterGame, games []SkaterGameUsage) SkaterUsage {
 	var t skaterTallies
 	var covered []SkaterGame // games with a shift-chart line for the skater
-	for _, r := range rows {
-		toi := float64(r.TOISeconds)
-		t.toi.add(toi, 1)
-		t.shots.add(float64(r.ShotsOnGoal), toi)
-		game := s.games[s.order[r.GameID]]
-		if strength, ok := s.strength[gamePlayer{r.GameID, r.PlayerID}]; game.ShiftChart && ok {
-			club := s.clubStrength[gamePlayer{r.GameID, r.TeamID}]
-			t.even.add(float64(strength.Even), 1)
-			t.powerPlay.add(float64(strength.PowerPlay), 1)
-			t.shortHanded.add(float64(strength.ShortHanded), 1)
-			t.ppShare.add(float64(strength.PowerPlay), float64(club.PowerPlay))
-			t.shShare.add(float64(strength.ShortHanded), float64(club.ShortHanded))
-			covered = append(covered, r)
-		}
-		if game.PlayByPlay {
-			t.attempts.add(float64(s.attempts[gamePlayer{r.GameID, r.PlayerID}]), toi)
-		}
-		if game.Logs == LogsImported {
-			t.ppp.add(float64(r.PowerPlayPoints), 1)
+	for i, g := range games {
+		t.toi.observe(g.TOI)
+		t.shots.observe(g.Shots)
+		t.even.observe(g.Even)
+		t.powerPlay.observe(g.PowerPlay)
+		t.shortHanded.observe(g.ShortHanded)
+		t.ppShare.observe(g.PowerPlayShare)
+		t.shShare.observe(g.ShortHandedShare)
+		t.attempts.observe(g.ShotAttempts)
+		t.ppp.observe(g.PowerPlayPoints)
+		if g.Even.Covered {
+			covered = append(covered, rows[i])
 		}
 	}
 	n := len(rows)
-	last := rows[n-1]
+	last := games[n-1]
 	return SkaterUsage{
-		PlayerID: last.PlayerID,
+		PlayerID: rows[n-1].PlayerID,
 		Span: playerfeature.Span{
 			Window: w, TeamID: last.TeamID, GamesPlayed: n,
-			FirstGameDate: s.games[s.order[rows[0].GameID]].Date, LastGameDate: s.games[s.order[last.GameID]].Date,
+			FirstGameDate: games[0].Date, LastGameDate: last.Date,
 		},
 		TOIPerGame:             t.toi.metric(n, 1.0/secondsPerMinute),
 		EvenTOIPerGame:         t.even.metric(n, 1.0/secondsPerMinute),
