@@ -320,10 +320,7 @@ func (s *spinner) Stop() {
 		s.mu.Lock()
 		// Clear previous display
 		s.clearLines()
-		// Render final message (without spinner/progress placeholders)
-		msg := strings.ReplaceAll(s.message, SpinnerPlaceholder, " ")
-		msg = colorizeProgressFill(msg, nil)
-		fmt.Fprintln(s.writer, msg)
+		fmt.Fprintln(s.writer, s.finalText(s.message))
 		s.mu.Unlock()
 
 		// Show cursor
@@ -351,6 +348,37 @@ func (s *spinner) Cancel() {
 		s.mu.Unlock()
 
 		// Show cursor
+		fmt.Fprint(s.writer, "\033[?25h")
+	})
+}
+
+// finalText is msg as a finished line: without the spinner placeholders
+// and progress shade sentinels (plainText off a terminal).
+func (s *spinner) finalText(msg string) string {
+	if s.plain != nil {
+		return plainText(msg)
+	}
+	return colorizeProgressFill(strings.ReplaceAll(msg, SpinnerPlaceholder, " "), nil)
+}
+
+// PrintFinal prints msg above the display as a finished line, permanently.
+func (s *spinner) PrintFinal(msg string) {
+	s.PrintAbove(func() { fmt.Fprintln(s.writer, s.finalText(msg)) })
+}
+
+// Clear stops the spinner and erases its display, writing nothing in its
+// place: for a display whose content was already printed (PrintFinal).
+func (s *spinner) Clear() {
+	s.once.Do(func() {
+		close(s.stop)
+		<-s.done
+		if s.plain != nil {
+			return
+		}
+		s.mu.Lock()
+		s.clearLines()
+		s.lineCount = 0
+		s.mu.Unlock()
 		fmt.Fprint(s.writer, "\033[?25h")
 	})
 }

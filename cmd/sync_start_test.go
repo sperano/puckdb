@@ -3,10 +3,14 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/graph"
@@ -32,7 +36,7 @@ func noWait(t *testing.T) func(context.Context) error {
 	}
 }
 
-// startRunner runs r.start in a fresh state, as run and runParallel do, and
+// startRunner runs r.start in a fresh state, as run does, and
 // returns the state, the global log and its error.
 func startRunner(t *testing.T, r workflowRunner, wait func(context.Context) error) (*syncState, *bytes.Buffer, error) {
 	t.Helper()
@@ -98,13 +102,36 @@ func TestWorkflowRunnerStart_StillAlreadyRunningAfterTheWaitsFails(t *testing.T)
 	assert.Empty(t, state.current)
 }
 
-func TestWorkflowRunnerStart_InterruptedWaitFails(t *testing.T) {
+// An interrupt during the wait for another run reports the step as not
+// started: its own run never was.
+func TestWorkflowRunnerStart_InterruptedWaitIsNotStarted(t *testing.T) {
+	captureLog(t)
 	trigger, calls := triggerResults(t, alreadyRunningError())
+	ctx, interrupt := context.WithCancel(t.Context())
+	wait := func(ctx context.Context) error {
+		interrupt()
+		return ctx.Err()
+	}
+	state := &syncState{}
+
+	err := workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger}.start(ctx, state, wait)
+
+	require.ErrorIs(t, err, errSyncNotStarted)
+	assert.Equal(t, 1, *calls)
+	assert.Empty(t, state.current)
+}
+
+// A wait failing while the sync is not interrupted fails the step with
+// the wait's error.
+func TestWorkflowRunnerStart_WaitErrorFails(t *testing.T) {
+	trigger, calls := triggerResults(t, alreadyRunningError())
+	waitErr := errors.New("status unavailable")
 
 	state, _, err := startRunner(t, workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger},
-		func(context.Context) error { return context.Canceled })
+		func(context.Context) error { return waitErr })
 
-	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, waitErr)
+	assert.NotErrorIs(t, err, errSyncNotStarted)
 	assert.Equal(t, 1, *calls)
 	assert.Empty(t, state.current)
 }
@@ -144,79 +171,93 @@ func TestWorkflowRunnerStart_StartedIsSilent(t *testing.T) {
 	assert.Empty(t, logs.String())
 }
 
-// TestRunParallel_UnstartedSiblingsAreInactiveWhileTheFirstStarts is the
-// regression test for runParallel marking every runner active before
-// starting any: an interrupt while the first waited cancelled the second's
-// workflow, which this sync had not started. The first trigger fails, so
-// runParallel returns before monitoring.
-func TestRunParallel_UnstartedSiblingsAreInactiveWhileTheFirstStarts(t *testing.T) {
-	triggerErr := &graphQLError{Message: "boom", Extensions: map[string]any{"code": "OTHER"}}
+// TestWorkflowRunnerStart_AfterInterruptStartsNothing checks a step reaching
+// its start once an interrupt began cancelling the active workflows neither
+// triggers nor becomes active: its workflow would escape the cancellation.
+func TestWorkflowRunnerStart_AfterInterruptStartsNothing(t *testing.T) {
 	state := &syncState{}
-	var activeAtFirstTrigger []workflowType
-	runners := []workflowRunner{
-		{workflowType: workflowFetchSeasons, trigger: func() (bool, error) {
-			activeAtFirstTrigger = append([]workflowType{}, state.current...)
-			return false, triggerErr
-		}},
-		{workflowType: workflowImportSeasons, trigger: func() (bool, error) {
-			t.Fatal("started a runner after an earlier one failed")
-			return false, nil
-		}},
-	}
+	state.cancel()
+	trigger, calls := triggerResults(t)
 
-	err := runParallel(t.Context(), io.Discard, state, runners...)
+	err := workflowRunner{workflowType: workflowImportSeasons, trigger: trigger}.start(t.Context(), state, noWait(t))
 
-	require.ErrorIs(t, err, triggerErr)
-	assert.Equal(t, "trigger workflow: graphql error: boom", err.Error())
-	assert.Equal(t, []workflowType{workflowFetchSeasons}, activeAtFirstTrigger)
-	assert.Empty(t, state.current, "runParallel clears its runners once done")
+	require.ErrorIs(t, err, errSyncNotStarted)
+	assert.Zero(t, *calls)
+	assert.Empty(t, state.current)
 }
 
-// TestStartRunners_WaitingRunnerLeavesUnstartedSiblingsInactive checks that
-// while the first runner waits for another run, neither it nor its unstarted
-// sibling is active, so an interrupt then cancels no workflow.
-func TestStartRunners_WaitingRunnerLeavesUnstartedSiblingsInactive(t *testing.T) {
+// An interrupt while the step waits for another run stops the retry: the
+// step's own run is never started.
+func TestWorkflowRunnerStart_InterruptDuringTheWaitStartsNothing(t *testing.T) {
+	trigger, calls := triggerResults(t, alreadyRunningError())
+	state := &syncState{}
+	wait := func(context.Context) error {
+		state.cancel()
+		return nil
+	}
 	captureLog(t)
-	first, _ := triggerResults(t, alreadyRunningError(), nil)
-	second, secondCalls := triggerResults(t, nil)
-	runners := []workflowRunner{
-		{workflowType: workflowFetchSeasons, trigger: first},
-		{workflowType: workflowImportSeasons, trigger: second},
-	}
-	state := &syncState{}
-	var activeWhileWaiting []workflowType
-	waits := 0
-	waitFor := func(r workflowRunner) func(context.Context) error {
-		return func(context.Context) error {
-			require.Equal(t, workflowFetchSeasons, r.workflowType, "only the refused runner waits")
-			waits++
-			activeWhileWaiting = append([]workflowType{}, state.current...)
-			return nil
-		}
-	}
 
-	require.NoError(t, startRunners(t.Context(), state, runners, waitFor))
+	err := workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger}.start(t.Context(), state, wait)
 
-	assert.Equal(t, 1, waits)
-	assert.Empty(t, activeWhileWaiting, "an interrupt while waiting must cancel no workflow")
-	assert.Equal(t, 1, *secondCalls)
-	assert.Equal(t, []workflowType{workflowFetchSeasons, workflowImportSeasons}, state.current)
+	require.ErrorIs(t, err, errSyncNotStarted)
+	assert.Equal(t, 1, *calls)
+	assert.Empty(t, state.current)
 }
 
-func TestStartRunners_StopsAtTheFirstFailure(t *testing.T) {
-	triggerErr := &graphQLError{Message: "boom", Extensions: map[string]any{"code": "OTHER"}}
-	runners := []workflowRunner{
-		{workflowType: workflowFetchSeasons, trigger: func() (bool, error) { return false, triggerErr }},
-		{workflowType: workflowImportSeasons, trigger: func() (bool, error) {
-			t.Fatal("started a runner after an earlier one failed")
-			return false, nil
-		}},
-	}
-	state := &syncState{}
+// cancelTransport answers every request as a successful cancel mutation,
+// recording "cancel".
+type cancelTransport struct {
+	record func(string)
+}
 
-	require.ErrorIs(t, startRunners(t.Context(), state, runners,
-		func(workflowRunner) func(context.Context) error { return noWait(t) }), triggerErr)
-	assert.Equal(t, []workflowType{workflowFetchSeasons}, state.current)
+func (c *cancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.record("cancel")
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"data":{"cancelImportSeasons":true}}`)),
+		Request:    req,
+	}, nil
+}
+
+// An interrupt while a start mutation is in flight waits for it before
+// sending the cancel mutations: sent earlier, the cancel would find no run
+// and the run started next would escape it.
+func TestSyncStateCancel_WaitsForAStartInFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var events []string
+		record := func(event string) {
+			mu.Lock()
+			defer mu.Unlock()
+			events = append(events, event)
+		}
+		client := NewGraphQLClient("http://puckdb.invalid")
+		client.httpClient.Transport = &cancelTransport{record: record}
+		state := &syncState{client: client}
+		inFlight := make(chan struct{})
+		canceled := make(chan struct{})
+		go func() {
+			<-inFlight
+			state.cancel()
+			close(canceled)
+		}()
+		trigger := func() (bool, error) {
+			close(inFlight)
+			// Returns once the interrupt is blocked: waiting for this start,
+			// or, were it not to wait, having sent its cancel mutation.
+			synctest.Wait()
+			record("started")
+			return true, nil
+		}
+
+		err := workflowRunner{workflowType: workflowImportSeasons, trigger: trigger}.start(t.Context(), state, noWait(t))
+		<-canceled
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{"started", "cancel"}, events)
+		assert.Equal(t, []workflowType{workflowImportSeasons}, state.current)
+	})
 }
 
 func TestWorkflowRunnerWaitForRun_OtherRunsFailureIsNotThisSyncs(t *testing.T) {
@@ -228,7 +269,7 @@ func TestWorkflowRunnerWaitForRun_OtherRunsFailureIsNotThisSyncs(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, r.waitForRun(monitorTestContext(t), io.Discard, testMonitorConfig()))
+	require.NoError(t, r.waitForRun(monitorTestContext(t), newTestView(t), testMonitorConfig()))
 
 	assert.Equal(t, []map[string]any{{
 		"level": "warn", "workflow": workflowFetchSeasons.String(), "error": "workflow failed",
@@ -245,7 +286,7 @@ func TestWorkflowRunnerWaitForRun_CompletedIsSilent(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, r.waitForRun(monitorTestContext(t), io.Discard, testMonitorConfig()))
+	require.NoError(t, r.waitForRun(monitorTestContext(t), newTestView(t), testMonitorConfig()))
 	assert.Empty(t, logs.String())
 }
 
@@ -259,7 +300,7 @@ func TestWorkflowRunnerWaitForRun_InterruptFails(t *testing.T) {
 		},
 	}
 
-	require.ErrorIs(t, r.waitForRun(ctx, io.Discard, testMonitorConfig()), context.Canceled)
+	require.ErrorIs(t, r.waitForRun(ctx, newTestView(t), testMonitorConfig()), context.Canceled)
 }
 
 // TestIsWorkflowAlreadyRunning_FromTheWire checks the code survives the
