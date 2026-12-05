@@ -50,6 +50,13 @@ var scoringTypes = map[string]struct {
 	scoringTypeHeadPoint: {FormatPoints, ObjectiveHeadToHead},
 }
 
+// ScoringFormatOf returns the format of a Yahoo scoring_type, and false
+// for a scoring type the draft helper does not know.
+func ScoringFormatOf(scoringType string) (ScoringFormat, bool) {
+	kind, known := scoringTypes[scoringType]
+	return kind.format, known
+}
+
 // ErrMissingScoringInputs means the league's rules do not say enough to
 // score players. Rankings must stop on it rather than assume a default.
 var ErrMissingScoringInputs = errors.New("league rules are missing scoring inputs")
