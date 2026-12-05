@@ -271,3 +271,18 @@ func TestLoad_EmptySeason(t *testing.T) {
 	assert.Empty(t, f.Skaters)
 	assert.Empty(t, f.Goalies)
 }
+
+func TestLoad_ReadsTheSeasonInputRevision(t *testing.T) {
+	pool := pgtest.Open(t, "games", "players", "player_feature_input_revisions")
+	store := NewPGStore(pool)
+
+	in, err := store.Load(context.Background(), testSeason, day(loadCutoffDay))
+	require.NoError(t, err)
+	assert.Zero(t, in.InputRevision, "a season never bumped is at revision 0")
+
+	exec(t, pool, `INSERT INTO player_feature_input_revisions (season, revision, changed_at) VALUES ($1, 7, now()), ($2, 99, now())`,
+		testSeason, otherSeason)
+	in, err = store.Load(context.Background(), testSeason, day(loadCutoffDay))
+	require.NoError(t, err)
+	assert.Equal(t, int64(7), in.InputRevision, "the loaded season's revision, not another season's")
+}

@@ -84,7 +84,7 @@ func registerToolsets(srv *server.MCPServer, queries *sqlcdb.Queries, opts Optio
 	for _, ts := range opts.Toolsets {
 		switch ts {
 		case ToolsetNHL:
-			registerNHLTools(srv, queries, opts.PlayerFeatures)
+			registerNHLTools(srv, queries, opts.PlayerFeatures, opts.UsageAlerts)
 		case ToolsetYahoo:
 			registerYahooTools(srv, queries, newLeagueGuard(queries, opts.YahooLeagues), opts.Draft)
 		case ToolsetNews:
@@ -94,7 +94,7 @@ func registerToolsets(srv *server.MCPServer, queries *sqlcdb.Queries, opts Optio
 }
 
 // registerNHLTools adds the public NHL data tools.
-func registerNHLTools(srv *server.MCPServer, queries *sqlcdb.Queries, features PlayerFeatureReader) {
+func registerNHLTools(srv *server.MCPServer, queries *sqlcdb.Queries, features PlayerFeatureReader, alerts UsageAlertReader) {
 	registerResolveTools(srv, queries)
 	registerPlayerTools(srv, queries)
 	registerGameTools(srv, queries)
@@ -109,6 +109,7 @@ func registerNHLTools(srv *server.MCPServer, queries *sqlcdb.Queries, features P
 	registerTeamSummaryTools(srv, queries)
 	registerTeamScheduleTools(srv, queries)
 	registerPlayerFeatureTools(srv, features, queries)
+	registerUsageAlertTools(srv, alerts, queries, time.Now)
 }
 
 // registerNewsTools adds the player news tools: source coverage, one

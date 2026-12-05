@@ -12,8 +12,8 @@
 // here reads a projection or a predicted role.
 //
 // Rules, thresholds and their reasons are on wiki
-// puckdb/usage-change-detection.md. Nothing is stored or served yet: the
-// radar's precompute step does.
+// puckdb/usage-change-detection.md. Pure: internal/usagealert stores and
+// serves the changes as the radar's alerts.
 package usagechange
 
 import "time"

@@ -54,17 +54,19 @@ func CurrentSeason(today time.Time) int {
 	return year*seasonIDYears + year + 1
 }
 
-// selected reports whether a refresh builds season without a snapshot: one
-// of the RefreshedRecentSeasons latest seasons up to current.
-func selected(season, current int) bool {
+// SelectedForRefresh reports whether a refresh builds season without a
+// snapshot: one of the RefreshedRecentSeasons latest seasons up to current.
+// Other refreshed analytics (internal/usagealert) select seasons the same
+// way.
+func SelectedForRefresh(season, current int) bool {
 	startYear, currentStartYear := season/seasonIDYears, current/seasonIDYears
 	return startYear <= currentStartYear && startYear > currentStartYear-RefreshedRecentSeasons
 }
 
-// refreshCutoff is today, or the season's last regular-season game date
+// RefreshCutoff is today, or the season's last regular-season game date
 // when that is earlier, so a finished season keeps one cutoff and its
 // rebuilds reuse one snapshot.
-func refreshCutoff(today, lastGame time.Time) time.Time {
+func RefreshCutoff(today, lastGame time.Time) time.Time {
 	today = dateOnly(today)
 	if lastGame.Before(today) {
 		return dateOnly(lastGame)
@@ -73,12 +75,12 @@ func refreshCutoff(today, lastGame time.Time) time.Time {
 }
 
 // Refresh rebuilds the season's snapshot after an import, up to
-// refreshCutoff, when the season is selected (recent, or holding a snapshot
+// RefreshCutoff, when the season is selected (recent, or holding a snapshot
 // already). It is safe to repeat: unchanged inputs reuse the stored
 // snapshot, which is then fresh up to the revision this build read.
 func (s *PGStore) Refresh(ctx context.Context, season int, today time.Time) (RefreshResult, error) {
 	q := sqlcdb.New(s.pool)
-	if !selected(season, CurrentSeason(today)) {
+	if !SelectedForRefresh(season, CurrentSeason(today)) {
 		has, err := q.HasPlayerFeatureSnapshot(ctx, int32(season))
 		if err != nil {
 			return RefreshResult{}, fmt.Errorf("refresh player features of season %d: %w", season, err)
@@ -94,7 +96,7 @@ func (s *PGStore) Refresh(ctx context.Context, season int, today time.Time) (Ref
 	if !lastGame.Valid {
 		return RefreshResult{Outcome: RefreshNoGames}, nil
 	}
-	built, err := s.Build(ctx, season, refreshCutoff(today, lastGame.Time))
+	built, err := s.Build(ctx, season, RefreshCutoff(today, lastGame.Time))
 	if err != nil {
 		return RefreshResult{}, err
 	}

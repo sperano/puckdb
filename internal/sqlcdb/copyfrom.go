@@ -142,6 +142,93 @@ func (q *Queries) CopyProcessPlayersManifestPlayers(ctx context.Context, arg []C
 	return q.db.CopyFrom(ctx, []string{"process_players_manifest_players"}, []string{"manifest_id", "ordinal", "player_id", "first_name", "last_name", "position"}, &iteratorForCopyProcessPlayersManifestPlayers{rows: arg})
 }
 
+// iteratorForCopyUsageAlertPlayers implements pgx.CopyFromSource.
+type iteratorForCopyUsageAlertPlayers struct {
+	rows                 []CopyUsageAlertPlayersParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCopyUsageAlertPlayers) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCopyUsageAlertPlayers) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].SnapshotID,
+		r.rows[0].PlayerID,
+		r.rows[0].Role,
+		r.rows[0].TeamID,
+		r.rows[0].MetricStatuses,
+	}, nil
+}
+
+func (r iteratorForCopyUsageAlertPlayers) Err() error {
+	return nil
+}
+
+func (q *Queries) CopyUsageAlertPlayers(ctx context.Context, arg []CopyUsageAlertPlayersParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"usage_alert_players"}, []string{"snapshot_id", "player_id", "role", "team_id", "metric_statuses"}, &iteratorForCopyUsageAlertPlayers{rows: arg})
+}
+
+// iteratorForCopyUsageAlerts implements pgx.CopyFromSource.
+type iteratorForCopyUsageAlerts struct {
+	rows                 []CopyUsageAlertsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCopyUsageAlerts) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCopyUsageAlerts) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].SnapshotID,
+		r.rows[0].PlayerID,
+		r.rows[0].Role,
+		r.rows[0].Metric,
+		r.rows[0].Rank,
+		r.rows[0].TeamID,
+		r.rows[0].Category,
+		r.rows[0].Direction,
+		r.rows[0].Baseline,
+		r.rows[0].Recent,
+		r.rows[0].Delta,
+		r.rows[0].StdErr,
+		r.rows[0].Z,
+		r.rows[0].CiLow,
+		r.rows[0].CiHigh,
+		r.rows[0].SupportingGames,
+		r.rows[0].GamesWithValue,
+		r.rows[0].RegimeBreak,
+		r.rows[0].Evidence,
+		r.rows[0].ExpiresOn,
+	}, nil
+}
+
+func (r iteratorForCopyUsageAlerts) Err() error {
+	return nil
+}
+
+func (q *Queries) CopyUsageAlerts(ctx context.Context, arg []CopyUsageAlertsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"usage_alerts"}, []string{"snapshot_id", "player_id", "role", "metric", "rank", "team_id", "category", "direction", "baseline", "recent", "delta", "std_err", "z", "ci_low", "ci_high", "supporting_games", "games_with_value", "regime_break", "evidence", "expires_on"}, &iteratorForCopyUsageAlerts{rows: arg})
+}
+
 // iteratorForInsertSimAgentTurnMessage implements pgx.CopyFromSource.
 type iteratorForInsertSimAgentTurnMessage struct {
 	rows                 []InsertSimAgentTurnMessageParams
