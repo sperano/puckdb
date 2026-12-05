@@ -36,15 +36,18 @@ func jitter(g int) int { return g%3*5 - 5 }
 
 // testInput is testGames final games of homeClub: riser's minutes rise
 // after the first half with the same two shots a game (so his shots per 60
-// fall), steady's stay, newcomer plays the last few. Every
-// game has play by play and imported logs; games 1-2 lack a shift chart
-// and game 3's logs are missing.
+// fall), steady's stay, newcomer plays the last few. Every game has play
+// by play; games 1-2 lack a shift chart, game 3's logs are missing and
+// game 4's are unverifiable.
 func testInput() usagefeature.Input {
 	in := usagefeature.Input{Season: testSeason, Cutoff: day(testGames), InputRevision: 4}
 	for g := 1; g <= testGames; g++ {
 		logs := usagefeature.LogsImported
-		if g == 3 {
+		switch g {
+		case 3:
 			logs = usagefeature.LogsMissing
+		case 4:
+			logs = usagefeature.LogsUnverifiable
 		}
 		in.Games = append(in.Games, usagefeature.Game{
 			Game: playerfeature.Game{
@@ -120,9 +123,9 @@ func TestCompute_CoverageCountsGamesByInputAndPlayers(t *testing.T) {
 	assert.Equal(t, testGames, c.FinalGames)
 	assert.Equal(t, testGames-2, c.ShiftChartGames)
 	assert.Equal(t, testGames, c.PlayByPlayGames)
-	assert.Equal(t, testGames-1, c.LogsImportedGames)
+	assert.Equal(t, testGames-2, c.LogsImportedGames)
 	assert.Equal(t, 1, c.LogsMissingGames)
-	assert.Zero(t, c.LogsUnverifiableGames)
+	assert.Equal(t, 1, c.LogsUnverifiableGames)
 	assert.Equal(t, day(testGames), c.LatestGameDate)
 	assert.Equal(t, 3, c.Skaters)
 	assert.Zero(t, c.Goalies)

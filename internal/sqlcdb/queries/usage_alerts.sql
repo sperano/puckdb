@@ -53,20 +53,21 @@ WHERE p.season = sqlc.arg(season)
   AND p.id NOT IN (
       SELECT k.id FROM usage_alert_snapshots k
       WHERE k.season = sqlc.arg(season)
-      ORDER BY k.cutoff DESC, k.last_seen_at DESC, k.id
+      ORDER BY k.cutoff DESC, k.input_revision DESC, k.last_seen_at DESC, k.id
       LIMIT sqlc.arg(keep)::integer
   );
 
 -- name: GetLatestUsageAlertSnapshot :one
--- The season's snapshot with the latest cutoff; among those, the one built
--- or rebuilt last.
+-- The season's snapshot with the latest cutoff; among those, the one whose
+-- build read the greatest input revision (so a build of older data stored
+-- after a newer one is not served), then the one built or rebuilt last.
 SELECT id, season, cutoff, calculation_version, feature_version, detection_version, content_hash,
        final_games, shift_chart_games, play_by_play_games, logs_imported_games, logs_missing_games,
        logs_unverifiable_games, latest_game_date, skaters, goalies, alerts, status_counts,
        input_revision, created_at, last_seen_at
 FROM usage_alert_snapshots
 WHERE season = sqlc.arg(season)
-ORDER BY cutoff DESC, last_seen_at DESC, id
+ORDER BY cutoff DESC, input_revision DESC, last_seen_at DESC, id
 LIMIT 1;
 
 -- name: HasUsageAlertSnapshot :one

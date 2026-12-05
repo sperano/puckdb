@@ -294,3 +294,45 @@ func TestStore_KeepsTheRetainedSnapshotsPerSeason(t *testing.T) {
 	assert.Equal(t, day(testGames-RetainedSnapshotsPerSeason+1), oldest.UTC())
 	assert.Equal(t, last.ID, read(t, store, ReadRequest{TeamID: homeClub}).Snapshot.ID)
 }
+
+// storeReport stores the Set built from comparisons at cutoff day(20),
+// read with inputRevision.
+func storeReport(t *testing.T, store *PGStore, comparisons []usagechange.Comparison, inputRevision int64) BuildResult {
+	t.Helper()
+	set, err := FromReport(usagechange.Report{
+		Season: testSeason, Cutoff: day(20), CalculationVersion: "f", DetectionVersion: "d", Comparisons: comparisons,
+	}, nil, inputRevision)
+	require.NoError(t, err)
+	r, err := store.Store(context.Background(), set)
+	require.NoError(t, err)
+	require.True(t, r.Inserted)
+	return r
+}
+
+func TestStore_RegimeBreaksReadBackUnchanged(t *testing.T) {
+	pool := pgtest.Open(t, alertTables...)
+	store := NewPGStore(pool)
+	stored := storeReport(t, store, breakComparisons(), 0)
+	require.Len(t, stored.Alerts, 2)
+
+	got := read(t, store, ReadRequest{PlayerIDs: []int64{riser, steady}})
+
+	require.Len(t, got.Snapshot.Alerts, 2)
+	assert.Equal(t, stored.Alerts, got.Snapshot.Alerts)
+	for _, a := range got.Snapshot.Alerts {
+		require.NotNil(t, a.Break, "player %d", a.PlayerID)
+	}
+}
+
+func TestRead_ServesTheGreatestInputRevisionOverALaterStore(t *testing.T) {
+	pool := pgtest.Open(t, alertTables...)
+	store := NewPGStore(pool)
+	newer := storeReport(t, store, breakComparisons()[:1], 6)
+	older := storeReport(t, store, breakComparisons(), 5) // a build that read older data, stored last
+	require.NotEqual(t, newer.ContentHash, older.ContentHash)
+
+	got := read(t, store, ReadRequest{TeamID: homeClub})
+
+	assert.Equal(t, newer.ID, got.Snapshot.ID)
+	assert.Equal(t, int64(6), got.Snapshot.InputRevision)
+}

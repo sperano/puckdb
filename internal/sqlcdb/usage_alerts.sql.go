@@ -49,12 +49,13 @@ SELECT id, season, cutoff, calculation_version, feature_version, detection_versi
        input_revision, created_at, last_seen_at
 FROM usage_alert_snapshots
 WHERE season = $1
-ORDER BY cutoff DESC, last_seen_at DESC, id
+ORDER BY cutoff DESC, input_revision DESC, last_seen_at DESC, id
 LIMIT 1
 `
 
-// The season's snapshot with the latest cutoff; among those, the one built
-// or rebuilt last.
+// The season's snapshot with the latest cutoff; among those, the one whose
+// build read the greatest input revision (so a build of older data stored
+// after a newer one is not served), then the one built or rebuilt last.
 func (q *Queries) GetLatestUsageAlertSnapshot(ctx context.Context, season int32) (UsageAlertSnapshot, error) {
 	row := q.db.QueryRow(ctx, getLatestUsageAlertSnapshot, season)
 	var i UsageAlertSnapshot
@@ -246,7 +247,7 @@ WHERE p.season = $1
   AND p.id NOT IN (
       SELECT k.id FROM usage_alert_snapshots k
       WHERE k.season = $1
-      ORDER BY k.cutoff DESC, k.last_seen_at DESC, k.id
+      ORDER BY k.cutoff DESC, k.input_revision DESC, k.last_seen_at DESC, k.id
       LIMIT $3::integer
   )
 `

@@ -46,7 +46,7 @@ const usageAlertsDescription = " Alerts are precomputed after each import: a pla
 	"(a goalie's club's) against up to %d games before them, flagged only when the difference is large, " +
 	"beyond its 95%% interval (|z| >= %.0f) and sustained over most recent games. " +
 	"category usage = how the club deploys him (minutes, power play, penalty kill, goalie starts); " +
-	"production = shots, points, shots against: outcome variance, not a role change. " +
+	"production = shot rates, power-play points, shots against: outcome variance, not a role change. " +
 	"The header states freshness (stale = data imported since, may be outdated), the cutoff and input coverage; " +
 	"the players section lists each player's metrics by status, so say when a metric is missing (input not imported) " +
 	"or insufficient rather than calling it stable. An alert expires %d days after its last recent game."

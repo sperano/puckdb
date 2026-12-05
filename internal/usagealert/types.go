@@ -82,7 +82,7 @@ type PlayerStatus struct {
 type Alert struct {
 	usagechange.Comparison
 	// Rank orders the snapshot's alerts: usage before production, then by
-	// |Z|, then player and metric; 1 is first.
+	// |Z|, then player, role and metric; 1 is first.
 	Rank int
 	// ExpiresOn is the recent window's last game date plus
 	// AlertLifetimeDays; the alert is active through that day.
