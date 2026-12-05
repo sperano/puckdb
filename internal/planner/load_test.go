@@ -71,7 +71,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)`
 		(2, 20262027, 'regular_season', '2026-12-08', NULL, 'PPD', 40, 20),
 		(3, 20262027, 'regular_season', '2026-12-07', '2026-12-08T00:00:00Z', 'OK', 30, 40),
 		(4, 20262027, 'regular_season', '2026-12-15', '2026-12-16T00:00:00Z', 'OK', 10, 40),
-		(5, 20262027, 'preseason', '2026-12-08', '2026-12-09T00:00:00Z', 'OK', 10, 40)`)
+		(5, 20262027, 'preseason', '2026-12-08', '2026-12-09T00:00:00Z', 'OK', 10, 40),
+		(6, 20262027, 'regular_season', '2026-12-09', '2026-12-10T00:00:00Z', 'TBD', 20, 30),
+		(7, 20262027, 'regular_season', '2026-12-10', '2026-12-11T00:00:00Z', 'COMPLETED', 40, 10)`)
 	seedTransactions(t, pool)
 }
 
@@ -87,6 +89,7 @@ func seedTransactions(t *testing.T, pool *pgxpool.Pool) {
 		{"t3", "successful", "team", "waivers", "", weekStartAt + 1},
 		{"t4", "successful", "freeagents", "team", testLeagueKey + ".t.4", weekStartAt + 1},
 		{"t5", "failed", "waivers", "team", loadTeamKey, weekStartAt + 1},
+		{"t6", "successful", "waivers", "team", loadTeamKey, weekStartAt + 1},
 	} {
 		exec(t, pool, `INSERT INTO yahoo_transactions (league_id, transaction_key, type, timestamp, status) VALUES ($1, $2, 'add', $3, $4)`,
 			loadLeagueID, tx.key, tx.at, tx.status)
@@ -124,16 +127,18 @@ func TestLoadTeamWeekReadsTheTeamsWindow(t *testing.T) {
 		Games: []Game{
 			{ID: 1, HomeTeamID: 10, AwayTeamID: 30, Day: day(12, 7), Start: time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC), Playable: true},
 			{ID: 2, HomeTeamID: 40, AwayTeamID: 20, Day: day(12, 8)},
+			{ID: 6, HomeTeamID: 20, AwayTeamID: 30, Day: day(12, 9), Start: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), Playable: true},
+			{ID: 7, HomeTeamID: 40, AwayTeamID: 10, Day: day(12, 10), Start: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), Playable: true},
 		},
 	}, normalizeTimes(week.Input))
 	assert.Equal(t, day(12, 7), week.WeekStart)
 	assert.Equal(t, loadMoves, week.SeasonAdds)
-	assert.Equal(t, 1, week.WeekAdds)
-	assert.Equal(t, AddBudget{Remaining: 3, Limited: true}, week.Budget)
+	assert.Equal(t, 2, week.WeekAdds, "a free-agent and a waiver add since Monday")
+	assert.Equal(t, AddBudget{Remaining: 2, Limited: true}, week.Budget)
 
 	report, err := AvailableStarts(week.Constraints, week.Input)
 	require.NoError(t, err)
-	assert.Equal(t, 1, report.Current.Starts)
+	assert.Equal(t, 3, report.Current.Starts)
 	assert.Equal(t, []int{103, 104}, report.Unscheduled)
 }
 

@@ -116,6 +116,23 @@ func TestAvailableStartsHonorsLockedSlots(t *testing.T) {
 	assert.Equal(t, 4, got.OpenSlots, "RW, two D and G have nobody with a game")
 }
 
+func TestAvailableStartsCountsALockedDayToDayStarter(t *testing.T) {
+	c := testConstraints(t)
+	d := day(12, 7)
+	now := d.Add(20 * time.Hour) // 12:00 PT
+	roster := []RosterPlayer{withStatus(skater(1, "C", "C"), AvailableDayToDay), skater(2, "BN", "C")}
+	games := append(gamesFor(d, 19, 1), gamesFor(d, eveningUTCHour, 2)...)
+
+	got := oneDay(t, c, StartsInput{Now: now, Roster: roster, Games: games})
+
+	assert.Equal(t, 2, got.Starts)
+	assert.Equal(t, 1, got.Locked)
+	assert.Equal(t, []int{1}, got.Uncertain)
+	assert.ElementsMatch(t, []draft.SlotAssignment{
+		{Slot: "C", Index: 0, YahooPlayerID: 1}, {Slot: "C", Index: 1, YahooPlayerID: 2},
+	}, got.Assignments)
+}
+
 func TestAvailableStartsLocksGamesWithoutStartTimeOncePast(t *testing.T) {
 	c := testConstraints(t)
 	roster := []RosterPlayer{skater(1, "BN", "C")}

@@ -98,6 +98,15 @@ func TestConstraintsForSeparatesMissingFromUnsupportedRules(t *testing.T) {
 				s.Rules.Categories[i].Weight = ptr(1.0)
 			}
 		}, RuleIssue{RuleScoringType, IssueUnsupported, "points scoring (point); the planner supports category leagues only", true}},
+		{"no scoring type", func(s *draft.RulesSnapshot) {
+			s.Rules.ScoringType = ""
+		}, RuleIssue{RuleScoringType, IssueMissing, "not stated", true}},
+		{"unknown scoring type", func(s *draft.RulesSnapshot) {
+			s.Rules.ScoringType = "rotisserie"
+		}, RuleIssue{RuleScoringType, IssueUnsupported, `unknown scoring type "rotisserie"`, true}},
+		{"points league without weights", func(s *draft.RulesSnapshot) {
+			s.Rules.ScoringType = "headpoint"
+		}, RuleIssue{RuleScoringType, IssueUnsupported, "points scoring (headpoint); the planner supports category leagues only", true}},
 		{"category without projection", func(s *draft.RulesSnapshot) {
 			s.Rules.Categories = append(s.Rules.Categories, draft.StatCategory{StatID: 18, Abbr: "SHP", Direction: draft.HigherIsBetter, Enabled: true})
 		}, RuleIssue{RuleCategories, IssueUnsupported, "no projection for stat 18 (SHP)", true}},
@@ -164,6 +173,8 @@ func TestConstraintsForLeavesUnusableRulesUnset(t *testing.T) {
 	c := ConstraintsFor(snapshot)
 
 	assert.Empty(t, c.Scoring.Stats)
+	assert.Contains(t, c.Issues, RuleIssue{RuleScoringType, IssueUnsupported,
+		"points scoring (headpoint); the planner supports category leagues only", true})
 	assert.Equal(t, WaiverRules{}, c.Waivers)
 	assert.Equal(t, AcquisitionLimits{}, c.Acquisitions)
 	assert.Equal(t, Limit{}, c.MinGoalieGames)

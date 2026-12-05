@@ -72,7 +72,9 @@ type DayStarts struct {
 	// Locked counts the starts already fixed because the game started with
 	// the player in a starting slot.
 	Locked int
-	// Assignments place the starts in starting slots, locked ones included.
+	// Assignments place every starting-seat holder: the starts, and a
+	// player locked in a starting seat who cannot play (injured, out), who
+	// keeps the seat but is not counted in Starts.
 	Assignments []draft.SlotAssignment
 	// Uncertain lists started players whose status is day-to-day or unknown.
 	Uncertain []int

@@ -20,13 +20,14 @@ func (c Constraints) FantasyDay(t time.Time) time.Time {
 }
 
 // ClaimProcessDate is the fantasy day a waiver claim on a player who went on
-// waivers on onWaivers processes, the first day the claimed player can
-// start. It fails when the league states no waiver period.
+// waivers at the instant onWaivers processes, the first day the claimed
+// player can start: the waiver period counts from the fantasy day of
+// onWaivers. It fails when the league states no waiver period.
 func (c Constraints) ClaimProcessDate(onWaivers time.Time) (time.Time, error) {
 	if !c.Waivers.Days.Stated {
 		return time.Time{}, fmt.Errorf("%w: %s", ErrRuleNotStated, RuleWaiverTime)
 	}
-	return truncateDay(onWaivers).Add(time.Duration(c.Waivers.Days.Value) * hoursPerDay * time.Hour), nil
+	return c.FantasyDay(onWaivers).Add(time.Duration(c.Waivers.Days.Value) * hoursPerDay * time.Hour), nil
 }
 
 // AddBudget is how many more players a team may add.

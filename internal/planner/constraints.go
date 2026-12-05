@@ -223,14 +223,23 @@ func (c *Constraints) addIssue(rule string, kind IssueKind, blocking bool, detai
 // readScoring keeps the league's scoring only for category leagues whose
 // every scoring stat has a projection.
 func (c *Constraints) readScoring(snapshot draft.RulesSnapshot) {
+	scoringType := snapshot.Rules.ScoringType
+	format, known := draft.ScoringFormatOf(scoringType)
+	switch {
+	case scoringType == "":
+		c.addIssue(RuleScoringType, IssueMissing, true, "not stated")
+		return
+	case !known:
+		c.addIssue(RuleScoringType, IssueUnsupported, true, fmt.Sprintf("unknown scoring type %q", scoringType))
+		return
+	case format != draft.FormatCategories:
+		c.addIssue(RuleScoringType, IssueUnsupported, true,
+			fmt.Sprintf("%s scoring (%s); the planner supports category leagues only", format, scoringType))
+		return
+	}
 	scoring, err := draft.ScoringFor(snapshot)
 	if err != nil {
 		c.addIssue(RuleCategories, IssueMissing, true, err.Error())
-		return
-	}
-	if scoring.Format != draft.FormatCategories {
-		c.addIssue(RuleScoringType, IssueUnsupported, true,
-			fmt.Sprintf("%s scoring (%s); the planner supports category leagues only", scoring.Format, snapshot.Rules.ScoringType))
 		return
 	}
 	var unsupported []string

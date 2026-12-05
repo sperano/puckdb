@@ -12,20 +12,33 @@ func day(month time.Month, d int) time.Time {
 	return time.Date(2026, month, d, 0, 0, 0, 0, time.UTC)
 }
 
-func TestClaimProcessDateAddsTheWaiverPeriod(t *testing.T) {
-	c := testConstraints(t)
+func TestClaimProcessDateCountsFromTheFantasyDay(t *testing.T) {
+	tests := []struct {
+		name      string
+		onWaivers time.Time
+		want      time.Time
+	}{
+		{"afternoon UTC is the same Pacific day", time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC), day(12, 9)},
+		{"20:00 PST is the previous UTC day's fantasy day", time.Date(2026, 12, 31, 4, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"midnight UTC is the previous fantasy day", day(12, 30), day(12, 31)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := testConstraints(t)
 
-	got, err := c.ClaimProcessDate(day(12, 30))
+			got, err := c.ClaimProcessDate(tt.onWaivers)
 
-	require.NoError(t, err)
-	assert.Equal(t, time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), got)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func TestClaimProcessDateWithZeroDayWaivers(t *testing.T) {
 	c := testConstraints(t)
 	c.Waivers.Days = Limit{Value: 0, Stated: true}
 
-	got, err := c.ClaimProcessDate(day(12, 7))
+	got, err := c.ClaimProcessDate(time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC)) // 22:00 PST Dec 7
 
 	require.NoError(t, err)
 	assert.Equal(t, day(12, 7), got)
