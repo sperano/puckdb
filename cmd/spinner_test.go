@@ -304,3 +304,31 @@ func TestSpinner_NoTheme(t *testing.T) {
 		t.Error("should not contain 256-color sequence without a theme")
 	}
 }
+
+// Clear erases the display and shows the cursor again, writing no final
+// message, however often it is called.
+func TestSpinner_ClearWritesNoFinalMessage(t *testing.T) {
+	var buf bytes.Buffer
+	sp := newSpinner(&buf, "Test")
+	sp.Start()
+
+	sp.Clear()
+	sp.Clear()
+
+	if got, want := buf.String(), "\r\033[J\033[?25h"; !strings.HasSuffix(got, want) {
+		t.Errorf("output %q does not end with %q", got, want)
+	}
+}
+
+// PrintFinal writes a finished line above the display on a terminal: the
+// spinner placeholder blanked, the progress shade sentinels removed.
+func TestSpinner_PrintFinalOnTerminal(t *testing.T) {
+	var buf bytes.Buffer
+	sp := newSpinner(&buf, "Test")
+
+	sp.PrintFinal(SpinnerPlaceholder + " [" + ProgressShade0 + "██" + ProgressShadeEnd + "] 2/2")
+
+	if got, want := buf.String(), "\r\033[J  [██] 2/2\n"; got != want {
+		t.Errorf("output %q, want %q", got, want)
+	}
+}

@@ -1,9 +1,8 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
-	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/sperano/puckdb/internal/config"
@@ -32,63 +31,102 @@ func allSyncStepsEnabled() map[string]bool {
 	return enabled
 }
 
-// The two phases together must run every sync step once, in the order
-// config.AllSyncSteps documents.
-func TestSyncPhasesCoverEveryStepInOrder(t *testing.T) {
-	t.Parallel()
-	client := NewGraphQLClient("http://localhost:8787")
-	ctx := context.Background()
+func testSyncSteps() []syncStep {
+	return syncSteps(context.Background(), NewGraphQLClient("http://localhost:8787"))
+}
 
-	parallel := parallelSyncRunners(ctx, client, allSyncStepsEnabled())
-	var parallelTypes []workflowType
-	for _, r := range parallel {
-		parallelTypes = append(parallelTypes, r.workflowType)
+// syncStepNames maps step indexes to their names.
+func syncStepNames(steps []syncStep, indexes []int) []string {
+	names := []string{}
+	for _, i := range indexes {
+		names = append(names, steps[i].name)
 	}
-	assert.Equal(t, []workflowType{workflowInitialize, workflowYahooPlayers, workflowFetchSeasons}, parallelTypes)
+	return names
+}
 
+// effectiveDepNames is effectiveDeps by name, for the enabled steps only.
+func effectiveDepNames(t *testing.T, steps []syncStep, enabled map[string]bool) map[string][]string {
+	t.Helper()
+	deps, err := effectiveDeps(steps, enabled)
+	require.NoError(t, err)
+	byName := map[string][]string{}
+	for i, s := range steps {
+		if enabled[s.name] {
+			byName[s.name] = syncStepNames(steps, deps[i])
+		}
+	}
+	return byName
+}
+
+func TestSyncStepsCoverEveryStepInOrder(t *testing.T) {
+	t.Parallel()
 	var names []string
-	for _, step := range sequentialSyncSteps(ctx, client) {
+	for _, step := range testSyncSteps() {
 		names = append(names, step.name)
 	}
-	assert.Equal(t, config.AllSyncSteps()[len(parallel):], names)
+	assert.Equal(t, config.AllSyncSteps(), names)
 }
 
-func TestParallelSyncRunners_OnlyEnabled(t *testing.T) {
+// The graph sync runs with every step: what each step waits for.
+func TestSyncSteps_Prerequisites(t *testing.T) {
 	t.Parallel()
-	runners := parallelSyncRunners(context.Background(), NewGraphQLClient("http://localhost:8787"),
-		map[string]bool{config.StepFetchSeasons: true, config.StepImportSeasons: true})
-	require.Len(t, runners, 1)
-	assert.Equal(t, workflowFetchSeasons, runners[0].workflowType)
+	assert.Equal(t, map[string][]string{
+		config.StepInit:                   {},
+		config.StepYahooPlayers:           {},
+		config.StepFetchSeasons:           {},
+		config.StepExtractBoxscorePlayers: {config.StepFetchSeasons},
+		config.StepFetchPlayerLandings:    {config.StepExtractBoxscorePlayers},
+		config.StepFetchPlayerLogs:        {config.StepExtractBoxscorePlayers},
+		config.StepProcessPlayers:         {config.StepInit, config.StepYahooPlayers, config.StepFetchPlayerLandings},
+		config.StepImportSeasons:          {config.StepInit, config.StepFetchSeasons, config.StepProcessPlayers},
+		config.StepImportPlayerLogs:       {config.StepFetchPlayerLogs, config.StepImportSeasons},
+		config.StepFetchEdgeStats:         {config.StepInit},
+		config.StepImportEdgeStats:        {config.StepProcessPlayers, config.StepFetchEdgeStats},
+		config.StepRefreshNews:            {},
+		config.StepRefreshDraftRankings:   {config.StepImportPlayerLogs, config.StepRefreshNews},
+		config.StepFetchAssets:            {config.StepProcessPlayers, config.StepImportSeasons},
+	}, effectiveDepNames(t, testSyncSteps(), allSyncStepsEnabled()))
 }
 
-func TestRunParallelPhase_NoRunners(t *testing.T) {
+// The daily seasons CronJob's steps keep the order the sequential sync gave
+// them: a disabled step's own prerequisites stand in for it.
+func TestSyncSteps_DisabledStepsPassOnTheirPrerequisites(t *testing.T) {
 	t.Parallel()
-	var out bytes.Buffer
-	require.NoError(t, runParallelPhase(context.Background(), &out, &syncState{}, nil))
-	assert.Empty(t, out.String(), "no spinner without a runner")
+	enabled, err := config.ParseSyncSteps([]string{"seasons", config.StepExtractBoxscorePlayers,
+		config.StepFetchPlayerLogs, config.StepImportPlayerLogs})
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string][]string{
+		config.StepFetchSeasons:           {},
+		config.StepExtractBoxscorePlayers: {config.StepFetchSeasons},
+		config.StepFetchPlayerLogs:        {config.StepExtractBoxscorePlayers},
+		config.StepImportSeasons:          {config.StepFetchSeasons, config.StepExtractBoxscorePlayers},
+		config.StepImportPlayerLogs:       {config.StepFetchPlayerLogs, config.StepImportSeasons},
+	}, effectiveDepNames(t, testSyncSteps(), enabled))
 }
 
-// A failed step stops the phase with its label; disabled steps never trigger.
-func TestRunSequentialPhase_SkipsDisabledAndStopsAtFailure(t *testing.T) {
-	viper.Reset()
-	t.Cleanup(viper.Reset)
-	var triggered []string
-	step := func(name, label string, err error) syncStep {
-		return syncStep{name: name, wt: workflowImportSeasons, label: label,
-			trigger: func() (bool, error) {
-				triggered = append(triggered, name)
-				return false, err
-			}}
-	}
-	steps := []syncStep{
-		step("disabled", "disabled step", nil),
-		step("failing", "failing step", errors.New("boom")),
-		step("after", "later step", nil),
-	}
-	enabled := map[string]bool{"failing": true, "after": true}
+func TestSyncSteps_DraftGroupWaitsOnlyForTheNews(t *testing.T) {
+	t.Parallel()
+	enabled, err := config.ParseSyncSteps([]string{"draft"})
+	require.NoError(t, err)
 
-	var out bytes.Buffer
-	err := runSequentialPhase(context.Background(), &out, &syncState{}, steps, enabled)
-	require.EqualError(t, err, "failing step failed: trigger workflow: boom")
-	assert.Equal(t, []string{"failing"}, triggered)
+	assert.Equal(t, map[string][]string{
+		config.StepRefreshNews:          {},
+		config.StepRefreshDraftRankings: {config.StepRefreshNews},
+	}, effectiveDepNames(t, testSyncSteps(), enabled))
+}
+
+func TestEffectiveDeps_RejectsAPrerequisiteThatIsNotAnEarlierStep(t *testing.T) {
+	t.Parallel()
+	for name, steps := range map[string][]syncStep{
+		"later step":   {{name: "a", deps: []string{"b"}}, {name: "b"}},
+		"unknown step": {{name: "a", deps: []string{"nope"}}},
+		"itself":       {{name: "a", deps: []string{"a"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := effectiveDeps(steps, map[string]bool{"a": true, "b": true})
+			require.EqualError(t, err, fmt.Sprintf("sync step a: prerequisite %q is not an earlier step", steps[0].deps[0]))
+		})
+	}
 }
