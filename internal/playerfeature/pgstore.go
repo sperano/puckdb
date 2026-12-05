@@ -14,7 +14,8 @@ import (
 )
 
 // RetainedSnapshotsPerSeason is how many snapshots of a season a build
-// keeps, the first in Latest's order; the others are deleted with their
+// keeps, the first in Latest's order, besides the one it stored or reused
+// (a backdated build keeps its own); the others are deleted with their
 // rows.
 const RetainedSnapshotsPerSeason = 5
 
@@ -65,11 +66,15 @@ func (s *PGStore) Build(ctx context.Context, season int, cutoff time.Time) (Buil
 
 // Store saves features as a snapshot, or marks the identical stored one as
 // seen again, then prunes the season to RetainedSnapshotsPerSeason, in one
-// transaction.
+// transaction holding the season's lock, so concurrent stores of a season
+// run one after the other.
 func (s *PGStore) Store(ctx context.Context, f Features) (BuildResult, error) {
 	var result BuildResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
+		if err := q.LockPlayerFeatureSeason(ctx, int32(f.Season)); err != nil {
+			return fmt.Errorf("lock season: %w", err)
+		}
 		row, err := q.UpsertPlayerFeatureSnapshot(ctx, upsertParams(f))
 		if err != nil {
 			return fmt.Errorf("upsert snapshot: %w", err)
@@ -80,7 +85,7 @@ func (s *PGStore) Store(ctx context.Context, f Features) (BuildResult, error) {
 			}
 		}
 		if _, err := q.PrunePlayerFeatureSnapshots(ctx, sqlcdb.PrunePlayerFeatureSnapshotsParams{
-			Season: int32(f.Season), Keep: RetainedSnapshotsPerSeason,
+			Season: int32(f.Season), CurrentID: row.ID, Keep: RetainedSnapshotsPerSeason,
 		}); err != nil {
 			return fmt.Errorf("prune snapshots: %w", err)
 		}

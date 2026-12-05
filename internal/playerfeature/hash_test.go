@@ -31,14 +31,19 @@ func TestInputHashFollowsEveryInputItReads(t *testing.T) {
 	base, err := Compute(seasonInput(3))
 	require.NoError(t, err)
 	tests := map[string]func(*Input){
-		"corrected skater stat":   func(in *Input) { in.Skaters[0].Assists++ },
-		"corrected goalie stat":   func(in *Input) { in.Goalies[0].Saves-- },
-		"corrected decision":      func(in *Input) { in.Goalies[0].Decision = DecisionOvertimeLoss },
-		"missing skater row":      func(in *Input) { in.Skaters = in.Skaters[1:] },
-		"game no longer final":    func(in *Input) { in.Games[2].State = GameUnfinished },
-		"game moved to a new day": func(in *Input) { in.Games[0].Date = day(0) },
-		"later cutoff":            func(in *Input) { in.Cutoff = day(4) },
-		"other season":            func(in *Input) { in.Season++ },
+		"corrected skater stat":    func(in *Input) { in.Skaters[0].Assists++ },
+		"corrected goalie stat":    func(in *Input) { in.Goalies[0].Saves-- },
+		"corrected decision":       func(in *Input) { in.Goalies[0].Decision = DecisionOvertimeLoss },
+		"missing skater row":       func(in *Input) { in.Skaters = in.Skaters[1:] },
+		"game no longer final":     func(in *Input) { in.Games[2].State = GameUnfinished },
+		"game moved to a new day":  func(in *Input) { in.Games[0].Date = day(0) },
+		"later cutoff":             func(in *Input) { in.Cutoff = day(4) },
+		"other home club":          func(in *Input) { in.Games[0].HomeTeamID = otherClub },
+		"other away club":          func(in *Input) { in.Games[0].AwayTeamID = otherClub },
+		"skater row of a trade":    func(in *Input) { in.Skaters[0].TeamID = otherClub },
+		"skater row of a player":   func(in *Input) { in.Skaters[0].PlayerID = testSkater + 100 },
+		"goalie no longer starter": func(in *Input) { in.Goalies[0].Starter = false },
+		"other season":             func(in *Input) { in.Season++ },
 	}
 	for name, edit := range tests {
 		t.Run(name, func(t *testing.T) {

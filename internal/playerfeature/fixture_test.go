@@ -51,3 +51,51 @@ func seasonInput(n int) Input {
 	}
 	return in
 }
+
+// Per-game values richSeasonInput gives testSkater, distinct per column so
+// a swapped or dropped sum changes the result.
+const (
+	richAssists      = 7
+	richPlusMinus    = -1
+	richPPGoals      = 2
+	richPPPoints     = 3
+	richHits         = 4
+	richBlockedShots = 5
+	richPIM          = 6
+)
+
+// Games of richSeasonInput with a special goalie line.
+const (
+	richShutoutGame = 2 // testGoalie stops every shot
+	richOTLossGame  = 3 // backup loses in overtime
+)
+
+// richSeasonInput is seasonInput(n) (n >= 3) with every skater column set
+// for testSkater, a testGoalie shutout in richShutoutGame, a backup
+// overtime loss in richOTLossGame, and the backup relieving in the last
+// game (not a starter, no decision).
+func richSeasonInput(n int) Input {
+	in := seasonInput(n)
+	for i := range in.Skaters {
+		r := &in.Skaters[i]
+		if r.PlayerID != testSkater {
+			continue
+		}
+		r.Assists = richAssists
+		r.Points = r.Goals + richAssists
+		r.PlusMinus, r.PowerPlayGoals, r.PowerPlayPoints = richPlusMinus, richPPGoals, richPPPoints
+		r.Hits, r.BlockedShots, r.PenaltyMinutes = richHits, richBlockedShots, richPIM
+	}
+	for i := range in.Goalies {
+		r := &in.Goalies[i]
+		switch {
+		case r.PlayerID == testGoalie && r.GameID == richShutoutGame:
+			r.Saves, r.GoalsAgainst = r.ShotsAgainst, 0
+		case r.PlayerID == backup && r.GameID == richOTLossGame:
+			r.Decision = DecisionOvertimeLoss
+		case r.PlayerID == backup && r.GameID == int64(n):
+			r.Starter, r.Decision, r.TOISeconds = false, DecisionNone, fullGame/3
+		}
+	}
+	return in
+}

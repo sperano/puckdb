@@ -28,20 +28,28 @@ WHERE g.season = sqlc.arg(season) AND g.game_type = 'regular_season'
   AND g.game_date <= sqlc.arg(cutoff)::date
 ORDER BY g.game_date, s.game_id, s.player_id;
 
+-- name: LockPlayerFeatureSeason :exec
+-- Serializes the stores of one season until the transaction ends, so a
+-- prune sees every committed snapshot and last_seen_at follows store order.
+SELECT pg_advisory_xact_lock(hashtextextended('player-features:' || sqlc.arg(season)::integer, 0));
+
 -- name: UpsertPlayerFeatureSnapshot :one
 -- inserted is false when the same identity was stored before: its rows are
--- already there and only last_seen_at moves.
+-- already there and only last_seen_at moves. clock_timestamp(), not now():
+-- the store runs under LockPlayerFeatureSeason, and the transaction's start
+-- can precede a store that committed while it waited.
 INSERT INTO player_feature_snapshots (
     season, cutoff, calculation_version, input_hash, final_games, complete_games,
-    partial_games, missing_games, unfinished_games, latest_game_date, skaters, goalies
+    partial_games, missing_games, unfinished_games, latest_game_date, skaters, goalies,
+    created_at, last_seen_at
 ) VALUES (
     sqlc.arg(season), sqlc.arg(cutoff), sqlc.arg(calculation_version), sqlc.arg(input_hash),
     sqlc.arg(final_games), sqlc.arg(complete_games), sqlc.arg(partial_games),
     sqlc.arg(missing_games), sqlc.arg(unfinished_games), sqlc.narg(latest_game_date),
-    sqlc.arg(skaters), sqlc.arg(goalies)
+    sqlc.arg(skaters), sqlc.arg(goalies), clock_timestamp(), clock_timestamp()
 )
 ON CONFLICT (season, cutoff, calculation_version, input_hash)
-DO UPDATE SET last_seen_at = now()
+DO UPDATE SET last_seen_at = clock_timestamp()
 RETURNING id, created_at, last_seen_at, (xmax = 0)::boolean AS inserted;
 
 -- name: CopyPlayerFeatureSkaterWindows :copyfrom
@@ -63,11 +71,14 @@ INSERT INTO player_feature_goalie_windows (
 );
 
 -- name: PrunePlayerFeatureSnapshots :execrows
--- Keeps the season's first sqlc.arg(keep) snapshots in GetLatest's order
--- (latest cutoff, then last seen); the window rows go with the others
--- (ON DELETE CASCADE).
+-- Keeps the season's first sqlc.arg(keep) snapshots in the order of
+-- GetLatestPlayerFeatureSnapshot (latest cutoff, then last seen), and the
+-- snapshot the store just saved or reused (sqlc.arg(current_id)) even when
+-- its cutoff is older; the window rows go with the others (ON DELETE
+-- CASCADE).
 DELETE FROM player_feature_snapshots p
 WHERE p.season = sqlc.arg(season)
+  AND p.id <> sqlc.arg(current_id)
   AND p.id NOT IN (
       SELECT k.id FROM player_feature_snapshots k
       WHERE k.season = sqlc.arg(season)

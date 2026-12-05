@@ -69,7 +69,8 @@ func compareGames(a, b Game) int {
 }
 
 // finalRows keeps the rows of final games, sorted by game order then
-// player, and refuses a row of an unknown game or a duplicate row.
+// player, and refuses a row of an unknown game or a duplicate row of a
+// final game (rows of other games are dropped unchecked).
 func finalRows[R any](rows []R, known map[int64]bool, final map[int64]int, key func(R) (int64, int64)) ([]R, error) {
 	kept := make([]R, 0, len(rows))
 	for _, r := range rows {

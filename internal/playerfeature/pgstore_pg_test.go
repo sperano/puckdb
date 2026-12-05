@@ -2,6 +2,7 @@ package playerfeature
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,10 +37,12 @@ ON CONFLICT (id) DO NOTHING`, id)
 	for i, r := range in.Skaters {
 		exec(t, pool, `
 INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position,
-    toi_seconds, goals, assists, points, shots_on_goal)
-VALUES ($1, $2, $3, $4, $5, 'C', $6, $7, $8, $9, $10)`,
+    toi_seconds, goals, assists, points, plus_minus, shots_on_goal, power_play_goals,
+    power_play_points, hits, blocked_shots, penalty_minutes)
+VALUES ($1, $2, $3, $4, $5, 'C', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 			r.GameID, r.PlayerID, r.TeamID, r.TeamID == homeClub, i%100, r.TOISeconds,
-			r.Goals, r.Assists, r.Points, r.ShotsOnGoal)
+			r.Goals, r.Assists, r.Points, r.PlusMinus, r.ShotsOnGoal, r.PowerPlayGoals,
+			r.PowerPlayPoints, r.Hits, r.BlockedShots, r.PenaltyMinutes)
 	}
 	for i, r := range in.Goalies {
 		exec(t, pool, `
@@ -66,7 +69,7 @@ func countRows(t *testing.T, pool *pgxpool.Pool, table string) int {
 
 func TestBuildStoresWhatComputeReturnsAndLatestReadsItBack(t *testing.T) {
 	store, pool := openStore(t)
-	in := seasonInput(22)
+	in := richSeasonInput(22)
 	seedInput(t, pool, in)
 	want, err := Compute(in)
 	require.NoError(t, err)
@@ -99,7 +102,7 @@ func TestBuildRepeatedWithUnchangedInputsReusesTheSnapshot(t *testing.T) {
 	assert.False(t, second.Inserted)
 	assert.Equal(t, first.ID, second.ID)
 	assert.Equal(t, first.CreatedAt, second.CreatedAt)
-	assert.False(t, second.LastSeenAt.Before(first.LastSeenAt))
+	assert.True(t, second.LastSeenAt.After(first.LastSeenAt), "the rebuild moves last_seen_at")
 	assert.Equal(t, first.Features, second.Features)
 	assert.Equal(t, 1, countRows(t, pool, "player_feature_snapshots"))
 	assert.Equal(t, 2*len(Windows()), countRows(t, pool, "player_feature_skater_windows"))
@@ -193,21 +196,90 @@ func TestBuildKeepsTheNewestSnapshotsOfTheSeason(t *testing.T) {
 	}
 	other, err := store.Build(ctx, testSeason+10001, day(1))
 	require.NoError(t, err)
-
-	var kept []string
-	rows, err := pool.Query(ctx, `SELECT id::text FROM player_feature_snapshots WHERE season = $1 ORDER BY cutoff`, testSeason)
+	// A backdated build, built last: kept by its own build, then pruned by
+	// the next one, since a later cutoff outranks a later build.
+	backdated, err := store.Build(ctx, testSeason, day(1))
 	require.NoError(t, err)
-	for rows.Next() {
-		var id string
-		require.NoError(t, rows.Scan(&id))
-		kept = append(kept, id)
-	}
-	require.NoError(t, rows.Err())
-	assert.Equal(t, ids[2:], kept)
+	assert.Equal(t, append([]string{backdated.ID}, ids[2:]...), seasonSnapshotIDs(t, pool, testSeason))
+	_, err = store.Build(ctx, testSeason, day(RetainedSnapshotsPerSeason+2))
+	require.NoError(t, err)
+
+	assert.Equal(t, ids[2:], seasonSnapshotIDs(t, pool, testSeason))
 	assert.Equal(t, RetainedSnapshotsPerSeason*2*len(Windows()), countRows(t, pool, "player_feature_skater_windows"),
 		"the pruned snapshots' rows went with them")
 	_, err = store.Latest(ctx, testSeason+10001)
 	require.NoError(t, err, "another season's snapshot %s is not pruned", other.ID)
+}
+
+// seasonSnapshotIDs lists the stored snapshots of season by cutoff.
+func seasonSnapshotIDs(t *testing.T, pool *pgxpool.Pool, season int) []string {
+	t.Helper()
+	var ids []string
+	rows, err := pool.Query(context.Background(),
+		`SELECT id::text FROM player_feature_snapshots WHERE season = $1 ORDER BY cutoff`, season)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	return ids
+}
+
+func TestBackdatedBuildBeyondTheRetainedSnapshotsIsStored(t *testing.T) {
+	store, pool := openStore(t)
+	newest := RetainedSnapshotsPerSeason + 1
+	seedInput(t, pool, seasonInput(newest))
+	ctx := context.Background()
+	for d := 2; d <= newest; d++ {
+		_, err := store.Build(ctx, testSeason, day(d))
+		require.NoError(t, err)
+	}
+
+	backdated, err := store.Build(ctx, testSeason, day(1))
+	require.NoError(t, err)
+
+	assert.True(t, backdated.Inserted)
+	var windows int
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT count(*) FROM player_feature_skater_windows WHERE snapshot_id = $1`, backdated.ID).Scan(&windows))
+	assert.Equal(t, 2*len(Windows()), windows, "the returned snapshot exists with its rows")
+	latest, err := store.Latest(ctx, testSeason)
+	require.NoError(t, err)
+	assert.Equal(t, day(newest), latest.Cutoff)
+}
+
+func TestConcurrentBuildsOfASeasonKeepTheRetainedCount(t *testing.T) {
+	store, pool := openStore(t)
+	builds := 2 * RetainedSnapshotsPerSeason
+	seedInput(t, pool, seasonInput(builds))
+	ctx := context.Background()
+	errs := make(chan error, builds)
+	var wg sync.WaitGroup
+	for d := 1; d <= builds; d++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := store.Build(ctx, testSeason, day(d))
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+
+	// Each store prunes after every committed one, so at most the retained
+	// snapshots plus the last store's own (when backdated) remain.
+	n := len(seasonSnapshotIDs(t, pool, testSeason))
+	assert.GreaterOrEqual(t, n, RetainedSnapshotsPerSeason)
+	assert.LessOrEqual(t, n, RetainedSnapshotsPerSeason+1)
+	latest, err := store.Latest(ctx, testSeason)
+	require.NoError(t, err)
+	assert.Equal(t, day(builds), latest.Cutoff)
 }
 
 func TestLatestWithoutSnapshot(t *testing.T) {

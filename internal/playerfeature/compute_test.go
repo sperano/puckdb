@@ -232,3 +232,40 @@ func everyOther[R any](rows []R, start int) []R {
 	}
 	return out
 }
+
+func TestComputeSumsEveryStatOfEachWindow(t *testing.T) {
+	const games = 7
+	f, err := Compute(richSeasonInput(games))
+	require.NoError(t, err)
+
+	tests := map[Window]int{WindowSeason: games, WindowLast5: 5}
+	for w, n := range tests {
+		goals := 0
+		for g := games - n + 1; g <= games; g++ {
+			goals += g
+		}
+		line := skaterLineOf(t, f, testSkater, w)
+		assert.Equal(t, SkaterLine{
+			Span: Span{Window: w, TeamID: homeClub, GamesPlayed: n,
+				FirstGameDate: day(games - n + 1), LastGameDate: day(games)},
+			PlayerID: testSkater, TOISeconds: n * 1200, Goals: goals,
+			Assists: n * richAssists, Points: goals + n*richAssists, PlusMinus: n * richPlusMinus,
+			ShotsOnGoal: n * 3, PowerPlayGoals: n * richPPGoals, PowerPlayPoints: n * richPPPoints,
+			Hits: n * richHits, BlockedShots: n * richBlockedShots, PenaltyMinutes: n * richPIM,
+		}, line, w)
+		other := skaterLineOf(t, f, otherSkater, w)
+		assert.Equal(t, n, other.Assists, w)
+		assert.Equal(t, n, other.Points, w)
+	}
+
+	season := goalieLineOf(t, f, testGoalie, WindowSeason)
+	assert.Equal(t, 1, season.Shutouts)
+	assert.Equal(t, games, season.GamesStarted)
+	assert.Equal(t, 2*(games-1), season.GoalsAgainst)
+	relief := goalieLineOf(t, f, backup, WindowSeason)
+	assert.Equal(t, games-1, relief.GamesStarted, "the relief appearance is not a start")
+	assert.Equal(t, games, relief.GamesPlayed)
+	assert.Equal(t, 1, relief.OvertimeLosses)
+	assert.Equal(t, games-2, relief.Losses, "the overtime loss and the relief are not losses")
+	assert.Equal(t, 0, relief.Shutouts)
+}
