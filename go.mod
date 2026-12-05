@@ -46,7 +46,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	logur.dev/adapter/zerolog v0.6.0
 	logur.dev/logur v0.17.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 	sigs.k8s.io/yaml v1.6.0
 )
 
