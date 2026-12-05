@@ -65,9 +65,9 @@ func (s *PGStore) Build(ctx context.Context, season int, cutoff time.Time) (Buil
 }
 
 // Store saves features as a snapshot, or marks the identical stored one as
-// seen again, then prunes the season to RetainedSnapshotsPerSeason, in one
-// transaction holding the season's lock, so concurrent stores of a season
-// run one after the other.
+// seen again, then prunes the season to RetainedSnapshotsPerSeason, plus the
+// snapshot it stored or reused, in one transaction holding the season's lock,
+// so concurrent stores of a season run one after the other.
 func (s *PGStore) Store(ctx context.Context, f Features) (BuildResult, error) {
 	var result BuildResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
