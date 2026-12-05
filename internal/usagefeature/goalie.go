@@ -1,6 +1,10 @@
 package usagefeature
 
-import "github.com/sperano/puckdb/internal/playerfeature"
+import (
+	"slices"
+
+	"github.com/sperano/puckdb/internal/playerfeature"
+)
 
 func (s *season) goalieUsage() []GoalieUsage {
 	var out []GoalieUsage
@@ -16,14 +20,21 @@ func (s *season) goalieUsage() []GoalieUsage {
 	return out
 }
 
-// latestClub is the club of the goalie's latest appearance (time on ice).
-func latestClub(rows []GoalieGame) (int64, bool) {
-	for i := len(rows) - 1; i >= 0; i-- {
-		if rows[i].TOISeconds > 0 {
-			return rows[i].TeamID, true
-		}
+// currentStint returns the goalie's current club, that of his latest row
+// (dressed or played: a goalie traded away who has only dressed for his
+// new club belongs to it), and the index in rows (game order) of the first
+// row of his latest run of rows with it; false for a goalie who never
+// appeared (time on ice) for any club.
+func currentStint(rows []GoalieGame) (club int64, first int, ok bool) {
+	if !slices.ContainsFunc(rows, func(r GoalieGame) bool { return r.TOISeconds > 0 }) {
+		return 0, 0, false
 	}
-	return 0, false
+	club = rows[len(rows)-1].TeamID
+	first = len(rows) - 1
+	for first > 0 && rows[first-1].TeamID == club {
+		first--
+	}
+	return club, first, true
 }
 
 // clubGames is the club's final games in date order.

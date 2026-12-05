@@ -3,6 +3,7 @@ package usagechange
 import (
 	"errors"
 	"fmt"
+	"math"
 )
 
 const (
@@ -34,7 +35,8 @@ const (
 )
 
 // Config holds the detection thresholds; DefaultConfig is what the radar
-// uses. Minimum effects and resolutions are per metric (Metrics).
+// uses. Minimum effects and resolutions are per metric (skaterMetrics,
+// goalieMetrics in metrics.go).
 type Config struct {
 	RecentGames      int
 	BaselineGames    int
@@ -70,10 +72,11 @@ func (c Config) Validate() error {
 	if c.AbsenceGames < 1 {
 		errs = append(errs, fmt.Errorf("absence games %d must be at least 1", c.AbsenceGames))
 	}
-	if c.MinZ <= 0 {
-		errs = append(errs, fmt.Errorf("min z %g must be positive", c.MinZ))
+	// Negated comparisons, so NaN (false in every comparison) is refused.
+	if !(c.MinZ > 0) || math.IsInf(c.MinZ, 1) {
+		errs = append(errs, fmt.Errorf("min z %g must be positive and finite", c.MinZ))
 	}
-	if c.SustainedShare <= 0 || c.SustainedShare > 1 {
+	if !(c.SustainedShare > 0 && c.SustainedShare <= 1) {
 		errs = append(errs, fmt.Errorf("sustained share %g must be in (0, 1]", c.SustainedShare))
 	}
 	return errors.Join(errs...)

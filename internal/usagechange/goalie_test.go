@@ -13,11 +13,11 @@ import (
 const goalieShotsAgainst = 30
 
 // goalieSeries is 40 home-club games; the goalie starts and plays the full
-// game when started(game) holds, else sits.
+// game when started(game) holds, else sits dressed.
 func goalieSeries(player int64, started func(game int) bool) usagefeature.GoalieSeries {
 	g := usagefeature.GoalieSeries{PlayerID: player, TeamID: homeClub}
 	for game := 1; game <= 40; game++ {
-		cg := usagefeature.GoalieClubGame{GameID: int64(game), Date: day(game), Start: obs(0, 1)}
+		cg := usagefeature.GoalieClubGame{GameID: int64(game), Date: day(game), Dressed: true, Start: obs(0, 1)}
 		if started(game) {
 			cg.Appeared = true
 			cg.Start = obs(1, 1)
@@ -91,4 +91,47 @@ func TestDetect_GoalieUnknownStartersAreMissing(t *testing.T) {
 	assert.Equal(t, StatusMissing, start.Status)
 	assert.Equal(t, 10, start.Recent.Games)
 	assert.Equal(t, 7, start.Recent.CoveredGames)
+}
+
+// notDressed takes games first..last (inclusive) of g out of the lineup.
+func notDressed(g usagefeature.GoalieSeries, first, last int) usagefeature.GoalieSeries {
+	for i := first - 1; i < last; i++ {
+		g.Games[i] = usagefeature.GoalieClubGame{GameID: int64(i + 1), Date: day(i + 1), Start: obs(0, 1)}
+	}
+	return g
+}
+
+func TestDetect_GoalieInjuryReturnIsNoStartShareChange(t *testing.T) {
+	g := notDressed(goalieSeries(starterID, func(int) bool { return true }), 26, 30)
+	start := comparison(t, goalieReport(t, g), starterID, MetricStartShare)
+
+	assert.Equal(t, &Break{
+		Kind: BreakAbsence, FirstGameID: 31, FirstGameDate: day(31), MissedGames: 5,
+		FromTeamID: homeClub, ToTeamID: homeClub,
+	}, start.Break)
+	assert.Equal(t, 25, start.Baseline.Games, "the games he missed are no zero starts")
+	assert.InDelta(t, 1, start.Baseline.Value, delta)
+	assert.Equal(t, testRecentGames, start.Recent.Games)
+	assert.Equal(t, StatusStable, start.Status)
+}
+
+func TestDetect_GoalieCurrentlyOutIsJudgedOnHisLastGames(t *testing.T) {
+	g := notDressed(goalieSeries(starterID, func(int) bool { return true }), 36, 40)
+	start := comparison(t, goalieReport(t, g), starterID, MetricStartShare)
+
+	assert.Nil(t, start.Break)
+	assert.Equal(t, day(26), start.Recent.FirstGameDate)
+	assert.Equal(t, day(35), start.Recent.LastGameDate)
+	assert.InDelta(t, 1, start.Recent.Value, delta)
+	assert.Equal(t, StatusStable, start.Status)
+}
+
+func TestDetect_GoalieShortlyOutStillCountsAsNotStarting(t *testing.T) {
+	g := notDressed(goalieSeries(starterID, func(int) bool { return true }), 39, 40)
+	start := comparison(t, goalieReport(t, g), starterID, MetricStartShare)
+
+	assert.Nil(t, start.Break)
+	assert.Equal(t, testRecentGames, start.Recent.Games)
+	assert.Equal(t, day(40), start.Recent.LastGameDate)
+	assert.InDelta(t, 0.8, start.Recent.Value, delta)
 }

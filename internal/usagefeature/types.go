@@ -24,7 +24,7 @@ import (
 
 // CalculationVersion identifies the extraction. Bump it whenever the same
 // input would give different features.
-const CalculationVersion = "usage-features-v1"
+const CalculationVersion = "usage-features-v2"
 
 const (
 	// MinCoverageShare is the share of a window's games whose input must

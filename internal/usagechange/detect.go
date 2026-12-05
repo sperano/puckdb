@@ -11,7 +11,8 @@ import (
 
 // Detect compares each player's recent usage with his baseline in one
 // season's per-game series (usagefeature.ExtractSeries). Every metric of
-// every player gets a Comparison, whatever its Status.
+// every goalie, and of every skater with a game played, gets a Comparison,
+// whatever its Status.
 func Detect(series usagefeature.Series, cfg Config) (Report, error) {
 	if err := cfg.Validate(); err != nil {
 		return Report{}, fmt.Errorf("usage change config: %w", err)
@@ -52,24 +53,26 @@ func skaterComparisons(s usagefeature.SkaterSeries, sched clubSchedule, cfg Conf
 }
 
 func goalieComparisons(g usagefeature.GoalieSeries, cfg Config) []Comparison {
-	sp := goalieSplit(len(g.Games), cfg)
+	days := goalieKeptGames(g.Games, cfg)
+	sp := goalieSplit(g, days, cfg)
 	out := make([]Comparison, 0, len(goalieMetrics))
 	for _, def := range goalieMetrics {
 		var base, recent []sample
-		for i, game := range g.Games {
+		for k := sp.lo; k < len(days.kept); k++ {
+			game := g.Games[days.kept[k]]
 			obs, counts := def.goalie(game)
-			if !counts || i < sp.lo {
+			if !counts {
 				continue
 			}
 			s := sample{gameID: game.GameID, teamID: g.TeamID, date: game.Date, obs: obs}
-			if i < sp.mid {
+			if k < sp.mid {
 				base = append(base, s)
 			} else {
 				recent = append(recent, s)
 			}
 		}
 		c := compare(def, base, recent, cfg)
-		c.PlayerID, c.Role, c.TeamID = g.PlayerID, RoleGoalie, g.TeamID
+		c.PlayerID, c.Role, c.TeamID, c.Break = g.PlayerID, RoleGoalie, g.TeamID, sp.brk
 		out = append(out, c)
 	}
 	return out

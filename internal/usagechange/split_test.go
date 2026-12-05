@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/sperano/puckdb/internal/usagefeature"
 )
 
 // A skater on the top line for games 1-30 misses games 31-35 and returns
@@ -67,6 +69,30 @@ func TestDetect_ShortAbsenceIsNoBreak(t *testing.T) {
 	assert.Nil(t, toi.Break)
 	assert.Equal(t, testRecentGames, toi.Recent.Games)
 	assert.Equal(t, 38-testRecentGames, toi.Baseline.Games)
+}
+
+func TestDetect_AbsenceOfExactlyTheThresholdIsABreak(t *testing.T) {
+	first := 31 + DefaultAbsenceGames // games 31-33 missed
+	games := append(skaterSeries(1, 30, thirdLine), skaterSeries(first, 40, thirdLine)...)
+	toi := comparison(t, detect(t, seriesOf(40, games)), skaterID, MetricTOIPerGame)
+	assert.Equal(t, &Break{
+		Kind: BreakAbsence, FirstGameID: int64(first), FirstGameDate: day(first), MissedGames: DefaultAbsenceGames,
+		FromTeamID: homeClub, ToTeamID: homeClub,
+	}, toi.Break)
+	assert.Equal(t, 40-first+1, toi.Recent.Games)
+	assert.Equal(t, day(first), toi.Recent.FirstGameDate)
+}
+
+func TestGoalieKeptGames_LeavesOutAbsencesFromTheThreshold(t *testing.T) {
+	// dressed: D D N N D N N N D N
+	dressed := []bool{true, true, false, false, true, false, false, false, true, false}
+	games := make([]usagefeature.GoalieClubGame, len(dressed))
+	for i, d := range dressed {
+		games[i].Dressed = d
+	}
+	d := goalieKeptGames(games, DefaultConfig())
+	assert.Equal(t, []int{0, 1, 2, 3, 4, 8, 9}, d.kept, "two games not dressed stay, three do not")
+	assert.Equal(t, []int{0, 0, 0, 0, 0, DefaultAbsenceGames, 0}, d.missed)
 }
 
 func TestDetect_ClubChangeStartsTheRecentWindow(t *testing.T) {

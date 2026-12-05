@@ -90,9 +90,60 @@ func skaterSplit(games []usagefeature.SkaterGameUsage, sched clubSchedule, cfg C
 	return sp
 }
 
-// goalieSplit takes the club's last cfg.RecentGames games as the recent
-// window and up to cfg.BaselineGames before it as the baseline.
-func goalieSplit(n int, cfg Config) split {
-	mid := max(n-cfg.RecentGames, 0)
-	return split{lo: max(mid-cfg.BaselineGames, 0), mid: mid}
+// goalieDays are the club games a goalie's windows read (games[kept[k]])
+// and the not-dressed games just before each (missed[k]).
+type goalieDays struct {
+	kept, missed []int
+}
+
+// goalieKeptGames leaves out every run of at least cfg.AbsenceGames
+// consecutive club games the goalie was not dressed for (injury, an
+// assignment): missing games is not a role, so they are no zero starts.
+// A shorter run stays: a goalie healthy but not dressed did not start.
+func goalieKeptGames(games []usagefeature.GoalieClubGame, cfg Config) goalieDays {
+	var d goalieDays
+	keep := func(i, missed int) {
+		d.kept, d.missed = append(d.kept, i), append(d.missed, missed)
+	}
+	missed := 0
+	for i := 0; i < len(games); {
+		j := i // games[i:j] are not dressed, games[j] (if any) is
+		for j < len(games) && !games[j].Dressed {
+			j++
+		}
+		if j-i >= cfg.AbsenceGames {
+			missed, i = j-i, j
+			continue
+		}
+		for ; i < j; i++ {
+			keep(i, 0)
+		}
+		if j < len(games) {
+			keep(j, missed)
+			missed, i = 0, j+1
+		}
+	}
+	return d
+}
+
+// goalieSplit splits the kept club games as skaterSplit does a skater's
+// games played: the last cfg.RecentGames as the recent window, starting
+// after the latest absence inside it, and up to cfg.BaselineGames before
+// it as the baseline (a goalie's games are one club's, so no club change).
+func goalieSplit(g usagefeature.GoalieSeries, d goalieDays, cfg Config) split {
+	n := len(d.kept)
+	sp := split{mid: max(n-cfg.RecentGames, 0)}
+	for k := n - 1; k >= max(sp.mid, 1); k-- {
+		if d.missed[k] >= cfg.AbsenceGames {
+			first := g.Games[d.kept[k]]
+			sp.mid = k
+			sp.brk = &Break{
+				Kind: BreakAbsence, FirstGameID: first.GameID, FirstGameDate: first.Date,
+				MissedGames: d.missed[k], FromTeamID: g.TeamID, ToTeamID: g.TeamID,
+			}
+			break
+		}
+	}
+	sp.lo = max(sp.mid-cfg.BaselineGames, 0)
+	return sp
 }

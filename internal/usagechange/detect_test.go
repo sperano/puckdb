@@ -235,7 +235,7 @@ func TestDetect_ZeroClubTimeIsNotApplicable(t *testing.T) {
 	assert.Zero(t, sh.Recent.Value)
 }
 
-func TestDetect_ChangeEvidenceSkipsGamesWithoutDenominator(t *testing.T) {
+func TestDetect_ChangeEvidenceKeepsGamesWithoutDenominatorUnsupported(t *testing.T) {
 	games := append(skaterSeries(1, 30, thirdLine), skaterSeries(31, 40, topLine)...)
 	games[39].PowerPlayShare = obs(0, 0) // the club had no power play
 	share := comparison(t, detect(t, seriesOf(40, games)), skaterID, MetricPowerPlayShare)
@@ -276,10 +276,58 @@ func TestDetect_RefusesAnInvalidConfig(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.MinZ = 0
 	_, err := Detect(seriesOf(1, nil), cfg)
-	require.EqualError(t, err, "usage change config: min z 0 must be positive")
+	require.EqualError(t, err, "usage change config: min z 0 must be positive and finite")
 }
 
 func TestDetect_SkaterWithoutGamesHasNoComparison(t *testing.T) {
 	r := detect(t, seriesOf(5, nil))
 	assert.Empty(t, r.Comparisons)
+}
+
+// recentTOI is a third-line skater (15 min a game over games 1-30) whose
+// games 31-40 have the given minutes, in order.
+func recentTOI(t *testing.T, minutes ...float64) Comparison {
+	t.Helper()
+	require.Len(t, minutes, testRecentGames)
+	games := skaterSeries(1, 30, thirdLine)
+	for i, m := range minutes {
+		g := skaterGame(31+i, thirdLine)
+		g.TOI = obs(m*secondsPerMinute, 1)
+		games = append(games, g)
+	}
+	return comparison(t, detect(t, seriesOf(40, games)), skaterID, MetricTOIPerGame)
+}
+
+func TestDetect_TooUncertainIsStable(t *testing.T) {
+	toi := recentTOI(t, 20, 20, 20, 20, 20, 20, 20, 20, 5, 5)
+	assert.InDelta(t, MinEffectTOIMinutes, toi.Delta, delta, "the minimum effect")
+	assert.Equal(t, 8, toi.SupportingGames, "sustained")
+	assert.Less(t, math.Abs(toi.Z), DefaultMinZ)
+	assert.Equal(t, StatusStable, toi.Status, "only |Z| keeps it from a change")
+}
+
+func TestDetect_SustainedShareBoundary(t *testing.T) {
+	seven := recentTOI(t, 19, 19, 19, 19, 19, 19, 19, 14, 14, 14)
+	assert.Equal(t, 7, seven.SupportingGames)
+	assert.GreaterOrEqual(t, seven.Z, DefaultMinZ)
+	assert.Equal(t, StatusChange, seven.Status, "7 of 10 is the sustained share")
+
+	six := recentTOI(t, 19, 19, 19, 19, 19, 19, 14, 14, 14, 14)
+	assert.Equal(t, 6, six.SupportingGames)
+	assert.GreaterOrEqual(t, six.Delta, MinEffectTOIMinutes)
+	assert.GreaterOrEqual(t, six.Z, DefaultMinZ)
+	assert.Equal(t, StatusStable, six.Status, "6 of 10 is under it")
+}
+
+func TestDetect_MinimumEffectBoundary(t *testing.T) {
+	at := 15 + MinEffectTOIMinutes
+	exact := recentTOI(t, at, at, at, at, at, at, at, at, at, at)
+	assert.InDelta(t, MinEffectTOIMinutes, exact.Delta, delta)
+	assert.Equal(t, StatusChange, exact.Status, "an effect of exactly the minimum is a change")
+
+	below := at - 1.0/secondsPerMinute // one second a game less
+	under := recentTOI(t, below, below, below, below, below, below, below, below, below, below)
+	assert.Less(t, under.Delta, MinEffectTOIMinutes)
+	assert.GreaterOrEqual(t, under.Z, DefaultMinZ)
+	assert.Equal(t, StatusStable, under.Status)
 }

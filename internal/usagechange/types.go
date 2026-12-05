@@ -93,8 +93,9 @@ const (
 type BreakKind string
 
 const (
-	// BreakAbsence: the skater missed at least Config.AbsenceGames
-	// consecutive games of his club (injury, scratch, suspension).
+	// BreakAbsence: the player missed at least Config.AbsenceGames
+	// consecutive games of his club (injury, scratch, suspension; for a
+	// goalie, games he was not dressed for).
 	BreakAbsence BreakKind = "absence"
 	// BreakClubChange: the skater's club changed (trade, waivers).
 	BreakClubChange BreakKind = "club_change"
@@ -107,7 +108,7 @@ type Break struct {
 	// FirstGameID and FirstGameDate are the first game after the break.
 	FirstGameID   int64
 	FirstGameDate time.Time
-	// MissedGames is the club's games the skater missed just before
+	// MissedGames is the club's games the player missed just before
 	// FirstGameDate (his new club's, after a club change).
 	MissedGames int
 	// FromTeamID and ToTeamID are the clubs on each side (equal for an
@@ -172,7 +173,8 @@ type Report struct {
 	CalculationVersion string // usagefeature.CalculationVersion of the input
 	DetectionVersion   string
 	Config             Config
-	// Comparisons by player, role, then metric in Metrics order.
+	// Comparisons by player, role, then metric in skaterMetrics or
+	// goalieMetrics order.
 	Comparisons []Comparison
 }
 

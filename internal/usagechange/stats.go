@@ -24,7 +24,7 @@ type estimate struct {
 	variance float64
 }
 
-// covered returns the samples whose input exists.
+// coveredSamples returns the samples whose input exists.
 func coveredSamples(samples []sample) []sample {
 	var out []sample
 	for _, s := range samples {

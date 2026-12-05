@@ -42,13 +42,15 @@ type SkaterSeries struct {
 type GoalieClubGame struct {
 	GameID       int64
 	Date         time.Time
+	Dressed      bool        // listed in the club's box score
 	Appeared     bool        // time on ice > 0
 	Start        Observation // started / 1; covered when the club's starter is known
 	ShotsAgainst Observation // shots against / TOI seconds; covered on an appearance
 }
 
 // GoalieSeries is the games of a goalie's current club (the club of his
-// latest appearance), in date order.
+// latest box-score row, dressed or played) since his latest stint with it
+// began, in date order: the club's games before he joined it are not his.
 type GoalieSeries struct {
 	PlayerID, TeamID int64
 	Games            []GoalieClubGame
@@ -121,23 +123,23 @@ func (s *season) skaterGame(r SkaterGame) SkaterGameUsage {
 	return u
 }
 
-// goalieSeries is the goalie's current club's games; false for a goalie
-// who never appeared.
+// goalieSeries is the goalie's current club's games since his latest stint
+// with it began; false for a goalie who never appeared.
 func (s *season) goalieSeries(rows []GoalieGame) (GoalieSeries, bool) {
-	club, ok := latestClub(rows)
+	club, first, ok := currentStint(rows)
 	if !ok {
 		return GoalieSeries{}, false
 	}
 	mine := map[int64]GoalieGame{}
-	for _, r := range rows {
-		if r.TeamID == club {
-			mine[r.GameID] = r
-		}
+	for _, r := range rows[first:] {
+		mine[r.GameID] = r
 	}
-	games := s.clubGames(club)
-	out := GoalieSeries{PlayerID: rows[0].PlayerID, TeamID: club, Games: make([]GoalieClubGame, len(games))}
-	for i, g := range games {
-		out.Games[i] = s.goalieClubGame(g, club, mine)
+	out := GoalieSeries{PlayerID: rows[0].PlayerID, TeamID: club}
+	since := s.order[rows[first].GameID]
+	for _, g := range s.clubGames(club) {
+		if s.order[g.ID] >= since {
+			out.Games = append(out.Games, s.goalieClubGame(g, club, mine))
+		}
 	}
 	return out, true
 }
@@ -145,6 +147,7 @@ func (s *season) goalieSeries(rows []GoalieGame) (GoalieSeries, bool) {
 func (s *season) goalieClubGame(g Game, club int64, mine map[int64]GoalieGame) GoalieClubGame {
 	u := GoalieClubGame{GameID: g.ID, Date: g.Date}
 	row, played := mine[g.ID]
+	u.Dressed = played
 	if played && row.TOISeconds > 0 {
 		u.Appeared = true
 		u.ShotsAgainst = observe(float64(row.ShotsAgainst), float64(row.TOISeconds))
