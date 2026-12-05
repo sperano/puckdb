@@ -3,8 +3,10 @@
 // rules snapshot (daily slots, roster locks, fantasy-day time zone, waiver
 // delays, acquisition limits, the scoring categories the planner supports)
 // and, for one team's roster over a window of days, how many games its
-// players can actually start each day. It recommends nothing and submits
-// nothing; the optimizer builds on it.
+// players can actually start each day. Optimize compares the no-move
+// baseline with bounded add/drop sequences over the window, valuing each
+// start with the player's projected per-game line. It recommends, and
+// submits nothing.
 //
 // A rule the snapshot does not state is a missing rule; a rule it states in a
 // form the planner does not model is an unsupported rule. Both are reported
