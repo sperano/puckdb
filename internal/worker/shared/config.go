@@ -66,7 +66,11 @@ var AssetBatchSizeParam = ConfigIntParam{
 	Default: config.DefaultAssetBatchSize,
 }
 
+// SeasonConcurrencyParam resolves how many seasons a season workflow runs at
+// once: the request's value, else the worker's --default-season-concurrency,
+// both capped by --max-season-concurrency.
 var SeasonConcurrencyParam = ConfigIntParam{
+	Flag:       config.FlagDefaultSeasonConcurrency,
 	Default:    config.DefaultSeasonConcurrency,
 	MaxFlag:    config.FlagMaxSeasonConcurrency,
 	MaxDefault: config.DefaultMaxSeasonConcurrency,

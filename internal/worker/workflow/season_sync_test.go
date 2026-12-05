@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/sperano/nhl-api-go/nhl"
+	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/core"
 	"github.com/sperano/puckdb/internal/graph/model"
 	"github.com/sperano/puckdb/internal/store"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 )
 
 const (
@@ -22,6 +24,10 @@ const (
 	seasonFanOutTestYear        = 2023
 	seasonFanOutTestConcurrency = 2
 	seasonFanOutTestPlayers     = 3
+	// seasonSyncTestDefaultConcurrency is the worker default flag in the
+	// season sync concurrency test: above seasonSyncTestMaxConcurrency.
+	seasonSyncTestDefaultConcurrency = 7
+	seasonSyncTestMaxConcurrency     = 3
 )
 
 // seasonFanOutCase registers one parent workflow and the activities and child
@@ -199,6 +205,49 @@ func TestSeasonSync_NHLGroupCountLabel(t *testing.T) {
 			report := queryProgress(t, env)
 			assert.Contains(t, report.Groups[groupNHLSeasons].CompletedMsg, tc.want)
 			env.AssertExpectations(t)
+		})
+	}
+}
+
+// seasonSyncConcurrencyProbe returns the season concurrency the season sync
+// workflows snapshot for input.
+func seasonSyncConcurrencyProbe(ctx workflow.Context, input *model.SeasonsInput) (int, error) {
+	cfg, err := snapshotSeasonSyncConfig(ctx, input)
+	return cfg.Concurrency, err
+}
+
+// The season sync snapshot resolves its concurrency like the fan-out: the
+// code default, the worker's default flag for an omitted or zero request
+// value, an explicit value over that flag, both capped by the maximum flag.
+func TestSnapshotSeasonSyncConfigConcurrency(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		override *int
+		def, max int
+		want     int
+	}{
+		{"code default", nil, 0, 0, config.DefaultSeasonConcurrency},
+		{"default flag, omitted", nil, seasonSyncTestDefaultConcurrency, 0, seasonSyncTestDefaultConcurrency},
+		{"default flag, zero", intPtr(0), seasonSyncTestDefaultConcurrency, 0, seasonSyncTestDefaultConcurrency},
+		{"override wins over default flag", intPtr(1), seasonSyncTestDefaultConcurrency, 0, 1},
+		{"default flag capped", nil, seasonSyncTestDefaultConcurrency, seasonSyncTestMaxConcurrency, seasonSyncTestMaxConcurrency},
+		{"override capped", intPtr(seasonSyncTestMaxConcurrency + 1), 0, seasonSyncTestMaxConcurrency, seasonSyncTestMaxConcurrency},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withYahooSnapshot(t, shared.YahooSeasonsSnapshot{})
+			setViperInt(t, config.FlagDefaultSeasonConcurrency, tc.def)
+			setViperInt(t, config.FlagMaxSeasonConcurrency, tc.max)
+			var suite testsuite.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterWorkflow(seasonSyncConcurrencyProbe)
+
+			env.ExecuteWorkflow(seasonSyncConcurrencyProbe, &model.SeasonsInput{SeasonConcurrency: tc.override})
+
+			require.True(t, env.IsWorkflowCompleted())
+			require.NoError(t, env.GetWorkflowError())
+			var got int
+			require.NoError(t, env.GetWorkflowResult(&got))
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
