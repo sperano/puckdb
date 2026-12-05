@@ -9,6 +9,102 @@ import (
 	"context"
 )
 
+// iteratorForCopyPlayerFeatureGoalieWindows implements pgx.CopyFromSource.
+type iteratorForCopyPlayerFeatureGoalieWindows struct {
+	rows                 []CopyPlayerFeatureGoalieWindowsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCopyPlayerFeatureGoalieWindows) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCopyPlayerFeatureGoalieWindows) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].SnapshotID,
+		r.rows[0].PlayerID,
+		r.rows[0].GameWindow,
+		r.rows[0].TeamID,
+		r.rows[0].GamesPlayed,
+		r.rows[0].FirstGameDate,
+		r.rows[0].LastGameDate,
+		r.rows[0].GamesStarted,
+		r.rows[0].TOISeconds,
+		r.rows[0].ShotsAgainst,
+		r.rows[0].Saves,
+		r.rows[0].GoalsAgainst,
+		r.rows[0].Wins,
+		r.rows[0].Losses,
+		r.rows[0].OtLosses,
+		r.rows[0].Shutouts,
+	}, nil
+}
+
+func (r iteratorForCopyPlayerFeatureGoalieWindows) Err() error {
+	return nil
+}
+
+func (q *Queries) CopyPlayerFeatureGoalieWindows(ctx context.Context, arg []CopyPlayerFeatureGoalieWindowsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"player_feature_goalie_windows"}, []string{"snapshot_id", "player_id", "game_window", "team_id", "games_played", "first_game_date", "last_game_date", "games_started", "toi_seconds", "shots_against", "saves", "goals_against", "wins", "losses", "ot_losses", "shutouts"}, &iteratorForCopyPlayerFeatureGoalieWindows{rows: arg})
+}
+
+// iteratorForCopyPlayerFeatureSkaterWindows implements pgx.CopyFromSource.
+type iteratorForCopyPlayerFeatureSkaterWindows struct {
+	rows                 []CopyPlayerFeatureSkaterWindowsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForCopyPlayerFeatureSkaterWindows) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForCopyPlayerFeatureSkaterWindows) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].SnapshotID,
+		r.rows[0].PlayerID,
+		r.rows[0].GameWindow,
+		r.rows[0].TeamID,
+		r.rows[0].GamesPlayed,
+		r.rows[0].FirstGameDate,
+		r.rows[0].LastGameDate,
+		r.rows[0].TOISeconds,
+		r.rows[0].Goals,
+		r.rows[0].Assists,
+		r.rows[0].Points,
+		r.rows[0].PlusMinus,
+		r.rows[0].ShotsOnGoal,
+		r.rows[0].PowerPlayGoals,
+		r.rows[0].PowerPlayPoints,
+		r.rows[0].Hits,
+		r.rows[0].BlockedShots,
+		r.rows[0].PenaltyMinutes,
+	}, nil
+}
+
+func (r iteratorForCopyPlayerFeatureSkaterWindows) Err() error {
+	return nil
+}
+
+func (q *Queries) CopyPlayerFeatureSkaterWindows(ctx context.Context, arg []CopyPlayerFeatureSkaterWindowsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"player_feature_skater_windows"}, []string{"snapshot_id", "player_id", "game_window", "team_id", "games_played", "first_game_date", "last_game_date", "toi_seconds", "goals", "assists", "points", "plus_minus", "shots_on_goal", "power_play_goals", "power_play_points", "hits", "blocked_shots", "penalty_minutes"}, &iteratorForCopyPlayerFeatureSkaterWindows{rows: arg})
+}
+
 // iteratorForCopyProcessPlayersManifestPlayers implements pgx.CopyFromSource.
 type iteratorForCopyProcessPlayersManifestPlayers struct {
 	rows                 []CopyProcessPlayersManifestPlayersParams
