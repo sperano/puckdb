@@ -44,7 +44,8 @@ func TestEnsureClubStatsPlayersExist_StubsSkatersAndGoalies(t *testing.T) {
 		},
 		Goalies: []nhlapi.ClubGoalieStats{
 			{PlayerID: clubStatsTestGoalieID, FirstName: nhlapi.LocalizedString{Default: "Karel"},
-				LastName: nhlapi.LocalizedString{Default: "Vejmelka"}},
+				LastName: nhlapi.LocalizedString{Default: "Vejmelka"},
+				Headshot: " https://assets.nhle.com/g.png "},
 		},
 	}
 
@@ -64,7 +65,8 @@ func TestEnsureClubStatsPlayersExist_StubsSkatersAndGoalies(t *testing.T) {
 		{
 			ID: clubStatsTestGoalieID, FirstName: "Karel", LastName: "Vejmelka",
 			FirstNameNormalized: "karel", LastNameNormalized: "vejmelka",
-			Position: sqlcdb.NullPlayerPosition{PlayerPosition: sqlcdb.PlayerPositionG, Valid: true},
+			Position:    sqlcdb.NullPlayerPosition{PlayerPosition: sqlcdb.PlayerPositionG, Valid: true},
+			HeadshotURL: "https://assets.nhle.com/g.png",
 		},
 	}}, q.ensured)
 }
