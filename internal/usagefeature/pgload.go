@@ -39,6 +39,9 @@ func (s *PGStore) Load(ctx context.Context, season int, cutoff time.Time) (Input
 	err := pgx.BeginTxFunc(ctx, s.pool, readSnapshot, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
 		var err error
+		if in.InputRevision, _, err = playerfeature.ReadInputRevision(ctx, q, season); err != nil {
+			return err
+		}
 		if in.Games, err = loadGames(ctx, q, seasonID, day); err != nil {
 			return err
 		}

@@ -15,6 +15,8 @@ import (
 	"github.com/sperano/puckdb/internal/fixtures/draftfixtures"
 	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/usagealert"
+	"github.com/sperano/puckdb/internal/usagechange"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -94,6 +96,9 @@ var expectedNHLTools = []string{
 	"get_team_schedule",
 	// Precomputed player features (1)
 	playerFeaturesToolName,
+	// Player change radar (2)
+	playerUsageAlertsToolName,
+	teamUsageAlertsToolName,
 }
 
 // expectedYahooTools lists every tool the yahoo toolset registers.
@@ -162,6 +167,7 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			names := registeredToolNames(t, Options{
 				Toolsets: tt.toolsets, Draft: emptyDraftService(), PlayerFeatures: capturingFeatureReader{},
+				UsageAlerts: capturingAlertReader{},
 			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
 		})
@@ -188,14 +194,19 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{"espn"}})
 	require.ErrorContains(t, err, `unknown toolset "espn"`)
 
-	features := capturingFeatureReader{}
-	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features})
+	features, alerts := capturingFeatureReader{}, capturingAlertReader{}
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{
+		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts,
+	})
 	require.ErrorContains(t, err, "the yahoo toolset needs a draft ranking service")
 
-	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}})
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, UsageAlerts: alerts})
 	require.EqualError(t, err, "the nhl toolset needs a player feature reader")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features})
+	require.EqualError(t, err, "the nhl toolset needs a usage alert reader")
+
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts})
 	require.NoError(t, err, "the nhl toolset alone needs no draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNews}})
@@ -285,10 +296,22 @@ func (r capturingFeatureReader) Read(_ context.Context, req playerfeature.ReadRe
 	return playerfeature.ReadResult{Season: req.Season, Freshness: playerfeature.FreshnessUnavailable}, nil
 }
 
+// capturingAlertReader records each usage alert read in db, as the
+// store's boundary receives it, and answers that the season has no
+// snapshot.
+type capturingAlertReader struct {
+	db *capturingDB
+}
+
+func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest) (usagealert.ReadResult, error) {
+	r.db.record("usage alert read", []any{int32(req.Season), req.PlayerIDs, req.TeamID})
+	return usagealert.ReadResult{Season: req.Season, Freshness: playerfeature.FreshnessUnavailable, Today: req.Today}, nil
+}
+
 // nhlTestServer registers the nhl toolset over db.
 func nhlTestServer(db *capturingDB) *server.MCPServer {
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db})
+	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db})
 	return srv
 }
 
@@ -337,6 +360,8 @@ var validNHLArgs = map[string]any{
 	"to_season":             float64(20242025),
 	"player_ids":            []any{float64(matchedPlayerID)},
 	playerFeaturesWindowArg: "last5",
+	usageAlertCategoryArg:   string(usagechange.CategoryUsage),
+	usageAlertExpiredArg:    true,
 }
 
 // nhlArgOverrides replace validNHLArgs values for tools that accept

@@ -31,7 +31,7 @@ func (s *PGStore) Load(ctx context.Context, season int, cutoff time.Time) (Input
 		if in.Goalies, err = loadGoalies(ctx, q, season, in.Cutoff); err != nil {
 			return err
 		}
-		in.Revision, _, err = inputRevision(ctx, q, season)
+		in.Revision, _, err = ReadInputRevision(ctx, q, season)
 		return err
 	})
 	if err != nil {

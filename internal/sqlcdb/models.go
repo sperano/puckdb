@@ -2292,6 +2292,61 @@ type StandingsSnapshot struct {
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 }
 
+type UsageAlert struct {
+	SnapshotID      pgtype.UUID `json:"snapshot_id"`
+	PlayerID        int64       `json:"player_id"`
+	Role            string      `json:"role"`
+	Metric          string      `json:"metric"`
+	Rank            int32       `json:"rank"`
+	TeamID          int64       `json:"team_id"`
+	Category        string      `json:"category"`
+	Direction       string      `json:"direction"`
+	Baseline        []byte      `json:"baseline"`
+	Recent          []byte      `json:"recent"`
+	Delta           float64     `json:"delta"`
+	StdErr          float64     `json:"std_err"`
+	Z               float64     `json:"z"`
+	CiLow           float64     `json:"ci_low"`
+	CiHigh          float64     `json:"ci_high"`
+	SupportingGames int32       `json:"supporting_games"`
+	GamesWithValue  int32       `json:"games_with_value"`
+	RegimeBreak     []byte      `json:"regime_break"`
+	Evidence        []byte      `json:"evidence"`
+	ExpiresOn       pgtype.Date `json:"expires_on"`
+}
+
+type UsageAlertPlayer struct {
+	SnapshotID     pgtype.UUID `json:"snapshot_id"`
+	PlayerID       int64       `json:"player_id"`
+	Role           string      `json:"role"`
+	TeamID         int64       `json:"team_id"`
+	MetricStatuses []byte      `json:"metric_statuses"`
+}
+
+type UsageAlertSnapshot struct {
+	ID                    pgtype.UUID        `json:"id"`
+	Season                int32              `json:"season"`
+	Cutoff                pgtype.Date        `json:"cutoff"`
+	CalculationVersion    string             `json:"calculation_version"`
+	FeatureVersion        string             `json:"feature_version"`
+	DetectionVersion      string             `json:"detection_version"`
+	ContentHash           string             `json:"content_hash"`
+	FinalGames            int32              `json:"final_games"`
+	ShiftChartGames       int32              `json:"shift_chart_games"`
+	PlayByPlayGames       int32              `json:"play_by_play_games"`
+	LogsImportedGames     int32              `json:"logs_imported_games"`
+	LogsMissingGames      int32              `json:"logs_missing_games"`
+	LogsUnverifiableGames int32              `json:"logs_unverifiable_games"`
+	LatestGameDate        pgtype.Date        `json:"latest_game_date"`
+	Skaters               int32              `json:"skaters"`
+	Goalies               int32              `json:"goalies"`
+	Alerts                int32              `json:"alerts"`
+	StatusCounts          []byte             `json:"status_counts"`
+	InputRevision         int64              `json:"input_revision"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	LastSeenAt            pgtype.Timestamptz `json:"last_seen_at"`
+}
+
 type YahooDraftResult struct {
 	LeagueID  int32              `json:"league_id"`
 	Round     int32              `json:"round"`

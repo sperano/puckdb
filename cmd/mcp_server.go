@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/puckdb/internal/news"
 	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/usagealert"
 
 	mcpserversdk "github.com/mark3labs/mcp-go/server"
 	"github.com/spf13/cobra"
@@ -243,6 +244,7 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 	}
 	opts.Draft = newDraftService(pool)
 	opts.PlayerFeatures = playerfeature.NewPGStore(pool)
+	opts.UsageAlerts = usagealert.NewPGStore(pool)
 	if opts.HasToolset(mcpserver.ToolsetNews) {
 		sources, err := news.LoadSources(viper.GetString(config.FlagNewsSourcesFile))
 		if err != nil {

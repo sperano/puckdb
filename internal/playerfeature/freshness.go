@@ -26,9 +26,10 @@ const (
 	FreshnessUnavailable Freshness = "unavailable"
 )
 
-// freshness compares the input revision a snapshot was built from with the
-// season's current one.
-func freshness(snapshotRevision, currentRevision int64) Freshness {
+// FreshnessOf compares the input revision a snapshot was built from with the
+// season's current one. Every analytics snapshot built from the season's
+// imported games (internal/usagealert too) shares this revision.
+func FreshnessOf(snapshotRevision, currentRevision int64) Freshness {
 	if snapshotRevision < currentRevision {
 		return FreshnessStale
 	}
@@ -47,9 +48,10 @@ func (s *PGStore) MarkInputsChanged(ctx context.Context, season int) error {
 	return nil
 }
 
-// inputRevision reads the season's input revision and when it last moved;
-// zero values when no import was ever recorded.
-func inputRevision(ctx context.Context, q *sqlcdb.Queries, season int) (int64, time.Time, error) {
+// ReadInputRevision reads the season's input revision and when it last
+// moved through q (a transaction's, to read it in the same snapshot as the
+// rows it describes); zero values when no import was ever recorded.
+func ReadInputRevision(ctx context.Context, q *sqlcdb.Queries, season int) (int64, time.Time, error) {
 	row, err := q.GetPlayerFeatureInputRevision(ctx, int32(season))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, time.Time{}, nil

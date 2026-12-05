@@ -12,8 +12,8 @@
 // (internal/usagechange).
 //
 // Inputs and coverage requirements are on wiki
-// puckdb/usage-feature-inputs.md. Nothing is stored yet: the radar's
-// precompute step stores and serves these.
+// puckdb/usage-feature-inputs.md. Nothing here is stored: the radar's
+// alerts (internal/usagealert) store what detection makes of these.
 package usagefeature
 
 import (
@@ -145,6 +145,11 @@ type Input struct {
 	Pairs          []Pair
 	ShotAttempts   []ShotAttempts
 	Goalies        []GoalieGame
+	// InputRevision is the season's input revision (shared with
+	// playerfeature, bumped by every import that may change the rows),
+	// read in the same snapshot as the rows, so a snapshot built from them
+	// can tell when it turns stale.
+	InputRevision int64
 }
 
 // Metric is one rate or share over a window, computed over the

@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
 	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/usagealert"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -238,7 +239,7 @@ func TestGameLogToolsAgainstPostgres(t *testing.T) {
 	seedGameLogFixture(t, pool)
 
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(pool), playerfeature.NewPGStore(pool))
+	registerNHLTools(srv, sqlcdb.New(pool), playerfeature.NewPGStore(pool), usagealert.NewPGStore(pool))
 	game := func(n int) string { return strconv.FormatInt(gameLogTestGames[n-1].id, 10) }
 
 	tests := map[string]struct {
