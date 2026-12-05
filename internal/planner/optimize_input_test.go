@@ -35,12 +35,18 @@ func TestOptimizeRejectsUnusableInput(t *testing.T) {
 			"invalid plan input: max adds 5 is outside 0..4"},
 		{"NaN carry games", func(in *OptimizeInput) { in.CarryGames = math.NaN() }, ErrInvalidPlanInput,
 			"invalid plan input: carry games NaN is not a non-negative number"},
+		{"infinite carry games", func(in *OptimizeInput) { in.CarryGames = math.Inf(1) }, ErrInvalidPlanInput,
+			"invalid plan input: carry games +Inf is not a non-negative number"},
 		{"negative carry games", func(in *OptimizeInput) { in.CarryGames = -1 }, ErrInvalidPlanInput,
 			"invalid plan input: carry games -1 is not a non-negative number"},
 		{"missing weight", func(in *OptimizeInput) { in.Weights = map[int]float64{statGoals: 1} }, ErrInvalidPlanInput,
 			"invalid plan input: no weight for category A (stat 2)"},
 		{"negative weight", func(in *OptimizeInput) { in.Weights = map[int]float64{statGoals: 1, statAssists: -1} }, ErrInvalidPlanInput,
 			"invalid plan input: weight -1 of category A is not a finite non-negative number"},
+		{"NaN weight", func(in *OptimizeInput) { in.Weights = map[int]float64{statGoals: 1, statAssists: math.NaN()} }, ErrInvalidPlanInput,
+			"invalid plan input: weight NaN of category A is not a finite non-negative number"},
+		{"infinite weight", func(in *OptimizeInput) { in.Weights = map[int]float64{statGoals: 1, statAssists: math.Inf(1)} }, ErrInvalidPlanInput,
+			"invalid plan input: weight +Inf of category A is not a finite non-negative number"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,15 +68,69 @@ func TestOptimizeRefusesBlockedLeagues(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsupportedLeague)
 }
 
-func TestOptimizeRefusesMoreThan64Players(t *testing.T) {
+func TestOptimizeSkipsCandidatesBeyondTheSearchWithoutRefusing(t *testing.T) {
 	in := streamingWeek()
 	for id := 100; id < 100+maxUniversePlayers; id++ {
 		in.Candidates = append(in.Candidates, freeAgent(id, day(12, 7), "C"))
 		in.Projections[id] = skaterProjection(perGame(0.1), 0)
 	}
-	_, err := Optimize(smallConstraints(t), in)
+
+	got, err := Optimize(smallConstraints(t), in)
+	require.NoError(t, err)
+
+	// Free agents 4 and 5 and the eight lowest IDs of the equal ones are
+	// searched; the other 56 are skipped, not refused.
+	assert.Len(t, got.SkippedCandidates, len(in.Candidates)-MaxSearchCandidates)
+	assert.Equal(t, fmt.Sprintf("candidate P%c (Yahoo 108) skipped: not among the %d candidates of highest optimistic value", 'A'+108%26, MaxSearchCandidates),
+		got.SkippedCandidates[0])
+}
+
+func TestOptimizeRefusesMoreThan64SearchedPlayers(t *testing.T) {
+	snapshot := testSnapshot()
+	snapshot.Rules.Categories = []draft.StatCategory{
+		{StatID: statGoals, Abbr: "G", PositionTypes: []string{"P"}, Direction: draft.HigherIsBetter, Enabled: true},
+		{StatID: statAssists, Abbr: "A", PositionTypes: []string{"P"}, Direction: draft.HigherIsBetter, Enabled: true},
+	}
+	const rosterSize = maxUniversePlayers - MaxSearchCandidates + 1
+	snapshot.Rules.RosterSlots = []draft.RosterSlot{{Position: "C", Count: 1, Starting: true}, {Position: "BN", Count: rosterSize}}
+	c := ConstraintsFor(snapshot)
+	require.NoError(t, c.Err())
+	in := streamingWeek()
+	in.Starts.Roster = nil
+	for id := 100; id < 100+rosterSize; id++ {
+		in.Starts.Roster = append(in.Starts.Roster, skater(id, "BN", "C"))
+	}
+	for id := 200; id < 200+MaxSearchCandidates; id++ {
+		in.Candidates = append(in.Candidates, freeAgent(id, day(12, 7), "C"))
+		in.Projections[id] = skaterProjection(perGame(0.1), 0)
+	}
+
+	_, err := Optimize(c, in)
 	require.ErrorIs(t, err, ErrInvalidPlanInput)
-	assert.EqualError(t, err, "invalid plan input: 3 roster players and 66 candidates, over 64")
+	assert.EqualError(t, err, "invalid plan input: 55 roster players and 10 searched candidates, over 64")
+}
+
+func TestOptimizeTreatsNonFiniteMeansAsUnprojected(t *testing.T) {
+	in := streamingWeek()
+	nan, inf := skaterProjection(math.NaN(), 0), skaterProjection(math.Inf(1), 0)
+	in.Projections[1], in.Projections[2] = nan, inf
+	in.Candidates = nil
+
+	got, err := Optimize(smallConstraints(t), in)
+	require.NoError(t, err)
+
+	assert.Equal(t, []int{1, 2}, got.Unprojected)
+	for _, d := range got.Baseline.Days {
+		assert.NotContains(t, d.Started, 1, "a NaN line does not start on %s", d.Date)
+		assert.NotContains(t, d.Started, 2, "an infinite line does not start on %s", d.Date)
+	}
+	assert.False(t, math.IsNaN(got.Baseline.Value) || math.IsInf(got.Baseline.Value, 0))
+
+	weights, _, err := PoolWeights(smallConstraints(t), map[int]projection.PlayerProjection{
+		1: nan, 2: inf, 3: skaterProjection(perGame(1), perGame(1)), 4: skaterProjection(perGame(3), perGame(1)),
+	})
+	require.NoError(t, err)
+	assert.InDelta(t, 1.0, weights[statGoals], valueEpsilon, "goals 1 and 3 a game: the non-finite lines are left out")
 }
 
 func TestOptimizeExplainsEverySkippedCandidate(t *testing.T) {
@@ -128,7 +188,6 @@ func TestOptimizeExplainsItsAssumptions(t *testing.T) {
 	got, err := Optimize(smallConstraints(t), in)
 	require.NoError(t, err)
 	assert.Equal(t, append(append([]string(nil), optimizeAssumptions...),
-		"no projected goalie faces a shot or plays a minute: ratio categories add nothing to a plan's value",
 		"the roster at the window's end is credited 0 more club games of each player's per-game value",
 		"the league states no add limit (max_adds, max_weekly_adds): only the search bound of 2 adds applies",
 		"the league's minimum of 3 goalie games is not enforced: compare GoalieStarts",

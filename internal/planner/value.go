@@ -38,9 +38,13 @@ func statComponents(stat projection.Stat) []projection.Stat {
 type RatioReferences struct {
 	SavePercentage      float64
 	GoalsAgainstAverage float64
-	// Known is false when no projected goalie of the pool faces a shot or
-	// plays a minute; ratio categories then contribute nothing to a value.
-	Known bool
+	// SavePercentageKnown is false when no projected goalie of the pool
+	// faces a shot, GoalsAgainstAverageKnown when none plays a minute; the
+	// ratio category without a reference then contributes nothing to a
+	// value. Each is set on its own, so a league scoring only one ratio
+	// (whose lines carry only that ratio's components) still values it.
+	SavePercentageKnown      bool
+	GoalsAgainstAverageKnown bool
 }
 
 // playerLine is one player's expected stats per game of his club.
@@ -98,10 +102,14 @@ func referencesOf(lines []playerLine) RatioReferences {
 		goals += line.perGame[projection.StatGoalsAgainst]
 		seconds += line.perGame[projection.StatTOISeconds]
 	}
-	if shots <= 0 || seconds <= 0 {
-		return RatioReferences{}
+	var refs RatioReferences
+	if shots > 0 {
+		refs.SavePercentage, refs.SavePercentageKnown = saves/shots, true
 	}
-	return RatioReferences{SavePercentage: saves / shots, GoalsAgainstAverage: goals * secondsPerHour / seconds, Known: true}
+	if seconds > 0 {
+		refs.GoalsAgainstAverage, refs.GoalsAgainstAverageKnown = goals*secondsPerHour/seconds, true
+	}
+	return refs
 }
 
 // contribution is a line's additive worth in one category, signed so that
@@ -114,12 +122,12 @@ func contribution(stat scoringStat, line playerLine, refs RatioReferences) float
 	var raw float64
 	switch stat.stat {
 	case projection.StatSavePercentage:
-		if !refs.Known {
+		if !refs.SavePercentageKnown {
 			return 0
 		}
 		raw = line.perGame[projection.StatSaves] - refs.SavePercentage*line.perGame[projection.StatShotsAgainst]
 	case projection.StatGoalsAgainstAvg:
-		if !refs.Known {
+		if !refs.GoalsAgainstAverageKnown {
 			return 0
 		}
 		raw = line.perGame[projection.StatGoalsAgainst] - refs.GoalsAgainstAverage*line.perGame[projection.StatTOISeconds]/secondsPerHour

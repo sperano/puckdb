@@ -31,7 +31,8 @@ func TestOptimizeValuesRatioCategoriesAgainstThePoolReference(t *testing.T) {
 	got, err := Optimize(goalieConstraints(t), goalieWeek())
 	require.NoError(t, err)
 
-	assert.True(t, got.References.Known)
+	assert.True(t, got.References.SavePercentageKnown)
+	assert.True(t, got.References.GoalsAgainstAverageKnown)
 	assert.InDelta(t, 0.925, got.References.SavePercentage, valueEpsilon)
 	assert.InDelta(t, 2.25, got.References.GoalsAgainstAverage, valueEpsilon)
 	// Goalie 2 is 0.75 saves and 0.75 goals a game worse than the
@@ -87,8 +88,74 @@ func TestOptimizeWithoutGoaliesValuesRatiosAtNothing(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, RatioReferences{}, got.References)
-	assert.Contains(t, got.Assumptions, "no projected goalie faces a shot or plays a minute: ratio categories add nothing to a plan's value")
+	assert.Contains(t, got.Assumptions, "no projected goalie plays a minute: GAA adds nothing to a plan's value")
+	assert.Contains(t, got.Assumptions, "no projected goalie faces a shot: SV% adds nothing to a plan's value")
 	assert.InDelta(t, 4.0, got.Baseline.Value, valueEpsilon)
+}
+
+// oneRatioConstraints is goalieConstraints scoring goals and one ratio.
+func oneRatioConstraints(t *testing.T, ratio int) Constraints {
+	t.Helper()
+	snapshot := testSnapshot()
+	categories := map[int]draft.StatCategory{
+		statGAA:     {StatID: statGAA, Abbr: "GAA", PositionTypes: []string{"G"}, Direction: draft.LowerIsBetter, Enabled: true},
+		statSavePct: {StatID: statSavePct, Abbr: "SV%", PositionTypes: []string{"G"}, Direction: draft.HigherIsBetter, Enabled: true},
+	}
+	snapshot.Rules.Categories = []draft.StatCategory{
+		{StatID: statGoals, Abbr: "G", PositionTypes: []string{"P"}, Direction: draft.HigherIsBetter, Enabled: true},
+		categories[ratio],
+	}
+	snapshot.Rules.RosterSlots = []draft.RosterSlot{
+		{Position: "C", Count: 1, Starting: true}, {Position: "G", Count: 1, Starting: true}, {Position: "BN", Count: 1},
+	}
+	c := ConstraintsFor(snapshot)
+	require.NoError(t, c.Err())
+	return c
+}
+
+func TestOptimizeValuesALeaguesOnlyRatioCategory(t *testing.T) {
+	tests := []struct {
+		name       string
+		ratio      int
+		want       RatioReferences
+		assumption string
+	}{
+		{"GAA only", statGAA, RatioReferences{GoalsAgainstAverage: 2.25, GoalsAgainstAverageKnown: true},
+			"GAA values a start by the goals below a 2.250 goals-against average (the input's projected goalies)"},
+		{"SV% only", statSavePct, RatioReferences{SavePercentage: 0.925, SavePercentageKnown: true},
+			"SV% values a start by the saves above a 0.9250 save percentage (the input's projected goalies)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := goalieWeek()
+			in.Weights = map[int]float64{statGoals: 1, tt.ratio: 1}
+
+			got, err := Optimize(oneRatioConstraints(t, tt.ratio), in)
+			require.NoError(t, err)
+
+			assert.InDelta(t, tt.want.SavePercentage, got.References.SavePercentage, valueEpsilon)
+			assert.InDelta(t, tt.want.GoalsAgainstAverage, got.References.GoalsAgainstAverage, valueEpsilon)
+			assert.Equal(t, tt.want.SavePercentageKnown, got.References.SavePercentageKnown)
+			assert.Equal(t, tt.want.GoalsAgainstAverageKnown, got.References.GoalsAgainstAverageKnown)
+			assert.Contains(t, got.Assumptions, tt.assumption)
+			// Free agent 4 is 0.75 a game better than the reference in
+			// either ratio and goalie 2 0.75 worse: the swap gains 0.75
+			// on each of the four days.
+			require.Len(t, got.Best.Moves, 1)
+			assert.Equal(t, []int{4, 2}, []int{got.Best.Moves[0].AddYahooPlayerID, got.Best.Moves[0].DropYahooPlayerID})
+			assert.InDelta(t, 4*0.75, got.Best.Value-got.Baseline.Value, valueEpsilon)
+		})
+	}
+}
+
+func TestPoolWeightsWeighALeaguesOnlyRatioCategory(t *testing.T) {
+	projections := goalieWeek().Projections
+
+	weights, notes, err := PoolWeights(oneRatioConstraints(t, statGAA), projections)
+	require.NoError(t, err)
+
+	assert.InDelta(t, 1/0.75, weights[statGAA], valueEpsilon, "the goalies are 0.75 goals a game either side of the reference")
+	assert.Equal(t, []string{"category G (stat 1) does not vary over the pool: weight 0"}, notes)
 }
 
 func TestPoolWeightsEqualizeCategorySpreads(t *testing.T) {
@@ -117,7 +184,7 @@ func TestPoolWeightsRefusesBlockedLeagues(t *testing.T) {
 func TestBestDayLineupMaximizesValue(t *testing.T) {
 	c := smallConstraints(t)
 	d := day(12, 7)
-	values := map[int]float64{1: 3, 2: 2.5, 3: 0.1, 4: -1, 5: 1, 6: 1}
+	values := map[int]float64{1: 3, 2: 2.5, 3: 0.1, 4: -1, 5: 1, 6: 1, 7: 3}
 	value := func(id int) float64 { return values[id] }
 	tests := []struct {
 		name   string
@@ -135,6 +202,9 @@ func TestBestDayLineupMaximizesValue(t *testing.T) {
 		{"a locked starter counts whatever his value", d.Add(20 * time.Hour),
 			[]RosterPlayer{skater(4, "LW", "LW"), skater(2, "C", "C")},
 			append(gamesFor(d, 19, 4), gamesFor(d, eveningUTCHour, 2)...), []int{4, 2}, 1.5},
+		{"a locked starter who cannot play holds his seat without a start", d.Add(20 * time.Hour),
+			[]RosterPlayer{withStatus(skater(7, "C", "C"), AvailableOut), skater(6, "BN", "LW")},
+			append(gamesFor(d, 19, 7), gamesFor(d, eveningUTCHour, 6)...), []int{6}, 1},
 		{"a tie starts the healthy player", morning,
 			[]RosterPlayer{withStatus(skater(5, "C", "C"), AvailableDayToDay), skater(6, "BN", "C")},
 			gamesFor(d, eveningUTCHour, 5, 6), []int{6}, 1},

@@ -12,7 +12,8 @@ import (
 // and each add gains at most its player's value on his game days (a start
 // adds at most its own value to a day's best lineup). The final roster's
 // carry gains at most each add's positive value, less the cheapest player
-// a drop could remove for every add past the open active seats.
+// a drop could remove for every add past the open active seats, or plus
+// that player's negative value for an add whose drop is optional.
 func (s *search) bound(moves []move, current, added uint64, value float64) float64 {
 	from := 0
 	if n := len(moves); n > 0 {
@@ -63,7 +64,9 @@ func (s *search) allAddedGain(moves []move, added uint64, from int) float64 {
 
 // carryBound is the most k <= remaining adds can raise the carry value,
 // per carry game: the k largest add values, less cheapest for each add
-// that needs a drop because the open seats are taken.
+// that needs a drop because the open seats are taken. An add within the
+// open seats may still drop a player, which raises the carry when he is
+// worth less than nothing, so it gains up to -cheapest more.
 func carryBound(values []float64, remaining, open int, cheapest float64) float64 {
 	slices.SortFunc(values, func(a, b float64) int { return cmp.Compare(b, a) })
 	best, sum := 0.0, 0.0
@@ -71,6 +74,8 @@ func carryBound(values []float64, remaining, open int, cheapest float64) float64
 		sum += values[k-1]
 		if k > open {
 			sum -= cheapest
+		} else {
+			sum += max(-cheapest, 0)
 		}
 		best = max(best, sum)
 	}

@@ -167,8 +167,12 @@ func (s *search) run() []move {
 }
 
 // extend tries every next move after moves. Sequences are canonical: moves
-// sorted by day, then candidate, since moves on one day commute (a move's
-// legality depends only on the active count, which no move lowers).
+// sorted by day, then candidate, since moves on one day commute. A move's
+// legality depends on the active count, which no move lowers, so a count
+// that holds after both moves holds after either; on whether the dropped
+// player's game started, which depends on the day alone; and on whether he
+// was added that day, which refuses him in either order (before his add he
+// is not on the roster to drop).
 func (s *search) extend(moves []move, current, added uint64, value float64) {
 	if len(moves) == s.maxAdds || !s.improves(s.bound(moves, current, added, value), len(moves)+1) {
 		return

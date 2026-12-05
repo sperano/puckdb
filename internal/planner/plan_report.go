@@ -145,17 +145,12 @@ var optimizeAssumptions = []string{
 	"each day's lineup maximizes the weighted value; a player whose line is worth nothing or less stays on the bench",
 	"an added player joins the bench on his move day and can start that day only if his game has not started; a player whose game started today cannot be dropped today",
 	"a candidate is added at most once in the window and a dropped player is not added back",
-	"players in IR, IR+ or NA slots stay there: moves to or from reserve slots are not planned",
+	"players in IR, IR+ or NA slots stay there unless a move drops them: moves into or out of reserve slots are not planned",
 }
 
 func (s *search) assumptions() []string {
 	out := append([]string(nil), optimizeAssumptions...)
-	if s.refs.Known {
-		out = append(out, fmt.Sprintf("ratio categories value a start by the saves above a %.4f save percentage and the goals below a %.3f goals-against average (the input's projected goalies)",
-			s.refs.SavePercentage, s.refs.GoalsAgainstAverage))
-	} else {
-		out = append(out, "no projected goalie faces a shot or plays a minute: ratio categories add nothing to a plan's value")
-	}
+	out = append(out, s.ratioAssumptions()...)
 	out = append(out, fmt.Sprintf("the roster at the window's end is credited %g more club games of each player's per-game value", s.in.CarryGames))
 	switch {
 	case !s.in.Budget.Limited:
@@ -167,6 +162,27 @@ func (s *search) assumptions() []string {
 	}
 	if s.c.MinGoalieGames.Stated {
 		out = append(out, fmt.Sprintf("the league's minimum of %d goalie games is not enforced: compare GoalieStarts", s.c.MinGoalieGames.Value))
+	}
+	return out
+}
+
+// ratioAssumptions explain how each ratio category the league scores is
+// valued, or that it adds nothing without a reference.
+func (s *search) ratioAssumptions() []string {
+	var out []string
+	for _, stat := range s.stats {
+		switch {
+		case stat.stat == projection.StatSavePercentage && s.refs.SavePercentageKnown:
+			out = append(out, fmt.Sprintf("%s values a start by the saves above a %.4f save percentage (the input's projected goalies)",
+				stat.Abbr, s.refs.SavePercentage))
+		case stat.stat == projection.StatSavePercentage:
+			out = append(out, fmt.Sprintf("no projected goalie faces a shot: %s adds nothing to a plan's value", stat.Abbr))
+		case stat.stat == projection.StatGoalsAgainstAvg && s.refs.GoalsAgainstAverageKnown:
+			out = append(out, fmt.Sprintf("%s values a start by the goals below a %.3f goals-against average (the input's projected goalies)",
+				stat.Abbr, s.refs.GoalsAgainstAverage))
+		case stat.stat == projection.StatGoalsAgainstAvg:
+			out = append(out, fmt.Sprintf("no projected goalie plays a minute: %s adds nothing to a plan's value", stat.Abbr))
+		}
 	}
 	return out
 }

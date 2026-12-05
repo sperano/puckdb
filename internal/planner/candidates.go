@@ -24,8 +24,9 @@ func (s *search) addCandidates(candidates []Candidate) error {
 		kept = append(kept, candidate)
 	}
 	ranked := s.rankCandidates(kept)
-	if len(s.players)+len(ranked) > maxUniversePlayers {
-		return fmt.Errorf("%w: %d roster players and %d candidates, over %d", ErrInvalidPlanInput, len(s.players), len(ranked), maxUniversePlayers)
+	// Only the searched candidates join the universe; the rest are skipped.
+	if searched := min(len(ranked), MaxSearchCandidates); len(s.players)+searched > maxUniversePlayers {
+		return fmt.Errorf("%w: %d roster players and %d searched candidates, over %d", ErrInvalidPlanInput, len(s.players), searched, maxUniversePlayers)
 	}
 	for i, candidate := range ranked {
 		if i >= MaxSearchCandidates {

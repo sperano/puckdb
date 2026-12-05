@@ -151,7 +151,8 @@ type OptimizeResult struct {
 	AddsUsed    int
 	References  RatioReferences
 	// Unprojected lists roster players whose projection is missing or
-	// unusable: they are valued at nothing, so never started by the plan.
+	// unusable: they are valued at nothing, so the plan starts one only
+	// when he is locked in a starting seat.
 	Unprojected []int
 	// SkippedCandidates explains each candidate the search left out.
 	SkippedCandidates []string

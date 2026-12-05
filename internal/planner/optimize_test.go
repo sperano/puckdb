@@ -39,7 +39,13 @@ func TestOptimizeStreamsOneSeatAcrossTheWeek(t *testing.T) {
 	assert.Equal(t, 2, first.AddedStarts)
 	assert.InDelta(t, 1.0, totalOf(t, first.AddedTotals, statGoals).Value, valueEpsilon)
 	assert.InDelta(t, 0.5, totalOf(t, first.AddedTotals, statAssists).Value, valueEpsilon)
-	assert.Equal(t, DropCost{Totals: first.DropCost.Totals}, first.DropCost, "the bench C has no game left")
+	assert.Equal(t, 0, first.DropCost.Starts, "the bench C has no game left")
+	assert.Zero(t, first.DropCost.WindowValue)
+	assert.Zero(t, first.DropCost.CarryValue)
+	require.Len(t, first.DropCost.Totals, 2)
+	for _, total := range first.DropCost.Totals {
+		assert.Zero(t, total.Value, "category %s", total.Abbr)
+	}
 	assert.Equal(t, day(12, 9), second.Day)
 	assert.Equal(t, []int{5, 4}, []int{second.AddYahooPlayerID, second.DropYahooPlayerID})
 	assert.Equal(t, 1, second.AddedStarts)
