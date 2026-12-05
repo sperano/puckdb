@@ -171,6 +171,63 @@ func TestMonitorWorkflow_FailureLimit(t *testing.T) {
 	assert.Equal(t, cfg.maxFailures, fetcher.calls)
 }
 
+// TestMonitorWorkflow_SuccessResetsTheFailureCounter checks a successful
+// query resets the consecutive failures: four failures in all, never three
+// in a row, stay under the limit of three.
+func TestMonitorWorkflow_SuccessResetsTheFailureCounter(t *testing.T) {
+	t.Parallel()
+
+	apiDown := errors.New("api down")
+	fetcher := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
+		failWith(apiDown),
+		failWith(apiDown),
+		succeedWith(model.TemporalWorkflowStatusRunning),
+		failWith(apiDown),
+		failWith(apiDown),
+		succeedWith(model.TemporalWorkflowStatusCompleted),
+	}}
+
+	err := testMonitorConfig().monitorWorkflow(monitorTestContext(t), newTestView(t), fetcher.fetch, workflowInitialize)
+
+	require.NoError(t, err)
+	assert.Equal(t, 6, fetcher.calls)
+}
+
+// recordingView is a progressView recording the warnings SetStatus gets.
+type recordingView struct {
+	warnings []string
+}
+
+func (v *recordingView) SetStatus(_, warning string) { v.warnings = append(v.warnings, warning) }
+func (v *recordingView) PrintAbove(fn func())        { fn() }
+func (v *recordingView) Stop()                       {}
+func (v *recordingView) Cancel()                     {}
+
+// TestMonitorWorkflow_ShowsTheYahooTokenWarning checks the monitor passes the
+// Yahoo token warning to its view while the token is missing, and none once
+// it is present.
+func TestMonitorWorkflow_ShowsTheYahooTokenWarning(t *testing.T) {
+	t.Parallel()
+
+	const loginURL = "https://puckdb.example/yahoo/login"
+	missing := statusOf(model.TemporalWorkflowStatusRunning)
+	missing.YahooTokenMissing = true
+	missing.YahooLoginURL = loginURL
+	fetcher := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
+		func() (*WorkflowStatus, error) { return missing, nil },
+		succeedWith(model.TemporalWorkflowStatusCompleted),
+	}}
+	view := &recordingView{}
+
+	err := testMonitorConfig().monitorWorkflow(monitorTestContext(t), view, fetcher.fetch, workflowInitialize)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"\033[38;5;196m⚠ No Yahoo token — visit " + loginURL + "\033[0m",
+		"",
+	}, view.warnings)
+}
+
 // TestPollDelay verifies the exponential backoff on consecutive failures.
 func TestPollDelay(t *testing.T) {
 	t.Parallel()

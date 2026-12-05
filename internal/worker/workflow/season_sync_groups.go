@@ -23,10 +23,11 @@ import (
 //     foreign keys point at the yahoo_teams rows ImportYahooSeasonWorkflow
 //     imports. On an empty database the day loop would fail without them.
 //
-// Steps after the season sync that read Yahoo data (process-players, the
-// import-seasons step, refresh-news, refresh-draft-rankings) run after the
-// whole FetchSeasonsWorkflow returns, which happens only once both groups
-// have finished.
+// The sync steps that read Yahoo data and depend on the season fetch
+// (process-players, the import-seasons step, refresh-draft-rankings; see
+// syncSteps in cmd/sync_steps.go) run after the whole FetchSeasonsWorkflow
+// returns, which happens only once both groups have finished. refresh-news
+// does not wait for it: it runs alongside, on what earlier syncs imported.
 type seasonSyncGroups struct {
 	tracker      *shared.ReportTracker
 	input        *model.SeasonsInput

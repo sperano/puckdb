@@ -290,10 +290,7 @@ func TestExecuteSync_InterruptCancelsEveryRunningStep(t *testing.T) {
 	interrupt()
 	err := <-errc
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "a step failed: workflow canceled by user")
-	assert.Contains(t, err.Error(), "b step failed: workflow canceled by user")
-	assert.Contains(t, err.Error(), "not started, sync interrupted: c")
+	require.EqualError(t, err, "canceled, sync interrupted: a, b\nnot started, sync interrupted: c")
 	requests := recorder.requests()
 	assert.Contains(t, requests, "cancelInitialize")
 	assert.Contains(t, requests, "cancelFetchSeasons")
@@ -336,6 +333,31 @@ func TestExecuteSync_InterruptLeavesAWaitedForRunAlone(t *testing.T) {
 	}
 	interrupt()
 
-	require.EqualError(t, <-errc, "a step failed: workflow canceled by user")
+	require.EqualError(t, <-errc, "canceled, sync interrupted: a")
 	assert.Empty(t, recorder.requests(), "no cancel mutation for a run this sync did not start")
+}
+
+// An interrupted step is printed as canceled, never as failed.
+func TestExecuteSync_InterruptedStepIsPrintedCanceled(t *testing.T) {
+	captureLog(t)
+	srv := httptest.NewServer(&cancelRecorder{})
+	t.Cleanup(srv.Close)
+
+	ctx := monitorTestContext(t)
+	rootCtx, interrupt := context.WithCancel(ctx)
+	h := newGraphHarness(t)
+	steps := []syncStep{h.step("a", workflowInitialize)}
+	var out bytes.Buffer
+	errc := make(chan error, 1)
+	go func() {
+		errc <- executeSync(rootCtx, &out, &syncState{client: NewGraphQLClient(srv.URL)},
+			func(context.Context) []syncStep { return steps }, enable("a"), testMonitorConfig())
+	}()
+
+	h.waitStarted(ctx, "a")
+	interrupt()
+
+	require.EqualError(t, <-errc, "canceled, sync interrupted: a")
+	assert.Contains(t, out.String(), "⊘ a step canceled")
+	assert.NotContains(t, out.String(), "✗")
 }

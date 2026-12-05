@@ -3,9 +3,14 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/graph"
@@ -156,6 +161,91 @@ func TestWorkflowRunnerStart_AfterInterruptStartsNothing(t *testing.T) {
 	require.ErrorIs(t, err, errSyncInterrupted)
 	assert.Zero(t, *calls)
 	assert.Empty(t, state.current)
+}
+
+// An interrupt while the step waits for another run stops the retry: the
+// step's own run is never started.
+func TestWorkflowRunnerStart_InterruptDuringTheWaitStartsNothing(t *testing.T) {
+	trigger, calls := triggerResults(t, alreadyRunningError())
+	state := &syncState{}
+	wait := func(context.Context) error {
+		state.cancel()
+		return nil
+	}
+	captureLog(t)
+
+	err := workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger}.start(t.Context(), state, wait)
+
+	require.ErrorIs(t, err, errSyncInterrupted)
+	assert.Equal(t, 1, *calls)
+	assert.Empty(t, state.current)
+}
+
+// cancelTransport answers every request as a successful cancel mutation,
+// recording "cancel" and closing arrived on the first.
+type cancelTransport struct {
+	record  func(string)
+	arrived chan struct{}
+	once    sync.Once
+}
+
+func (c *cancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.record("cancel")
+	c.once.Do(func() { close(c.arrived) })
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"data":{"cancelImportSeasons":true}}`)),
+		Request:    req,
+	}, nil
+}
+
+// startInFlightBound is how long, in synctest's fake time, the in-flight
+// start below lets a cancel mutation arrive before returning. Fake time
+// advances only once every goroutine is blocked, so the bound never cuts
+// a cancel that is on its way.
+const startInFlightBound = time.Minute
+
+// An interrupt while a start mutation is in flight waits for it before
+// sending the cancel mutations: sent earlier, the cancel would find no run
+// and the run started next would escape it.
+func TestSyncStateCancel_WaitsForAStartInFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var events []string
+		record := func(event string) {
+			mu.Lock()
+			defer mu.Unlock()
+			events = append(events, event)
+		}
+		transport := &cancelTransport{record: record, arrived: make(chan struct{})}
+		client := NewGraphQLClient("http://puckdb.invalid")
+		client.httpClient.Transport = transport
+		state := &syncState{client: client}
+		inFlight := make(chan struct{})
+		canceled := make(chan struct{})
+		go func() {
+			<-inFlight
+			state.cancel()
+			close(canceled)
+		}()
+		trigger := func() (bool, error) {
+			close(inFlight)
+			select {
+			case <-transport.arrived:
+			case <-time.After(startInFlightBound):
+			}
+			record("started")
+			return true, nil
+		}
+
+		err := workflowRunner{workflowType: workflowImportSeasons, trigger: trigger}.start(t.Context(), state, noWait(t))
+		<-canceled
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{"started", "cancel"}, events)
+		assert.Equal(t, []workflowType{workflowImportSeasons}, state.current)
+	})
 }
 
 func TestWorkflowRunnerWaitForRun_OtherRunsFailureIsNotThisSyncs(t *testing.T) {

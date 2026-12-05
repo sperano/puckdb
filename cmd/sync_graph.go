@@ -18,7 +18,8 @@ const (
 	stepRunning
 	stepSucceeded
 	stepFailed
-	stepSkipped // a prerequisite failed or was skipped
+	stepSkipped  // a prerequisite failed or was skipped
+	stepCanceled // ended by the interrupt
 )
 
 // errSyncInterrupted is the error of a step the interrupt ended, or kept
@@ -115,7 +116,7 @@ func runSyncGraph(ctx context.Context, out io.Writer, state *syncState, steps []
 // done it does neither. Steps come in topological order, so one pass
 // settles a whole chain of skips.
 func (g *syncGraph) dispatch() {
-	if g.ctx.Err() != nil {
+	if g.ctx.Err() != nil || g.sync.interrupted() {
 		// Interrupted: the steps left are reported as not started, not
 		// skipped by the failures the interrupt caused.
 		return
@@ -172,20 +173,28 @@ func (g *syncGraph) finish(r stepResult) {
 		g.states[r.index] = stepSucceeded
 		return
 	}
+	if errors.Is(r.err, errSyncInterrupted) {
+		// The user's interrupt, not a failure of the step.
+		g.states[r.index] = stepCanceled
+		g.board.Println("⊘ " + step.label + " canceled")
+		return
+	}
 	g.states[r.index] = stepFailed
 	err := fmt.Errorf("%s failed: %w", step.label, r.err)
 	g.errs = append(g.errs, err)
 	g.board.Println("✗ " + err.Error())
 }
 
-// result joins the failures with the steps skipped and those an interrupt
-// kept from starting.
+// result joins the failures with the steps skipped, those the interrupt
+// canceled and those it kept from starting.
 func (g *syncGraph) result() error {
-	var skipped, notStarted []string
+	var skipped, canceled, notStarted []string
 	for i, s := range g.states {
 		switch s {
 		case stepSkipped:
 			skipped = append(skipped, g.steps[i].name)
+		case stepCanceled:
+			canceled = append(canceled, g.steps[i].name)
 		case stepPending:
 			notStarted = append(notStarted, g.steps[i].name)
 		}
@@ -193,6 +202,9 @@ func (g *syncGraph) result() error {
 	errs := g.errs
 	if len(skipped) > 0 {
 		errs = append(errs, fmt.Errorf("skipped after a failed prerequisite: %s", strings.Join(skipped, ", ")))
+	}
+	if len(canceled) > 0 {
+		errs = append(errs, fmt.Errorf("canceled, sync interrupted: %s", strings.Join(canceled, ", ")))
 	}
 	if len(notStarted) > 0 {
 		errs = append(errs, fmt.Errorf("not started, sync interrupted: %s", strings.Join(notStarted, ", ")))

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -299,38 +300,77 @@ func (r workflowRunner) run(ctx context.Context, slot func() progressView, state
 
 // syncState tracks the current workflow(s) for signal handling
 type syncState struct {
-	client    *GraphQLClient
-	current   []workflowType
-	canceling bool // set by cancel: no workflow becomes active after it
-	mu        sync.Mutex
+	client     *GraphQLClient
+	current    []workflowType
+	canceling  bool // set by cancel: no workflow becomes active after it
+	triggering int  // start mutations in flight (beginTrigger to endTrigger)
+	mu         sync.Mutex
+	triggered  *sync.Cond // signalled when triggering drops; lazily made under mu
 }
 
-// setActive marks wt active, so that an interrupt cancels it, unless the
-// interrupt already came: then it returns false and wt must not start.
-func (s *syncState) setActive(wt workflowType) bool {
+// beginTrigger marks wt active, so that an interrupt cancels it, and its
+// start mutation in flight, unless the interrupt already came: then it
+// returns false and wt must not start. Every true return is followed by
+// endTrigger once the mutation returned.
+func (s *syncState) beginTrigger(wt workflowType) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.canceling {
 		return false
 	}
 	s.current = append(s.current, wt)
+	s.triggering++
 	return true
+}
+
+// endTrigger ends the start mutation beginTrigger let through; wt stays
+// active unless keepActive is false (the start was refused because another
+// run is going, which an interrupt must leave alone). cancel waits for it,
+// so a run whose start was in flight at the interrupt is cancelled too.
+func (s *syncState) endTrigger(wt workflowType, keepActive bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.triggering--
+	if !keepActive {
+		s.removeActive(wt)
+	}
+	if s.triggered != nil {
+		s.triggered.Broadcast()
+	}
 }
 
 func (s *syncState) clearActive(wt workflowType) {
 	s.mu.Lock()
-	for i, w := range s.current {
-		if w == wt {
-			s.current = append(s.current[:i], s.current[i+1:]...)
-			break
-		}
-	}
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	s.removeActive(wt)
 }
 
+// removeActive drops one wt from current; s.mu must be held.
+func (s *syncState) removeActive(wt workflowType) {
+	if i := slices.Index(s.current, wt); i >= 0 {
+		s.current = slices.Delete(s.current, i, i+1)
+	}
+}
+
+// interrupted reports whether cancel was called.
+func (s *syncState) interrupted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.canceling
+}
+
+// cancel cancels every active workflow and lets no other start. It first
+// waits for the start mutations in flight: a cancel sent before the server
+// created the run would find nothing and leave it running.
 func (s *syncState) cancel() {
 	s.mu.Lock()
 	s.canceling = true
+	if s.triggered == nil {
+		s.triggered = sync.NewCond(&s.mu)
+	}
+	for s.triggering > 0 {
+		s.triggered.Wait()
+	}
 	active := make([]workflowType, len(s.current))
 	copy(active, s.current)
 	s.mu.Unlock()
