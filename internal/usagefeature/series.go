@@ -42,6 +42,7 @@ type SkaterSeries struct {
 type GoalieClubGame struct {
 	GameID       int64
 	Date         time.Time
+	Lineup       bool        // the club's box score lists its goalies; false: Dressed is unknown
 	Dressed      bool        // listed in the club's box score
 	Appeared     bool        // time on ice > 0
 	Start        Observation // started / 1; covered when the club's starter is known
@@ -145,7 +146,7 @@ func (s *season) goalieSeries(rows []GoalieGame) (GoalieSeries, bool) {
 }
 
 func (s *season) goalieClubGame(g Game, club int64, mine map[int64]GoalieGame) GoalieClubGame {
-	u := GoalieClubGame{GameID: g.ID, Date: g.Date}
+	u := GoalieClubGame{GameID: g.ID, Date: g.Date, Lineup: len(s.clubGoalies[gamePlayer{g.ID, club}]) > 0}
 	row, played := mine[g.ID]
 	u.Dressed = played
 	if played && row.TOISeconds > 0 {

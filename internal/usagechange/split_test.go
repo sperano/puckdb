@@ -88,11 +88,23 @@ func TestGoalieKeptGames_LeavesOutAbsencesFromTheThreshold(t *testing.T) {
 	dressed := []bool{true, true, false, false, true, false, false, false, true, false}
 	games := make([]usagefeature.GoalieClubGame, len(dressed))
 	for i, d := range dressed {
-		games[i].Dressed = d
+		games[i].Lineup, games[i].Dressed = true, d
 	}
 	d := goalieKeptGames(games, DefaultConfig())
 	assert.Equal(t, []int{0, 1, 2, 3, 4, 8, 9}, d.kept, "two games not dressed stay, three do not")
 	assert.Equal(t, []int{0, 0, 0, 0, 0, DefaultAbsenceGames, 0}, d.missed)
+}
+
+func TestGoalieKeptGames_GameWithoutLineupEndsARun(t *testing.T) {
+	// N N ? N N D: the game without a box score is kept and splits the run.
+	games := make([]usagefeature.GoalieClubGame, 6)
+	for i := range games {
+		games[i].Lineup = i != 2
+	}
+	games[5].Dressed = true
+	d := goalieKeptGames(games, DefaultConfig())
+	assert.Equal(t, []int{0, 1, 2, 3, 4, 5}, d.kept)
+	assert.Equal(t, []int{0, 0, 0, 0, 0, 0}, d.missed)
 }
 
 func TestDetect_ClubChangeStartsTheRecentWindow(t *testing.T) {

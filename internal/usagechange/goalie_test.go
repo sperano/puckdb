@@ -17,7 +17,7 @@ const goalieShotsAgainst = 30
 func goalieSeries(player int64, started func(game int) bool) usagefeature.GoalieSeries {
 	g := usagefeature.GoalieSeries{PlayerID: player, TeamID: homeClub}
 	for game := 1; game <= 40; game++ {
-		cg := usagefeature.GoalieClubGame{GameID: int64(game), Date: day(game), Dressed: true, Start: obs(0, 1)}
+		cg := usagefeature.GoalieClubGame{GameID: int64(game), Date: day(game), Lineup: true, Dressed: true, Start: obs(0, 1)}
 		if started(game) {
 			cg.Appeared = true
 			cg.Start = obs(1, 1)
@@ -96,7 +96,7 @@ func TestDetect_GoalieUnknownStartersAreMissing(t *testing.T) {
 // notDressed takes games first..last (inclusive) of g out of the lineup.
 func notDressed(g usagefeature.GoalieSeries, first, last int) usagefeature.GoalieSeries {
 	for i := first - 1; i < last; i++ {
-		g.Games[i] = usagefeature.GoalieClubGame{GameID: int64(i + 1), Date: day(i + 1), Start: obs(0, 1)}
+		g.Games[i] = usagefeature.GoalieClubGame{GameID: int64(i + 1), Date: day(i + 1), Lineup: true, Start: obs(0, 1)}
 	}
 	return g
 }
@@ -113,6 +113,37 @@ func TestDetect_GoalieInjuryReturnIsNoStartShareChange(t *testing.T) {
 	assert.InDelta(t, 1, start.Baseline.Value, delta)
 	assert.Equal(t, testRecentGames, start.Recent.Games)
 	assert.Equal(t, StatusStable, start.Status)
+}
+
+func TestDetect_GoalieAbsenceInsideTheRecentWindowStartsIt(t *testing.T) {
+	g := notDressed(goalieSeries(starterID, func(int) bool { return true }), 33, 35)
+	start := comparison(t, goalieReport(t, g), starterID, MetricStartShare)
+
+	assert.Equal(t, &Break{
+		Kind: BreakAbsence, FirstGameID: 36, FirstGameDate: day(36), MissedGames: 3,
+		FromTeamID: homeClub, ToTeamID: homeClub,
+	}, start.Break)
+	assert.Equal(t, 5, start.Recent.Games)
+	assert.Equal(t, day(36), start.Recent.FirstGameDate)
+	assert.Equal(t, day(32), start.Baseline.LastGameDate, "the games he missed are in neither window")
+}
+
+// noBoxScore makes games first..last (inclusive) of g club games whose box
+// score lists no goalie: whether he dressed is unknown.
+func noBoxScore(g usagefeature.GoalieSeries, first, last int) usagefeature.GoalieSeries {
+	for i := first - 1; i < last; i++ {
+		g.Games[i] = usagefeature.GoalieClubGame{GameID: int64(i + 1), Date: day(i + 1)}
+	}
+	return g
+}
+
+func TestDetect_GoalieGamesWithoutBoxScoreAreNoAbsence(t *testing.T) {
+	g := noBoxScore(goalieSeries(starterID, func(int) bool { return true }), 33, 35)
+	start := comparison(t, goalieReport(t, g), starterID, MetricStartShare)
+
+	assert.Nil(t, start.Break)
+	assert.Equal(t, testRecentGames, start.Recent.Games, "kept, uncovered")
+	assert.Equal(t, day(31), start.Recent.FirstGameDate)
 }
 
 func TestDetect_GoalieCurrentlyOutIsJudgedOnHisLastGames(t *testing.T) {

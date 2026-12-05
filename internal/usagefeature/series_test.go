@@ -63,14 +63,14 @@ func TestExtractSeries_GoalieSeriesIsHisCurrentClubsGames(t *testing.T) {
 	assert.Equal(t, int64(homeClub), g1Series.TeamID)
 	require.Len(t, g1Series.Games, 6)
 	assert.Equal(t, GoalieClubGame{
-		GameID: 1, Date: day(1), Dressed: true, Appeared: true,
+		GameID: 1, Date: day(1), Lineup: true, Dressed: true, Appeared: true,
 		Start:        Observation{Numerator: 1, Denominator: 1, Covered: true},
 		ShotsAgainst: Observation{Numerator: 30, Denominator: 3600, Covered: true},
 	}, g1Series.Games[0])
 	assert.Equal(t, GoalieClubGame{
-		GameID: 3, Date: day(3), Dressed: true, Start: Observation{Denominator: 1, Covered: true},
+		GameID: 3, Date: day(3), Lineup: true, Dressed: true, Start: Observation{Denominator: 1, Covered: true},
 	}, g1Series.Games[2], "did not play")
-	assert.Equal(t, GoalieClubGame{GameID: 5, Date: day(5), Dressed: true}, g1Series.Games[4], "starter unknown")
+	assert.Equal(t, GoalieClubGame{GameID: 5, Date: day(5), Lineup: true, Dressed: true}, g1Series.Games[4], "starter unknown")
 
 	g4Series := s.Goalies[3]
 	assert.Equal(t, int64(thirdClub), g4Series.TeamID, "traded: his new club's games only")
@@ -131,10 +131,10 @@ func TestExtractSeries_TradedGoalieWhoOnlyDressedBelongsToHisNewClub(t *testing.
 	assert.Equal(t, int64(thirdClub), traded.TeamID)
 	assert.Equal(t, []int64{7, 8}, gameIDs(traded.Games))
 	assert.Equal(t, GoalieClubGame{
-		GameID: 7, Date: day(7), Dressed: true, Start: Observation{Denominator: 1, Covered: true},
+		GameID: 7, Date: day(7), Lineup: true, Dressed: true, Start: Observation{Denominator: 1, Covered: true},
 	}, traded.Games[0])
 	assert.Equal(t, GoalieClubGame{
-		GameID: 8, Date: day(8), Start: Observation{Denominator: 1, Covered: true},
+		GameID: 8, Date: day(8), Lineup: true, Start: Observation{Denominator: 1, Covered: true},
 	}, traded.Games[1], "not dressed")
 }
 
@@ -157,4 +157,19 @@ func TestExtractSeries_RefusesWhatExtractRefuses(t *testing.T) {
 	in.Games = append(in.Games, in.Games[0])
 	_, err := ExtractSeries(in)
 	assert.EqualError(t, err, "game 1 listed twice")
+}
+
+func TestExtractSeries_ClubGameWithoutGoalieRowsHasNoLineup(t *testing.T) {
+	in := goalieInput()
+	in.Goalies = slices.DeleteFunc(in.Goalies, func(r GoalieGame) bool {
+		return r.GameID == 4 && r.TeamID == awayClub // away's box score not imported
+	})
+
+	s, err := ExtractSeries(in)
+	require.NoError(t, err)
+	away := seriesOf(t, s, g3)
+	assert.Equal(t, []int64{1, 2, 3, 4, 5, 6, 7}, gameIDs(away.Games))
+	assert.Equal(t, GoalieClubGame{GameID: 4, Date: day(4)}, away.Games[3], "dressed unknown, no input covered")
+	assert.True(t, away.Games[2].Lineup)
+	assert.True(t, seriesOf(t, s, g1).Games[3].Lineup, "home's box score of game 4 is there")
 }

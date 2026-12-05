@@ -91,7 +91,8 @@ func skaterSplit(games []usagefeature.SkaterGameUsage, sched clubSchedule, cfg C
 }
 
 // goalieDays are the club games a goalie's windows read (games[kept[k]])
-// and the not-dressed games just before each (missed[k]).
+// and, for each, the length of the absence (a run of at least
+// cfg.AbsenceGames games not dressed) just before it, else 0 (missed[k]).
 type goalieDays struct {
 	kept, missed []int
 }
@@ -100,6 +101,8 @@ type goalieDays struct {
 // consecutive club games the goalie was not dressed for (injury, an
 // assignment): missing games is not a role, so they are no zero starts.
 // A shorter run stays: a goalie healthy but not dressed did not start.
+// A game whose club box score lists no goalie (not imported) is no game
+// missed: it is kept, with its inputs uncovered, and ends a run.
 func goalieKeptGames(games []usagefeature.GoalieClubGame, cfg Config) goalieDays {
 	var d goalieDays
 	keep := func(i, missed int) {
@@ -108,7 +111,7 @@ func goalieKeptGames(games []usagefeature.GoalieClubGame, cfg Config) goalieDays
 	missed := 0
 	for i := 0; i < len(games); {
 		j := i // games[i:j] are not dressed, games[j] (if any) is
-		for j < len(games) && !games[j].Dressed {
+		for j < len(games) && games[j].Lineup && !games[j].Dressed {
 			j++
 		}
 		if j-i >= cfg.AbsenceGames {
