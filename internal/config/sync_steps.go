@@ -25,13 +25,9 @@ const (
 	StepRefreshDraftRankings   = "refresh-draft-rankings"
 )
 
-// allSyncSteps lists every atomic step in execution order. News refresh runs
-// after the imports because it resolves players against the imported players
-// and Yahoo pools; the draft ranking refresh follows it because rankings are
-// adjusted by the news it extracted. Asset fetch runs
-// last because every asset URL is sourced from a row populated by an earlier
-// step (player headshots from players, team logos from season_teams, Yahoo
-// images from yahoo_* tables).
+// allSyncSteps lists every atomic step in a topological order of the sync
+// dependency graph (cmd's syncSteps, where each step names the earlier steps
+// it needs): the order of the help text and of the progress display.
 var allSyncSteps = []string{
 	StepInit, StepYahooPlayers, StepFetchSeasons,
 	StepExtractBoxscorePlayers, StepFetchPlayerLandings, StepFetchPlayerLogs,
@@ -42,7 +38,7 @@ var allSyncSteps = []string{
 	StepFetchAssets,
 }
 
-// AllSyncSteps returns every atomic step in execution order, as a copy the
+// AllSyncSteps returns every atomic step in allSyncSteps order, as a copy the
 // caller may modify.
 func AllSyncSteps() []string {
 	return slices.Clone(allSyncSteps)

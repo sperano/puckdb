@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 	"time"
 
@@ -38,12 +37,13 @@ func monitorTestContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// newTestSpinner returns a started spinner writing to io.Discard. Starting it
-// matters: Stop and Cancel block on the render goroutine's exit.
-func newTestSpinner() *spinner {
-	sp := newSpinner(io.Discard, "test")
-	sp.Start()
-	return sp
+// newTestView returns a slot of a sync board writing to io.Discard, closed
+// at the end of the test.
+func newTestView(t *testing.T) progressView {
+	t.Helper()
+	board := newSyncBoard(io.Discard)
+	t.Cleanup(board.Close)
+	return board.Slot(0)
 }
 
 func statusOf(s model.TemporalWorkflowStatus) *WorkflowStatus {
@@ -126,130 +126,6 @@ func failWith(err error) func() (*WorkflowStatus, error) {
 	return func() (*WorkflowStatus, error) { return nil, err }
 }
 
-// TestMonitorWorkflows_TerminalFailureStates verifies the parallel monitor
-// returns an error for every unsuccessful terminal status — including
-// TIMED_OUT and TERMINATED, which the pre-unification monitor left polling
-// forever — and names the failing workflow.
-func TestMonitorWorkflows_TerminalFailureStates(t *testing.T) {
-	for _, status := range []model.TemporalWorkflowStatus{
-		model.TemporalWorkflowStatusFailed,
-		model.TemporalWorkflowStatusCanceled,
-		model.TemporalWorkflowStatusTerminated,
-		model.TemporalWorkflowStatusTimedOut,
-	} {
-		t.Run(string(status), func(t *testing.T) {
-			t.Parallel()
-			healthy := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-				succeedWith(model.TemporalWorkflowStatusRunning),
-			}}
-			doomed := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-				succeedWith(status),
-			}}
-			runners := []workflowRunner{
-				{workflowType: workflowInitialize, getStatus: healthy.fetch},
-				{workflowType: workflowFetchSeasons, getStatus: doomed.fetch},
-			}
-
-			err := testMonitorConfig().monitorWorkflows(monitorTestContext(t), newTestSpinner(), runners)
-
-			require.Error(t, err)
-			assert.ErrorContains(t, err, workflowFetchSeasons.String())
-			_, wantErr := classifyWorkflowStatus(statusOf(status))
-			assert.ErrorContains(t, err, wantErr.Error())
-		})
-	}
-}
-
-// TestMonitorWorkflows_AllComplete verifies the happy path: the monitor
-// returns nil once every runner reports COMPLETED, tolerating runners that
-// finish at different times.
-func TestMonitorWorkflows_AllComplete(t *testing.T) {
-	t.Parallel()
-
-	fast := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-		succeedWith(model.TemporalWorkflowStatusCompleted),
-	}}
-	slow := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-		succeedWith(model.TemporalWorkflowStatusRunning),
-		succeedWith(model.TemporalWorkflowStatusRunning),
-		succeedWith(model.TemporalWorkflowStatusCompleted),
-	}}
-	runners := []workflowRunner{
-		{workflowType: workflowInitialize, getStatus: fast.fetch},
-		{workflowType: workflowYahooPlayers, getStatus: slow.fetch},
-	}
-
-	err := testMonitorConfig().monitorWorkflows(monitorTestContext(t), newTestSpinner(), runners)
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, fast.calls, "completed runner must not be polled again")
-	assert.Equal(t, 3, slow.calls)
-}
-
-// TestMonitorWorkflows_PerRunnerFailureLimit verifies one runner reaches
-// maxFailures although queries to the other runner keep succeeding. With the
-// pre-unification shared counter, the healthy runner's successes reset the
-// count each iteration and this loop never terminated.
-func TestMonitorWorkflows_PerRunnerFailureLimit(t *testing.T) {
-	t.Parallel()
-
-	apiDown := errors.New("api down")
-	broken := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-		failWith(apiDown),
-	}}
-	healthy := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-		succeedWith(model.TemporalWorkflowStatusRunning),
-	}}
-	runners := []workflowRunner{
-		{workflowType: workflowInitialize, getStatus: broken.fetch},
-		{workflowType: workflowYahooPlayers, getStatus: healthy.fetch},
-	}
-	cfg := testMonitorConfig()
-
-	err := cfg.monitorWorkflows(monitorTestContext(t), newTestSpinner(), runners)
-
-	require.Error(t, err)
-	assert.ErrorIs(t, err, apiDown)
-	assert.ErrorContains(t, err, workflowInitialize.String())
-	assert.ErrorContains(t, err, "3 times consecutively")
-	assert.Equal(t, cfg.maxFailures, broken.calls)
-	// The limit is hit before the healthy runner's poll in the final
-	// iteration, so it sees one poll fewer — but it did keep succeeding
-	// while the broken runner's counter climbed.
-	assert.Equal(t, cfg.maxFailures-1, healthy.calls, "healthy runner keeps being polled while the other fails")
-}
-
-// TestMonitorWorkflows_SuccessResetsOnlyOwnCounter verifies a runner's own
-// success resets its counter: a runner that fails intermittently — never
-// maxFailures times in a row — must not abort the run.
-func TestMonitorWorkflows_SuccessResetsOnlyOwnCounter(t *testing.T) {
-	t.Parallel()
-
-	flaky := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-		failWith(errors.New("blip 1")),
-		failWith(errors.New("blip 2")),
-		succeedWith(model.TemporalWorkflowStatusRunning), // resets flaky's counter
-		failWith(errors.New("blip 3")),
-		failWith(errors.New("blip 4")),
-		succeedWith(model.TemporalWorkflowStatusCompleted),
-	}}
-	steady := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
-		succeedWith(model.TemporalWorkflowStatusRunning),
-		succeedWith(model.TemporalWorkflowStatusRunning),
-		succeedWith(model.TemporalWorkflowStatusCompleted),
-	}}
-	runners := []workflowRunner{
-		{workflowType: workflowInitialize, getStatus: flaky.fetch},
-		{workflowType: workflowYahooPlayers, getStatus: steady.fetch},
-	}
-
-	// maxFailures is 3; flaky never fails 3 times consecutively.
-	err := testMonitorConfig().monitorWorkflows(monitorTestContext(t), newTestSpinner(), runners)
-
-	require.NoError(t, err)
-	assert.Equal(t, len(flaky.sequence), flaky.calls)
-}
-
 // TestMonitorWorkflow_TerminalStates verifies the single-workflow monitor
 // shares the classification: success on COMPLETED, error otherwise.
 func TestMonitorWorkflow_TerminalStates(t *testing.T) {
@@ -261,7 +137,7 @@ func TestMonitorWorkflow_TerminalStates(t *testing.T) {
 			succeedWith(model.TemporalWorkflowStatusRunning),
 			succeedWith(model.TemporalWorkflowStatusCompleted),
 		}}
-		err := testMonitorConfig().monitorWorkflow(monitorTestContext(t), newTestSpinner(), fetcher.fetch, workflowInitialize)
+		err := testMonitorConfig().monitorWorkflow(monitorTestContext(t), newTestView(t), fetcher.fetch, workflowInitialize)
 		require.NoError(t, err)
 		assert.Equal(t, 2, fetcher.calls)
 	})
@@ -271,7 +147,7 @@ func TestMonitorWorkflow_TerminalStates(t *testing.T) {
 		fetcher := &sequencedFetcher{sequence: []func() (*WorkflowStatus, error){
 			succeedWith(model.TemporalWorkflowStatusTimedOut),
 		}}
-		err := testMonitorConfig().monitorWorkflow(monitorTestContext(t), newTestSpinner(), fetcher.fetch, workflowInitialize)
+		err := testMonitorConfig().monitorWorkflow(monitorTestContext(t), newTestView(t), fetcher.fetch, workflowInitialize)
 		assert.ErrorContains(t, err, "workflow timed out")
 	})
 }
@@ -287,71 +163,12 @@ func TestMonitorWorkflow_FailureLimit(t *testing.T) {
 	}}
 	cfg := testMonitorConfig()
 
-	err := cfg.monitorWorkflow(monitorTestContext(t), newTestSpinner(), fetcher.fetch, workflowInitialize)
+	err := cfg.monitorWorkflow(monitorTestContext(t), newTestView(t), fetcher.fetch, workflowInitialize)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apiDown)
 	assert.ErrorContains(t, err, "3 times consecutively")
 	assert.Equal(t, cfg.maxFailures, fetcher.calls)
-}
-
-// TestMaxActiveFailures verifies the shared poll loop backs off on the worst
-// still-running counter and ignores completed runners.
-func TestMaxActiveFailures(t *testing.T) {
-	t.Parallel()
-
-	states := []runnerPollState{
-		{consecutiveFailures: 1},
-		{consecutiveFailures: 7, done: true}, // completed — must be ignored
-		{consecutiveFailures: 4},
-	}
-	assert.Equal(t, 4, maxActiveFailures(states))
-	assert.Equal(t, 0, maxActiveFailures(nil))
-}
-
-// TestCombineStatusMessages verifies the display-combination rules: messages
-// join with newlines, the Yahoo token warning is appended at most once, and
-// only fresh statuses of still-running workflows can contribute it —
-// completed workflows keep cached statuses whose token info may be stale.
-func TestCombineStatusMessages(t *testing.T) {
-	t.Parallel()
-
-	tokenMissing := func(done bool) runnerPollState {
-		status := statusOf(model.TemporalWorkflowStatusRunning)
-		status.YahooTokenMissing = true
-		status.YahooLoginURL = "http://login"
-		return runnerPollState{status: status, done: done}
-	}
-	warning := formatYahooTokenWarning("http://login")
-
-	t.Run("joins messages without warning", func(t *testing.T) {
-		t.Parallel()
-		states := []runnerPollState{{status: statusOf(model.TemporalWorkflowStatusRunning)}}
-		got := combineStatusMessages([]string{"line a", "line b"}, states)
-		assert.Equal(t, "line a\nline b", got)
-	})
-
-	t.Run("fresh missing-token status appends warning once", func(t *testing.T) {
-		t.Parallel()
-		states := []runnerPollState{tokenMissing(false), tokenMissing(false)}
-		got := combineStatusMessages([]string{"line a"}, states)
-		assert.Equal(t, "line a\n"+warning, got)
-		assert.Equal(t, 1, strings.Count(got, warning), "warning must appear once even when several statuses report it")
-	})
-
-	t.Run("stale status of completed workflow is ignored", func(t *testing.T) {
-		t.Parallel()
-		states := []runnerPollState{tokenMissing(true)}
-		got := combineStatusMessages([]string{"line a"}, states)
-		assert.NotContains(t, got, warning)
-	})
-
-	t.Run("nil status is skipped", func(t *testing.T) {
-		t.Parallel()
-		states := []runnerPollState{{}, tokenMissing(false)}
-		got := combineStatusMessages([]string{"line a"}, states)
-		assert.Contains(t, got, warning)
-	})
 }
 
 // TestPollDelay verifies the exponential backoff on consecutive failures.
