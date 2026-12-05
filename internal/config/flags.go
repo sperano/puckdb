@@ -282,16 +282,20 @@ const (
 	// (FlagYahooRateLimit) still bounds the request rate.
 	FlagYahooTeamDownloadConcurrency = "yahoo-team-download-concurrency"
 	FlagMaxSeasonConcurrency         = "max-season-concurrency"
-	FlagDayConcurrency               = "day-concurrency"
-	FlagSkipPreseason                = "skip-preseason"
-	FlagRefreshCurrentPlayerLogs     = "refresh-current-player-logs"
-	FlagRefreshCurrentEdge           = "refresh-current-edge"
-	FlagReimportDays                 = "reimport-days"
-	FlagCurrentSeason                = "current-season"
-	FlagSeasonConcurrency            = "season-concurrency"
-	FlagSeasonYear                   = "season"
-	FlagFromSeasonYear               = "from-season"
-	FlagToSeasonYear                 = "to-season"
+	// FlagDefaultSeasonConcurrency is the worker's season concurrency for a
+	// request that names none (SeasonsInput.seasonConcurrency 0 or unset),
+	// capped by FlagMaxSeasonConcurrency like an explicit value.
+	FlagDefaultSeasonConcurrency = "default-season-concurrency"
+	FlagDayConcurrency           = "day-concurrency"
+	FlagSkipPreseason            = "skip-preseason"
+	FlagRefreshCurrentPlayerLogs = "refresh-current-player-logs"
+	FlagRefreshCurrentEdge       = "refresh-current-edge"
+	FlagReimportDays             = "reimport-days"
+	FlagCurrentSeason            = "current-season"
+	FlagSeasonConcurrency        = "season-concurrency"
+	FlagSeasonYear               = "season"
+	FlagFromSeasonYear           = "from-season"
+	FlagToSeasonYear             = "to-season"
 )
 
 // Cache flags
@@ -755,6 +759,7 @@ var DataPathFlags = FlagGroup{
 var DownloadConcurrencyFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagMaxSeasonConcurrency, "", DefaultMaxSeasonConcurrency, "Maximum number of seasons to download concurrently", false},
+		{FlagDefaultSeasonConcurrency, "", DefaultSeasonConcurrency, "Number of seasons to process concurrently when a request names none (capped by --max-season-concurrency)", false},
 		{FlagDayConcurrency, "", DefaultDayConcurrency, "Number of days to download concurrently within each season", false},
 		{FlagGameDownloadConcurrency, "", DefaultGameDownloadConcurrency, "Maximum concurrent game file downloads per daily schedule", false},
 		{FlagYahooTeamDownloadConcurrency, "", DefaultYahooTeamDownloadConcurrency, "Maximum concurrent Yahoo roster/team summary downloads per day (the Yahoo rate limit still caps the request rate)", false},

@@ -33,6 +33,9 @@ const (
 	fanOutTestBarBase = 2000
 	// fanOutTestMaxConcurrency caps the season concurrency in the cap test.
 	fanOutTestMaxConcurrency = 2
+	// fanOutTestDefaultConcurrency is the worker default flag in the default
+	// tests: above fanOutTestMaxConcurrency, below DefaultMaxSeasonConcurrency.
+	fanOutTestDefaultConcurrency = 7
 )
 
 // fanOutTestSeasons is the manifest of most runner tests.
@@ -196,23 +199,27 @@ func TestRunSeasonFanOutInput(t *testing.T) {
 	}
 }
 
-// Prepare sees the snapshotted season concurrency: the configured default,
-// an explicit override, and an override capped by the maximum flag.
+// Prepare sees the snapshotted season concurrency: the code default, the
+// worker's default flag for an omitted or zero request value, an explicit
+// override over that flag, and the default flag or an override capped by the
+// maximum flag.
 func TestRunSeasonFanOutConcurrencySnapshot(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		override *int
-		max      int
+		def, max int
 		want     int
 	}{
-		{"default", nil, 0, config.DefaultSeasonConcurrency},
-		{"override", intPtr(1), 0, 1},
-		{"capped", intPtr(fanOutTestMaxConcurrency + 1), fanOutTestMaxConcurrency, fanOutTestMaxConcurrency},
+		{"code default", nil, 0, 0, config.DefaultSeasonConcurrency},
+		{"default flag, omitted", nil, fanOutTestDefaultConcurrency, 0, fanOutTestDefaultConcurrency},
+		{"default flag, zero", intPtr(0), fanOutTestDefaultConcurrency, 0, fanOutTestDefaultConcurrency},
+		{"override wins over default flag", intPtr(1), fanOutTestDefaultConcurrency, 0, 1},
+		{"default flag capped", nil, fanOutTestDefaultConcurrency, fanOutTestMaxConcurrency, fanOutTestMaxConcurrency},
+		{"override capped", intPtr(fanOutTestMaxConcurrency + 1), 0, fanOutTestMaxConcurrency, fanOutTestMaxConcurrency},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.max > 0 {
-				setViperInt(t, config.FlagMaxSeasonConcurrency, tc.max)
-			}
+			setViperInt(t, config.FlagDefaultSeasonConcurrency, tc.def)
+			setViperInt(t, config.FlagMaxSeasonConcurrency, tc.max)
 			p := newFanOutProbe(t, fanOutTestSeasons(), nil)
 			p.run(t, &model.SeasonsInput{SeasonConcurrency: tc.override})
 			require.NoError(t, p.env.GetWorkflowError())
