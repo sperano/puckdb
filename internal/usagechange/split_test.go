@@ -107,6 +107,21 @@ func TestGoalieKeptGames_GameWithoutLineupEndsARun(t *testing.T) {
 	assert.Equal(t, []int{0, 0, 0, 0, 0, 0}, d.missed)
 }
 
+func TestGoalieKeptGames_AbsenceEndingAtGameWithoutLineup(t *testing.T) {
+	// N…N ? N D: an absence run of DefaultAbsenceGames ended by a game
+	// without a box score is left out, and the game keeps its length.
+	cfg := DefaultConfig()
+	run := cfg.AbsenceGames
+	games := make([]usagefeature.GoalieClubGame, run+3)
+	for i := range games {
+		games[i].Lineup = i != run
+	}
+	games[run+2].Dressed = true
+	d := goalieKeptGames(games, cfg)
+	assert.Equal(t, []int{run, run + 1, run + 2}, d.kept)
+	assert.Equal(t, []int{DefaultAbsenceGames, 0, 0}, d.missed)
+}
+
 func TestDetect_ClubChangeStartsTheRecentWindow(t *testing.T) {
 	games := append(skaterSeries(1, 35, thirdLine), skaterSeries(36, 40, topLine)...)
 	s := seriesOf(40, games)
