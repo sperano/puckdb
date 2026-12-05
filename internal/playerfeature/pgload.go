@@ -15,7 +15,8 @@ import (
 // a concurrent import cannot give games and rows from two moments.
 var readSnapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 
-// Load reads the input of one season's features up to cutoff (a date).
+// Load reads the input of one season's features up to cutoff (a date), and
+// the season's input revision in the same database snapshot.
 func (s *PGStore) Load(ctx context.Context, season int, cutoff time.Time) (Input, error) {
 	in := Input{Season: season, Cutoff: dateOnly(cutoff)}
 	err := pgx.BeginTxFunc(ctx, s.pool, readSnapshot, func(tx pgx.Tx) error {
@@ -27,7 +28,10 @@ func (s *PGStore) Load(ctx context.Context, season int, cutoff time.Time) (Input
 		if in.Skaters, err = loadSkaters(ctx, q, season, in.Cutoff); err != nil {
 			return err
 		}
-		in.Goalies, err = loadGoalies(ctx, q, season, in.Cutoff)
+		if in.Goalies, err = loadGoalies(ctx, q, season, in.Cutoff); err != nil {
+			return err
+		}
+		in.Revision, _, err = inputRevision(ctx, q, season)
 		return err
 	})
 	if err != nil {

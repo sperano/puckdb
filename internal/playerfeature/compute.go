@@ -12,6 +12,7 @@ import (
 // after the cutoff, is an error (the input queries never return one). The
 // result does not depend on the order of the input slices.
 func Compute(in Input) (Features, error) {
+	revision := in.Revision
 	in, err := normalize(in)
 	if err != nil {
 		return Features{}, err
@@ -26,6 +27,7 @@ func Compute(in Input) (Features, error) {
 		Cutoff:             in.Cutoff,
 		CalculationVersion: CalculationVersion,
 		InputHash:          hash,
+		InputRevision:      revision,
 		Coverage:           coverage(in),
 		Skaters:            skaterLines(in, gameIndex),
 		Goalies:            goalieLines(in, gameIndex),

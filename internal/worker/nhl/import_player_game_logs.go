@@ -2,6 +2,7 @@ package nhl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -73,11 +74,15 @@ func (a *ImportActivities) ImportPlayerGameLogsBatch(ctx context.Context, input 
 		result.Origins.Record(origin)
 
 		updated, err := importPlayerGameLog(ctx, a.Queries, playerID, gameLog)
-		if err != nil {
-			return result, fmt.Errorf("import game log for player %d: %w", playerID, err)
-		}
 		result.GamesUpdated += updated
+		if err != nil {
+			err = fmt.Errorf("import game log for player %d: %w", playerID, err)
+			return result, errors.Join(err, a.markGameLogFeatureInputs(ctx, input, result))
+		}
 		result.PlayersProcessed++
+	}
+	if err := a.markGameLogFeatureInputs(ctx, input, result); err != nil {
+		return result, err
 	}
 
 	logger.Info("Imported player game logs batch",
@@ -88,6 +93,20 @@ func (a *ImportActivities) ImportPlayerGameLogsBatch(ctx context.Context, input 
 		"games", result.GamesUpdated)
 
 	return result, nil
+}
+
+// markGameLogFeatureInputs marks the season's player feature inputs changed
+// after a regular-season batch updated a game row (power-play points are a
+// feature input); playoff logs feed no feature.
+func (a *ImportActivities) markGameLogFeatureInputs(ctx context.Context, input ImportPlayerGameLogsBatchInput,
+	result *ImportPlayerGameLogsBatchResult) error {
+	if input.Playoffs || result.GamesUpdated == 0 {
+		return nil
+	}
+	if err := a.markFeatureInputs(ctx, input.Season.ID()); err != nil {
+		return fmt.Errorf("mark player feature inputs of season %d changed: %w", input.Season.ID(), err)
+	}
+	return nil
 }
 
 // importPlayerGameLog updates game stats for a single player from their game log.
@@ -137,4 +156,19 @@ func collectPlayerIDs(b *nhlapi.Boxscore, seen map[int64]struct{}) {
 			seen[int64(s.PlayerID)] = struct{}{}
 		}
 	}
+}
+
+// featureInputMarkTimeout bounds markFeatureInputs, which ignores the
+// activity's cancellation: a stalled database must not hold the activity
+// (and a worker shutdown) forever. The bump is a single-row write.
+const featureInputMarkTimeout = 30 * time.Second
+
+// markFeatureInputs bumps the season's player feature input revision. It
+// runs after rows were written, so it outlives the activity's cancellation
+// (a cancelled mark would leave the season's snapshot fresh over changed
+// rows), within featureInputMarkTimeout.
+func (a *ImportActivities) markFeatureInputs(ctx context.Context, season int) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), featureInputMarkTimeout)
+	defer cancel()
+	return a.FeatureInputs.BumpPlayerFeatureInputRevision(ctx, int32(season))
 }

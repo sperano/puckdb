@@ -55,6 +55,10 @@ type Options struct {
 	// Draft is the draft ranking read path the yahoo toolset's draft tools
 	// share with GraphQL and the CLI; required with the yahoo toolset.
 	Draft *draftrank.Service
+	// PlayerFeatures is the precomputed player feature read path
+	// (playerfeature.PGStore) of the nhl toolset's get_player_features;
+	// required with the nhl toolset.
+	PlayerFeatures PlayerFeatureReader
 	// NewsSources are the enabled news sources the news toolset's news
 	// coverage tool reports on; empty registers the tool with no sources,
 	// so it reports no rows.
@@ -75,6 +79,9 @@ func (o Options) validate() error {
 		if !slices.Contains(allToolsets, ts) {
 			return fmt.Errorf("unknown toolset %q (valid: %s)", ts, validToolsetNames())
 		}
+	}
+	if o.HasToolset(ToolsetNHL) && o.PlayerFeatures == nil {
+		return fmt.Errorf("the %s toolset needs a player feature reader", ToolsetNHL)
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Draft == nil {
 		return fmt.Errorf("the %s toolset needs a draft ranking service", ToolsetYahoo)

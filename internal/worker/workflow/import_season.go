@@ -48,8 +48,15 @@ type ImportNHLSeasonOptions struct {
 // each day and per playoff game's boxscore; NHL standings, club schedules,
 // season rosters and club stats reads are not counted.
 // Player game log imports are handled separately by ImportSeasonPlayerLogsV2Workflow.
+// A successful import then refreshes the season's player feature snapshot
+// (refreshPlayerFeatures; a failed refresh does not fail the import).
 func ImportNHLSeasonWorkflow(ctx workflow.Context, season nhl.SeasonInfo, opts ImportNHLSeasonOptions) (core.OriginCounts, error) {
-	return runSeasonDays(ctx, season, importSeasonDaysMode(opts))
+	counts, err := runSeasonDays(ctx, season, importSeasonDaysMode(opts))
+	if err != nil {
+		return nil, err
+	}
+	refreshPlayerFeatures(ctx, season.ID.ID())
+	return counts, nil
 }
 
 func importSeasonDaysMode(opts ImportNHLSeasonOptions) seasonDaysMode {

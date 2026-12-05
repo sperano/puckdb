@@ -104,6 +104,11 @@ func (a *ImportActivities) ImportDayIfChanged(ctx context.Context, input ImportD
 	}
 	imported, err := files.importDay(ctx, input.ImportDayInput)
 	result := ImportDayIfChangedResult{Origins: imported.Origins, SkippedRows: imported.SkippedRows}
+	// Even a failed import may have written some rows; the day is recorded
+	// only after the mark, so a failed mark imports and marks it again.
+	if markErr := a.markFeatureInputs(ctx, input.SeasonID); markErr != nil {
+		return result, errors.Join(err, fmt.Errorf("mark player feature inputs of %s changed: %w", dayLabel, markErr))
+	}
 	if err != nil {
 		return result, err
 	}

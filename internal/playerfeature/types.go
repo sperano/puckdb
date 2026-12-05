@@ -120,6 +120,11 @@ type Input struct {
 	Games   []Game
 	Skaters []SkaterGame
 	Goalies []GoalieGame
+	// Revision is the season's input revision read with the rows (see
+	// PGStore.MarkInputsChanged); not part of the input identity: a bump
+	// with unchanged rows gives the same hash, and the reused snapshot is
+	// fresh again.
+	Revision int64
 }
 
 // Coverage describes the regular-season games dated on or before the
@@ -182,7 +187,10 @@ type Features struct {
 	Cutoff             time.Time
 	CalculationVersion string
 	InputHash          string
-	Coverage           Coverage
-	Skaters            []SkaterLine // by player, then window order
-	Goalies            []GoalieLine // by player, then window order
+	// InputRevision is Input.Revision: the season's input revision the
+	// build read (a stored snapshot: the greatest any build of it read).
+	InputRevision int64
+	Coverage      Coverage
+	Skaters       []SkaterLine // by player, then window order
+	Goalies       []GoalieLine // by player, then window order
 }
