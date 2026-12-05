@@ -12,6 +12,10 @@
 // (start < t <= end), so a goal on a segment boundary counts for the segment
 // it ends.
 //
+// DeriveStrength splits the same segments by each club's strength (even,
+// power play, short-handed) for the usage features (internal/usagefeature);
+// nothing stores it.
+//
 // The derivation used to be one SQL statement per table; its interval
 // overlap join misled the planner into nested loops that cost seconds per
 // game. It runs here over the game's few hundred shift rows instead, with
@@ -128,6 +132,17 @@ func parseClock(clock string) (int32, bool) {
 // evenStrengthStints segments each period and returns every skater stint in
 // its even-strength segments.
 func evenStrengthStints(shifts []Shift) []stint {
+	byPeriod := shiftsByPeriod(shifts)
+	var stints []stint
+	for _, period := range slices.Sorted(maps.Keys(byPeriod)) {
+		stints = append(stints, periodStints(period, byPeriod[period])...)
+	}
+	return stints
+}
+
+// shiftsByPeriod parses the shifts' clocks and groups them by period,
+// dropping a shift with an unusable clock or no length.
+func shiftsByPeriod(shifts []Shift) map[int32][]timedShift {
 	byPeriod := map[int32][]timedShift{}
 	for _, s := range shifts {
 		start, okStart := parseClock(s.Start)
@@ -141,16 +156,13 @@ func evenStrengthStints(shifts []Shift) []stint {
 			end:   end,
 		})
 	}
-	var stints []stint
-	for _, period := range slices.Sorted(maps.Keys(byPeriod)) {
-		stints = append(stints, periodStints(period, byPeriod[period])...)
-	}
-	return stints
+	return byPeriod
 }
 
-// periodStints splits one period at every shift boundary and keeps the
-// skaters of the even-strength segments. Duplicate shifts count once.
-func periodStints(period int32, shifts []timedShift) []stint {
+// periodSegments splits one period at every shift boundary: segment i runs
+// from bounds[i] to bounds[i+1] with the players of segments[i]. Duplicate
+// shifts count once.
+func periodSegments(shifts []timedShift) ([]int32, [][]onIce) {
 	bounds := boundaries(shifts)
 	segments := make([][]onIce, len(bounds)-1)
 	for _, s := range shifts {
@@ -162,6 +174,12 @@ func periodStints(period int32, shifts []timedShift) []stint {
 			}
 		}
 	}
+	return bounds, segments
+}
+
+// periodStints keeps the skaters of one period's even-strength segments.
+func periodStints(period int32, shifts []timedShift) []stint {
+	bounds, segments := periodSegments(shifts)
 	var stints []stint
 	for i, players := range segments {
 		if !isEvenStrength(players) {
@@ -192,17 +210,7 @@ func boundaries(shifts []timedShift) []int32 {
 // isEvenStrength reports whether a segment has exactly two clubs, each with
 // one goalie and the same number of skaters within the even-strength range.
 func isEvenStrength(players []onIce) bool {
-	type strength struct{ skaters, goalies int }
-	byTeam := map[int64]strength{}
-	for _, p := range players {
-		s := byTeam[p.teamID]
-		if p.isSkater {
-			s.skaters++
-		} else {
-			s.goalies++
-		}
-		byTeam[p.teamID] = s
-	}
+	byTeam := clubCounts(players)
 	if len(byTeam) != clubsOnIce {
 		return false
 	}
