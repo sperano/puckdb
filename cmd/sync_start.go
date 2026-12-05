@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/config"
@@ -20,15 +19,21 @@ var errStillAlreadyRunning = errors.New("workflow still already running")
 // inputs, such as another season range, so it is waited for with wait and
 // this sync's run is started after it. r is active in state only from its
 // own trigger on and not while waiting, so an interrupt does not cancel a
-// run this sync did not start; the caller clears it once r is done.
+// run this sync did not start; the caller clears it once r is done. An
+// interrupt during the trigger waits for it (syncState.cancel), so the run
+// it starts is cancelled; one before the trigger or during the wait returns
+// errSyncNotStarted.
 func (r workflowRunner) start(ctx context.Context, state *syncState, wait func(context.Context) error) error {
 	for waits := 0; ; waits++ {
-		state.setActive(r.workflowType)
+		if !state.beginTrigger(r.workflowType) {
+			return errSyncNotStarted
+		}
 		started, err := r.trigger()
-		if !isWorkflowAlreadyRunning(err) {
+		alreadyRunning := isWorkflowAlreadyRunning(err)
+		state.endTrigger(r.workflowType, !alreadyRunning)
+		if !alreadyRunning {
 			return r.started(started, err)
 		}
-		state.clearActive(r.workflowType)
 		if waits == config.MaxAlreadyRunningWaits {
 			return fmt.Errorf("%s: %w after waiting for %d runs: %w",
 				r.workflowType, errStillAlreadyRunning, waits, err)
@@ -36,23 +41,12 @@ func (r workflowRunner) start(ctx context.Context, state *syncState, wait func(c
 		log.Warn().Str("workflow", r.workflowType.String()).
 			Msg("Workflow already running, waiting for that run before starting this sync's (an interrupt leaves it running)")
 		if err := wait(ctx); err != nil {
+			if ctx.Err() != nil {
+				return errSyncNotStarted
+			}
 			return err
 		}
 	}
-}
-
-// startRunners starts runners in order, each with the wait waitFor returns
-// for it. A runner not yet started is not active in state, so an interrupt
-// while an earlier one waits for another run cancels none of its siblings'
-// workflows, which another sync may have started.
-func startRunners(ctx context.Context, state *syncState, runners []workflowRunner,
-	waitFor func(workflowRunner) func(context.Context) error) error {
-	for _, r := range runners {
-		if err := r.start(ctx, state, waitFor(r)); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // started is start's outcome for a trigger not refused as already running.
@@ -66,19 +60,11 @@ func (r workflowRunner) started(started bool, err error) error {
 	return nil
 }
 
-// waitForOtherRun returns start's wait for r: it monitors the running
-// workflow on its own display on out until it ends. That run's failure is
-// not this sync's, so it is logged and the wait succeeds; only an interrupt
-// fails it.
-func (r workflowRunner) waitForOtherRun(out io.Writer) func(context.Context) error {
-	return func(ctx context.Context) error {
-		return r.waitForRun(ctx, out, defaultMonitorConfig())
-	}
-}
-
-func (r workflowRunner) waitForRun(ctx context.Context, out io.Writer, c monitorConfig) error {
-	sp := newThemedSpinner(out)
-	err := c.monitorWorkflow(ctx, sp, r.getStatus, r.workflowType)
+// waitForRun is start's wait for r: it monitors the running workflow on
+// view until it ends. That run's failure is not this sync's, so it is
+// logged and the wait succeeds; only an interrupt fails it.
+func (r workflowRunner) waitForRun(ctx context.Context, view progressView, c monitorConfig) error {
+	err := c.monitorWorkflow(ctx, view, r.getStatus, r.workflowType)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

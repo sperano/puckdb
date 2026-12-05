@@ -37,20 +37,24 @@ SELECT pg_advisory_xact_lock(hashtextextended('player-features:' || sqlc.arg(sea
 -- inserted is false when the same identity was stored before: its rows are
 -- already there and only last_seen_at moves. clock_timestamp(), not now():
 -- the store runs under LockPlayerFeatureSeason, and the transaction's start
--- can precede a store that committed while it waited.
+-- can precede a store that committed while it waited. A reused snapshot
+-- keeps the greatest input revision any build of it read: the rows were the
+-- same at that revision, so it is fresh up to there.
 INSERT INTO player_feature_snapshots (
     season, cutoff, calculation_version, input_hash, final_games, complete_games,
     partial_games, missing_games, unfinished_games, latest_game_date, skaters, goalies,
-    created_at, last_seen_at
+    created_at, last_seen_at, input_revision
 ) VALUES (
     sqlc.arg(season), sqlc.arg(cutoff), sqlc.arg(calculation_version), sqlc.arg(input_hash),
     sqlc.arg(final_games), sqlc.arg(complete_games), sqlc.arg(partial_games),
     sqlc.arg(missing_games), sqlc.arg(unfinished_games), sqlc.narg(latest_game_date),
-    sqlc.arg(skaters), sqlc.arg(goalies), clock_timestamp(), clock_timestamp()
+    sqlc.arg(skaters), sqlc.arg(goalies), clock_timestamp(), clock_timestamp(),
+    sqlc.arg(input_revision)
 )
 ON CONFLICT (season, cutoff, calculation_version, input_hash)
-DO UPDATE SET last_seen_at = clock_timestamp()
-RETURNING id, created_at, last_seen_at, (xmax = 0)::boolean AS inserted;
+DO UPDATE SET last_seen_at = clock_timestamp(),
+    input_revision = GREATEST(player_feature_snapshots.input_revision, EXCLUDED.input_revision)
+RETURNING id, created_at, last_seen_at, input_revision, (xmax = 0)::boolean AS inserted;
 
 -- name: CopyPlayerFeatureSkaterWindows :copyfrom
 INSERT INTO player_feature_skater_windows (
@@ -91,24 +95,50 @@ WHERE p.season = sqlc.arg(season)
 -- or rebuilt last (a reverted correction makes its older snapshot current).
 SELECT id, season, cutoff, calculation_version, input_hash, final_games, complete_games,
        partial_games, missing_games, unfinished_games, latest_game_date, skaters, goalies,
-       created_at, last_seen_at
+       created_at, last_seen_at, input_revision
 FROM player_feature_snapshots
 WHERE season = sqlc.arg(season)
 ORDER BY cutoff DESC, last_seen_at DESC, id
 LIMIT 1;
 
 -- name: ListPlayerFeatureSkaterWindows :many
+-- Every skater of the snapshot, or only sqlc.narg(player_ids) when given.
 SELECT player_id, game_window, team_id, games_played, first_game_date, last_game_date,
        toi_seconds, goals, assists, points, plus_minus, shots_on_goal, power_play_goals,
        power_play_points, hits, blocked_shots, penalty_minutes
 FROM player_feature_skater_windows
 WHERE snapshot_id = sqlc.arg(snapshot_id)
+  AND (sqlc.narg(player_ids)::bigint[] IS NULL OR player_id = ANY(sqlc.narg(player_ids)::bigint[]))
 ORDER BY player_id, game_window;
 
 -- name: ListPlayerFeatureGoalieWindows :many
+-- Every goalie of the snapshot, or only sqlc.narg(player_ids) when given.
 SELECT player_id, game_window, team_id, games_played, first_game_date, last_game_date,
        games_started, toi_seconds, shots_against, saves, goals_against, wins, losses,
        ot_losses, shutouts
 FROM player_feature_goalie_windows
 WHERE snapshot_id = sqlc.arg(snapshot_id)
+  AND (sqlc.narg(player_ids)::bigint[] IS NULL OR player_id = ANY(sqlc.narg(player_ids)::bigint[]))
 ORDER BY player_id, game_window;
+
+-- name: BumpPlayerFeatureInputRevision :exec
+-- Records that an import may have changed the season's feature inputs; run
+-- after the import's writes are committed (see migration 000044).
+INSERT INTO player_feature_input_revisions (season, revision, changed_at)
+VALUES (sqlc.arg(season), 1, clock_timestamp())
+ON CONFLICT (season) DO UPDATE
+SET revision = player_feature_input_revisions.revision + 1, changed_at = clock_timestamp();
+
+-- name: GetPlayerFeatureInputRevision :one
+-- The season's input revision and when it last moved; no row: never bumped.
+SELECT revision, changed_at FROM player_feature_input_revisions WHERE season = sqlc.arg(season);
+
+-- name: GetPlayerFeatureSeasonLastGameDate :one
+-- The date of the season's last regular-season game, scheduled or played;
+-- NULL when the season has none.
+SELECT max(game_date)::date AS last_game_date
+FROM games
+WHERE season = sqlc.arg(season) AND game_type = 'regular_season';
+
+-- name: HasPlayerFeatureSnapshot :one
+SELECT EXISTS (SELECT 1 FROM player_feature_snapshots WHERE season = sqlc.arg(season));

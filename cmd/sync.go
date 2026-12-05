@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,27 +41,35 @@ func cmdSync() *cobra.Command {
 		Long: `Trigger sync workflows via GraphQL API and monitor until completion.
 
 With no arguments, all steps run. Specify step names to run only those steps.
+Each step starts once the steps it needs (in brackets) succeeded, so
+independent steps run at once; a step that is not selected passes on its own
+prerequisites. A failed step skips only the steps that need it, and sync
+exits non-zero.
 
-Steps (in execution order):
+Steps:
   init                       Initialize franchises, seasons, league structure
   yahoo-players              Fetch Yahoo! players
   fetch-seasons              Download NHL schedules, boxscores, Yahoo! fantasy
-  extract-boxscore-players   Extract boxscore players to Redis
-  fetch-player-landings      Fetch player landing pages from NHL API
-  fetch-player-logs          Download player game logs
+  extract-boxscore-players   Extract boxscore players to Redis [fetch-seasons]
+  fetch-player-landings      Fetch player landing pages from NHL API [extract-boxscore-players]
+  fetch-player-logs          Download player game logs [extract-boxscore-players]
   process-players            Process players (download + import)
-  import-seasons             Import seasons into the database
-  import-player-logs         Import player game logs into the database
-  fetch-edge-stats           Download Edge tracking data from NHL API
-  import-edge-stats          Import Edge tracking data into the database
+                             [fetch-player-landings, yahoo-players, init]
+  import-seasons             Import seasons into the database [process-players, fetch-seasons, init]
+  import-player-logs         Import player game logs into the database [import-seasons, fetch-player-logs]
+  fetch-edge-stats           Download Edge tracking data from NHL API [init]
+  import-edge-stats          Import Edge tracking data into the database [process-players, fetch-edge-stats]
   refresh-news               Fetch player news and status sources, group reports into incidents
                              (--news-force ignores refresh schedules, --news-only picks sources)
+  refresh-draft-rankings     Recompute draft ranking snapshots [import-player-logs, refresh-news]
   fetch-assets               Cache image assets (player photos, team logos, etc.) to disk
+                             [process-players, import-seasons]
 
 Groups (expand to multiple steps):
   seasons                    fetch-seasons + import-seasons
   players                    yahoo-players + all player steps + import-player-logs
-  edge                       fetch-edge-stats + import-edge-stats`,
+  edge                       fetch-edge-stats + import-edge-stats
+  draft                      refresh-news + refresh-draft-rankings`,
 		ValidArgsFunction: func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 			// AllSyncSteps returns a copy, so appending cannot reach its list.
 			completions := config.AllSyncSteps()
@@ -141,25 +151,9 @@ func runSync(cmd *cobra.Command, args []string) error {
 	state := &syncState{client: client}
 	out := cmd.OutOrStdout()
 
-	// Polling uses a context detached from cmd.Context so that on the first
-	// SIGINT/SIGTERM — delivered as cancellation of the root signal context,
-	// see main.go and SignalContext — the workflow-cancel RPCs issued by
-	// state.cancel() complete before polling is released and runSync
-	// returns. A second signal force-quits: SignalContext restores the
-	// default signal disposition after the first. Unlike worker, sync has
-	// no local signal handler — this behavior depends on main wiring
-	// SignalContext through ExecuteContext; executed without that wired
-	// root, a signal falls back to Go's default disposition and kills the
-	// process without canceling remote workflows.
-	ctx, cancel := context.WithCancel(context.WithoutCancel(cmd.Context()))
-	defer cancel()
-
-	go watchSyncCancel(ctx, cmd.Context(), state.cancel, cancel)
-
-	if err := runParallelPhase(ctx, out, state, parallelSyncRunners(ctx, client, steps)); err != nil {
-		return err
-	}
-	if err := runSequentialPhase(ctx, out, state, sequentialSyncSteps(ctx, client), steps); err != nil {
+	if err := executeSync(cmd.Context(), out, state, func(ctx context.Context) []syncStep {
+		return syncSteps(ctx, client)
+	}, steps, defaultMonitorConfig()); err != nil {
 		return err
 	}
 
@@ -167,36 +161,27 @@ func runSync(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// runParallelPhase runs the parallel phase's runners: a single one with its
-// own display, several with a combined one.
-func runParallelPhase(ctx context.Context, out io.Writer, state *syncState, runners []workflowRunner) error {
-	switch len(runners) {
-	case 0:
-		return nil
-	case 1:
-		return runners[0].run(ctx, out, state)
-	default:
-		return runParallel(ctx, out, state, runners...)
-	}
-}
+// executeSync runs the enabled steps of the graph steps builds (runSyncGraph)
+// until they end or rootCtx is cancelled.
+//
+// Polling uses a context detached from rootCtx so that on the first
+// SIGINT/SIGTERM — delivered as cancellation of the root signal context,
+// see main.go and SignalContext — the workflow-cancel RPCs issued by
+// state.cancel() complete before polling is released and executeSync
+// returns. A second signal force-quits: SignalContext restores the default
+// signal disposition after the first. Unlike worker, sync has no local
+// signal handler — this behavior depends on main wiring SignalContext
+// through ExecuteContext; executed without that wired root, a signal falls
+// back to Go's default disposition and kills the process without canceling
+// remote workflows.
+func executeSync(rootCtx context.Context, out io.Writer, state *syncState,
+	steps func(context.Context) []syncStep, enabled map[string]bool, monitor monitorConfig) error {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(rootCtx))
+	defer cancel()
 
-// runSequentialPhase runs the enabled steps one after another, stopping at
-// the first failure.
-func runSequentialPhase(ctx context.Context, out io.Writer, state *syncState, seqSteps []syncStep, enabled map[string]bool) error {
-	for _, step := range seqSteps {
-		if !enabled[step.name] {
-			continue
-		}
-		runner := workflowRunner{
-			workflowType: step.wt,
-			trigger:      step.trigger,
-			getStatus:    step.getStatus,
-		}
-		if err := runner.run(ctx, out, state); err != nil {
-			return fmt.Errorf("%s failed: %w", step.label, err)
-		}
-	}
-	return nil
+	go watchSyncCancel(ctx, rootCtx, state.cancel, cancel)
+
+	return runSyncGraph(ctx, out, state, steps(ctx), enabled, monitor)
 }
 
 func validateExplicitSeasonBounds(cmd *cobra.Command) error {
@@ -291,82 +276,104 @@ func newThemedSpinner(out io.Writer) *spinner {
 	return sp
 }
 
-func (r workflowRunner) run(ctx context.Context, out io.Writer, state *syncState) error {
+// run starts r's workflow (waiting first for a run already going) and
+// monitors it to its end, each on a view slot returns.
+func (r workflowRunner) run(ctx context.Context, slot func() progressView, state *syncState, c monitorConfig) error {
 	defer state.clearActive(r.workflowType)
 
-	if err := r.start(ctx, state, r.waitForOtherRun(out)); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("workflow canceled by user")
+	wait := func(ctx context.Context) error { return r.waitForRun(ctx, slot(), c) }
+	if err := r.start(ctx, state, wait); err != nil {
+		if errors.Is(err, errSyncNotStarted) {
+			return err
+		}
+		if ctx.Err() != nil || errors.Is(err, errSyncInterrupted) {
+			return errSyncInterrupted
 		}
 		return fmt.Errorf("trigger workflow: %w", err)
 	}
 
-	sp := newThemedSpinner(out)
-	if err := monitorWorkflow(ctx, sp, r.getStatus, r.workflowType); err != nil {
+	if err := c.monitorWorkflow(ctx, slot(), r.getStatus, r.workflowType); err != nil {
 		if ctx.Err() != nil {
-			return fmt.Errorf("workflow canceled by user")
+			return errSyncInterrupted
 		}
 		return err
 	}
-
-	return nil
-}
-
-// runParallel runs multiple workflows concurrently with a combined progress display.
-func runParallel(ctx context.Context, out io.Writer, state *syncState, runners ...workflowRunner) error {
-	defer func() {
-		for _, r := range runners {
-			state.clearActive(r.workflowType)
-		}
-	}()
-
-	waitFor := func(r workflowRunner) func(context.Context) error { return r.waitForOtherRun(out) }
-	if err := startRunners(ctx, state, runners, waitFor); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("workflow canceled by user")
-		}
-		return fmt.Errorf("trigger workflow: %w", err)
-	}
-
-	sp := newThemedSpinner(out)
-
-	// Monitor all workflows
-	if err := monitorWorkflows(ctx, sp, runners); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("workflow canceled by user")
-		}
-		return err
-	}
-
 	return nil
 }
 
 // syncState tracks the current workflow(s) for signal handling
 type syncState struct {
-	client  *GraphQLClient
-	current []workflowType
-	mu      sync.Mutex
+	client     *GraphQLClient
+	current    []workflowType
+	canceling  bool // set by cancel: no workflow becomes active after it
+	triggering int  // start mutations in flight (beginTrigger to endTrigger)
+	mu         sync.Mutex
+	triggered  *sync.Cond // signalled when triggering drops; lazily made under mu
 }
 
-func (s *syncState) setActive(wt workflowType) {
+// beginTrigger marks wt active, so that an interrupt cancels it, and its
+// start mutation in flight, unless the interrupt already came: then it
+// returns false and wt must not start. Every true return is followed by
+// endTrigger once the mutation returned.
+func (s *syncState) beginTrigger(wt workflowType) bool {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.canceling {
+		return false
+	}
 	s.current = append(s.current, wt)
-	s.mu.Unlock()
+	s.triggering++
+	return true
+}
+
+// endTrigger ends the start mutation beginTrigger let through; wt stays
+// active unless keepActive is false (the start was refused because another
+// run is going, which an interrupt must leave alone). cancel waits for it,
+// so a run whose start was in flight at the interrupt is cancelled too.
+func (s *syncState) endTrigger(wt workflowType, keepActive bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.triggering--
+	if !keepActive {
+		s.removeActive(wt)
+	}
+	if s.triggered != nil {
+		s.triggered.Broadcast()
+	}
 }
 
 func (s *syncState) clearActive(wt workflowType) {
 	s.mu.Lock()
-	for i, w := range s.current {
-		if w == wt {
-			s.current = append(s.current[:i], s.current[i+1:]...)
-			break
-		}
-	}
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	s.removeActive(wt)
 }
 
+// removeActive drops one wt from current; s.mu must be held.
+func (s *syncState) removeActive(wt workflowType) {
+	if i := slices.Index(s.current, wt); i >= 0 {
+		s.current = slices.Delete(s.current, i, i+1)
+	}
+}
+
+// interrupted reports whether cancel was called.
+func (s *syncState) interrupted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.canceling
+}
+
+// cancel cancels every active workflow and lets no other start. It first
+// waits for the start mutations in flight: a cancel sent before the server
+// created the run would find nothing and leave it running.
 func (s *syncState) cancel() {
 	s.mu.Lock()
+	s.canceling = true
+	if s.triggered == nil {
+		s.triggered = sync.NewCond(&s.mu)
+	}
+	for s.triggering > 0 {
+		s.triggered.Wait()
+	}
 	active := make([]workflowType, len(s.current))
 	copy(active, s.current)
 	s.mu.Unlock()

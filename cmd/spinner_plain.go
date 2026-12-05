@@ -67,9 +67,11 @@ func (s *spinner) flushPlain() {
 	s.writePlainLocked(s.plain.now())
 }
 
+// writePlainLocked writes the message unless it is empty (a display with
+// nothing running) or the last one written.
 func (s *spinner) writePlainLocked(now time.Time) {
 	text := plainText(s.message)
-	if text == s.plain.last {
+	if text == s.plain.last || text == "" {
 		return
 	}
 	_, _ = fmt.Fprintln(s.writer, text)

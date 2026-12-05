@@ -89,6 +89,7 @@ func (s *PGStore) Store(ctx context.Context, f Features) (BuildResult, error) {
 		}); err != nil {
 			return fmt.Errorf("prune snapshots: %w", err)
 		}
+		f.InputRevision = row.InputRevision
 		result = BuildResult{Inserted: row.Inserted, Snapshot: Snapshot{
 			ID: row.ID.String(), CreatedAt: row.CreatedAt.Time, LastSeenAt: row.LastSeenAt.Time, Features: f,
 		}}
@@ -109,6 +110,7 @@ func upsertParams(f Features) sqlcdb.UpsertPlayerFeatureSnapshotParams {
 		PartialGames: int32(c.PartialGames), MissingGames: int32(c.MissingGames),
 		UnfinishedGames: int32(c.UnfinishedGames), LatestGameDate: pgDate(c.LatestGameDate),
 		Skaters: int32(distinctPlayers(len(f.Skaters))), Goalies: int32(distinctPlayers(len(f.Goalies))),
+		InputRevision: f.InputRevision,
 	}
 }
 
