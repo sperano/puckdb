@@ -18,15 +18,20 @@ import (
 // playerLogsFixtureSeason.
 const refreshTestSeasonID = 20232024
 
-// expectRefresh expects one RefreshPlayerFeatures of refreshTestSeasonID
-// returning err (nil: a built snapshot).
-func expectRefresh(env *testsuite.TestWorkflowEnvironment, err error) {
+// expectRefresh expects one RefreshPlayerFeatures and one RefreshUsageAlerts
+// of refreshTestSeasonID, returning featureErr and alertErr (nil: a built
+// snapshot).
+func expectRefresh(env *testsuite.TestWorkflowEnvironment, featureErr, alertErr error) {
 	var fa *playerfeatures.Activities
-	env.OnActivity(fa.RefreshPlayerFeatures, mock.Anything, playerfeatures.RefreshInput{Season: refreshTestSeasonID}).
-		Return(playerfeatures.RefreshResult{Outcome: "built", Cutoff: "2023-10-12"}, err).Once()
+	in := playerfeatures.RefreshInput{Season: refreshTestSeasonID}
+	env.OnActivity(fa.RefreshPlayerFeatures, mock.Anything, in).
+		Return(playerfeatures.RefreshResult{Outcome: "built", Cutoff: "2023-10-12"}, featureErr).Once()
+	env.OnActivity(fa.RefreshUsageAlerts, mock.Anything, in).
+		Return(playerfeatures.AlertRefreshResult{Outcome: "built", Cutoff: "2023-10-12"}, alertErr).Once()
 }
 
-// countRefreshes counts the RefreshPlayerFeatures calls.
+// countRefreshes counts the RefreshPlayerFeatures and RefreshUsageAlerts
+// calls.
 func countRefreshes(env *testsuite.TestWorkflowEnvironment) *int {
 	var calls int
 	var fa *playerfeatures.Activities
@@ -34,6 +39,11 @@ func countRefreshes(env *testsuite.TestWorkflowEnvironment) *int {
 		func(context.Context, playerfeatures.RefreshInput) (playerfeatures.RefreshResult, error) {
 			calls++
 			return playerfeatures.RefreshResult{}, nil
+		}).Maybe()
+	env.OnActivity(fa.RefreshUsageAlerts, mock.Anything, mock.Anything).Return(
+		func(context.Context, playerfeatures.RefreshInput) (playerfeatures.AlertRefreshResult, error) {
+			calls++
+			return playerfeatures.AlertRefreshResult{}, nil
 		}).Maybe()
 	return &calls
 }
@@ -49,7 +59,7 @@ func importSeasonDays(t *testing.T, dayErr error) *testsuite.TestWorkflowEnviron
 
 func TestImportNHLSeasonWorkflow_RefreshesPlayerFeaturesAfterTheImport(t *testing.T) {
 	env := importSeasonDays(t, nil)
-	expectRefresh(env, nil)
+	expectRefresh(env, nil, nil)
 
 	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
 
@@ -59,7 +69,17 @@ func TestImportNHLSeasonWorkflow_RefreshesPlayerFeaturesAfterTheImport(t *testin
 
 func TestImportNHLSeasonWorkflow_FailedRefreshDoesNotFailTheImport(t *testing.T) {
 	env := importSeasonDays(t, nil)
-	expectRefresh(env, temporal.NewNonRetryableApplicationError("refresh failed", "test", nil))
+	expectRefresh(env, temporal.NewNonRetryableApplicationError("refresh failed", "test", nil), nil)
+
+	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t) // the usage alerts refresh still ran
+}
+
+func TestImportNHLSeasonWorkflow_FailedAlertRefreshDoesNotFailTheImport(t *testing.T) {
+	env := importSeasonDays(t, nil)
+	expectRefresh(env, nil, temporal.NewNonRetryableApplicationError("alerts failed", "test", nil))
 
 	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
 
@@ -80,7 +100,7 @@ func TestImportNHLSeasonWorkflow_FailedImportRefreshesNothing(t *testing.T) {
 func TestImportSeasonPlayerLogsV2_RefreshesPlayerFeaturesAfterRegularLogs(t *testing.T) {
 	env := newImportSeasonPlayerLogsV2Env(t)
 	recordImportedPlayers(env)
-	expectRefresh(env, nil)
+	expectRefresh(env, nil, nil)
 
 	env.ExecuteWorkflow(ImportSeasonPlayerLogsV2Workflow,
 		ImportSeasonPlayerLogsInput{Season: playerLogsFixtureSeason(), PlayerIDs: []int64{1, 2}})

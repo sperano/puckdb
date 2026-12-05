@@ -152,11 +152,12 @@ func TestRegisteredActivitiesAreScheduled(t *testing.T) {
 }
 
 // TestPlayerFeatureRefreshRunsOnTheTasksQueue: the NHL season and player log
-// imports schedule RefreshPlayerFeatures on their own queue, puckdb-tasks, so
-// only the tasks worker may register it.
+// imports schedule RefreshPlayerFeatures and RefreshUsageAlerts on their own
+// queue, puckdb-tasks, so only the tasks worker may register them.
 func TestPlayerFeatureRefreshRunsOnTheTasksQueue(t *testing.T) {
-	const refresh = "RefreshPlayerFeatures"
-	for queue, registered := range registeredWorkerActivities() {
-		assert.Equal(t, queue == temporal.QueueTasks, slices.Contains(registered, refresh), queue)
+	for _, refresh := range []string{"RefreshPlayerFeatures", "RefreshUsageAlerts"} {
+		for queue, registered := range registeredWorkerActivities() {
+			assert.Equal(t, queue == temporal.QueueTasks, slices.Contains(registered, refresh), "%s on %s", refresh, queue)
+		}
 	}
 }

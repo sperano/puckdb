@@ -85,7 +85,7 @@ func (s *PGStore) Read(ctx context.Context, req ReadRequest) (ReadResult, error)
 	err = pgx.BeginTxFunc(ctx, s.pool, readSnapshot, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
 		var err error
-		if result.CurrentRevision, result.InputsChangedAt, err = inputRevision(ctx, q, req.Season); err != nil {
+		if result.CurrentRevision, result.InputsChangedAt, err = ReadInputRevision(ctx, q, req.Season); err != nil {
 			return err
 		}
 		row, err := q.GetLatestPlayerFeatureSnapshot(ctx, int32(req.Season))
@@ -97,7 +97,7 @@ func (s *PGStore) Read(ctx context.Context, req ReadRequest) (ReadResult, error)
 			return fmt.Errorf("latest snapshot: %w", err)
 		}
 		result.Snapshot = snapshotFromRow(row)
-		result.Freshness = freshness(row.InputRevision, result.CurrentRevision)
+		result.Freshness = FreshnessOf(row.InputRevision, result.CurrentRevision)
 		return readLines(ctx, q, row.ID, req.PlayerIDs, &result.Snapshot.Features)
 	})
 	if err != nil {

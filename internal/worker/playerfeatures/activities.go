@@ -1,6 +1,7 @@
-// Package playerfeatures holds the Temporal activity that refreshes a
-// season's player feature snapshot (internal/playerfeature) after an
-// import changed its inputs.
+// Package playerfeatures holds the Temporal activities that refresh a
+// season's precomputed analytics after an import changed its inputs: the
+// player feature snapshot (internal/playerfeature) and the player change
+// radar's usage alerts (internal/usagealert).
 package playerfeatures
 
 import (
@@ -16,9 +17,10 @@ type Refresher interface {
 	Refresh(ctx context.Context, season int, today time.Time) (playerfeature.RefreshResult, error)
 }
 
-// Activities are the player feature activities.
+// Activities are the player feature and usage alert activities.
 type Activities struct {
-	Store Refresher
+	Store  Refresher
+	Alerts AlertRefresher
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -45,11 +47,7 @@ type RefreshResult struct {
 // when the season is selected (playerfeature.PGStore.Refresh). Repeating it,
 // as a Temporal retry does, reuses the snapshot of unchanged inputs.
 func (a *Activities) RefreshPlayerFeatures(ctx context.Context, in RefreshInput) (RefreshResult, error) {
-	now := time.Now
-	if a.Now != nil {
-		now = a.Now
-	}
-	refreshed, err := a.Store.Refresh(ctx, in.Season, now().UTC())
+	refreshed, err := a.Store.Refresh(ctx, in.Season, a.today())
 	if err != nil {
 		return RefreshResult{}, err
 	}
@@ -64,4 +62,12 @@ func (a *Activities) RefreshPlayerFeatures(ctx context.Context, in RefreshInput)
 		"outcome", string(result.Outcome), "cutoff", result.Cutoff, "input_revision", result.InputRevision,
 		"coverage_complete", result.CoverageComplete)
 	return result, nil
+}
+
+// today is the clock's time in UTC.
+func (a *Activities) today() time.Time {
+	if a.Now != nil {
+		return a.Now().UTC()
+	}
+	return time.Now().UTC()
 }
