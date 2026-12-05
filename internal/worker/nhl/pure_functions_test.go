@@ -363,6 +363,10 @@ func (nilClubStatsUpserter) GetSeasonTeamAbbrevs(_ context.Context, _ int32) ([]
 	return nil, nil
 }
 
+func (nilClubStatsUpserter) EnsurePlayerExistsBatch(_ context.Context, _ []sqlcdb.EnsurePlayerExistsBatchParams) *sqlcdb.EnsurePlayerExistsBatchBatchResults {
+	panic("EnsurePlayerExistsBatch called unexpectedly")
+}
+
 func (nilClubStatsUpserter) UpsertClubSkaterStatsBatch(_ context.Context, _ []sqlcdb.UpsertClubSkaterStatsBatchParams) *sqlcdb.UpsertClubSkaterStatsBatchBatchResults {
 	panic("UpsertClubSkaterStatsBatch called unexpectedly")
 }

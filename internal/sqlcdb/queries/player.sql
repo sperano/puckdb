@@ -263,7 +263,7 @@ UPDATE players SET yahoo_id = NULL WHERE yahoo_id = $1 AND id != $2;
 -- name: EnsurePlayerExistsBatch :batchexec
 -- Create stub player records for players not yet in the database.
 -- Uses DO NOTHING to avoid overwriting existing player data.
--- Called before season roster import to satisfy the FK constraint.
+-- Called before the season roster and club stats imports to satisfy the FK constraint.
 INSERT INTO players (
     id, first_name, last_name, first_name_normalized, last_name_normalized,
     position, shoots_catches, headshot_url,

@@ -3,8 +3,10 @@ package nhl
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	nhlapi "github.com/sperano/nhl-api-go/nhl"
+	"github.com/sperano/puckdb/internal/matching"
 	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/worker/shared"
@@ -50,6 +52,10 @@ func (a *SeasonsActivities) importClubStats(ctx context.Context, queries ClubSta
 				return fmt.Errorf("read club stats cache for %s game type %d: %w", team.Abbrev, gameType, err)
 			}
 
+			if err := ensureClubStatsPlayersExist(ctx, queries, stats, team.Abbrev); err != nil {
+				return fmt.Errorf("ensure players for %s game type %d: %w", team.Abbrev, gameType, err)
+			}
+
 			if err := importClubSkaterStats(ctx, queries, stats, team, season.ID(), gameType); err != nil {
 				return fmt.Errorf("import skater stats for %s game type %d: %w", team.Abbrev, gameType, err)
 			}
@@ -68,6 +74,46 @@ func (a *SeasonsActivities) importClubStats(ctx context.Context, queries ClubSta
 		"skaters", totalSkaters,
 		"goalies", totalGoalies)
 	return nil
+}
+
+// ensureClubStatsPlayersExist creates stub player records for the club stats'
+// skaters and goalies not yet in the players table. The season import runs
+// before its days' boxscores, and a player who played for the club but is on
+// no current NHL roster (sent down, waived, released) is created by neither the
+// roster import nor an earlier boxscore, so his stats rows would violate the
+// players foreign key. Existing players are left untouched; the player landing
+// import fills in the details later.
+func ensureClubStatsPlayersExist(ctx context.Context, queries ClubStatsUpserter, stats *nhlapi.ClubStats, teamAbbrev string) error {
+	params := make([]sqlcdb.EnsurePlayerExistsBatchParams, 0, len(stats.Skaters)+len(stats.Goalies))
+	for _, s := range stats.Skaters {
+		params = append(params, clubStatsPlayerStub(s.PlayerID, s.FirstName, s.LastName, s.Position, s.Headshot))
+	}
+	for _, g := range stats.Goalies {
+		params = append(params, clubStatsPlayerStub(g.PlayerID, g.FirstName, g.LastName, nhlapi.PositionGoalie, g.Headshot))
+	}
+	if len(params) == 0 {
+		return nil
+	}
+	return shared.ExecBatch(queries.EnsurePlayerExistsBatch(ctx, params), func(i int) string {
+		return fmt.Sprintf("ensure player %d (%s)", params[i].ID, teamAbbrev)
+	})
+}
+
+// clubStatsPlayerStub is the stub player row for one club stats entry, which
+// carries only the player's names, position and headshot.
+func clubStatsPlayerStub(id nhlapi.PlayerID, first, last nhlapi.LocalizedString,
+	position nhlapi.Position, headshot string) sqlcdb.EnsurePlayerExistsBatchParams {
+	firstName := strings.TrimSpace(first.Default)
+	lastName := strings.TrimSpace(last.Default)
+	return sqlcdb.EnsurePlayerExistsBatchParams{
+		ID:                  int64(id),
+		FirstName:           firstName,
+		LastName:            lastName,
+		FirstNameNormalized: matching.NormalizeName(firstName),
+		LastNameNormalized:  matching.NormalizeName(lastName),
+		Position:            sqlcdb.NullPlayerPosition{PlayerPosition: sqlcdb.PlayerPosition(position), Valid: position.IsValid()},
+		HeadshotURL:         strings.TrimSpace(headshot),
+	}
 }
 
 func importClubSkaterStats(
