@@ -336,3 +336,30 @@ func TestRead_ServesTheGreatestInputRevisionOverALaterStore(t *testing.T) {
 	assert.Equal(t, newer.ID, got.Snapshot.ID)
 	assert.Equal(t, int64(6), got.Snapshot.InputRevision)
 }
+
+func TestStore_RetentionKeepsTheGreatestInputRevisionAtOneCutoff(t *testing.T) {
+	pool := pgtest.Open(t, alertTables...)
+	store := NewPGStore(pool)
+	const newerRevision, olderRevision = 6, 5
+	newer := storeReport(t, store, breakComparisons()[:1], newerRevision)
+	// RetainedSnapshotsPerSeason builds of older data at the same cutoff,
+	// each with its own content, all seen after newer.
+	var olderIDs []string
+	for i := range RetainedSnapshotsPerSeason {
+		c := comparison(riser, usagechange.MetricTOIPerGame, usagechange.CategoryUsage, float64(i+2), day(20))
+		olderIDs = append(olderIDs, storeReport(t, store, []usagechange.Comparison{c}, olderRevision).ID)
+	}
+
+	assert.Equal(t, RetainedSnapshotsPerSeason, countSnapshots(t, pool))
+	var kept []string
+	rows, err := pool.Query(context.Background(), `SELECT id::text FROM usage_alert_snapshots ORDER BY id`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var id string
+		require.NoError(t, rows.Scan(&id))
+		kept = append(kept, id)
+	}
+	require.NoError(t, rows.Err())
+	assert.Contains(t, kept, newer.ID, "the greatest input revision outranks later-seen builds")
+	assert.NotContains(t, kept, olderIDs[0], "the first-seen build of older data is pruned")
+}

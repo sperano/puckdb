@@ -242,3 +242,22 @@ func TestFromReport_GoaliesCountApart(t *testing.T) {
 	}, set.Players[0].Metrics)
 	assert.True(t, set.Coverage.LatestGameDate.IsZero(), "no games: no latest date")
 }
+
+func TestFromReport_EqualZBreaksTiesByRoleBeforeMetric(t *testing.T) {
+	const player, z = int64(5), 3.0
+	skater := comparison(player, usagechange.MetricPowerPlayPointsPerGame, usagechange.CategoryProduction, z, day(20))
+	goalie := comparison(player, usagechange.MetricShotsAgainstPer60, usagechange.CategoryProduction, -z, day(20))
+	goalie.Role = usagechange.RoleGoalie
+	r := usagechange.Report{
+		Season: testSeason, Cutoff: day(20), CalculationVersion: usagefeature.CalculationVersion,
+		DetectionVersion: usagechange.DetectionVersion, Comparisons: []usagechange.Comparison{skater, goalie},
+	}
+
+	set, err := FromReport(r, nil, 0)
+	require.NoError(t, err)
+
+	require.Len(t, set.Alerts, 2)
+	assert.Equal(t, []usagechange.Role{usagechange.RoleGoalie, usagechange.RoleSkater},
+		[]usagechange.Role{set.Alerts[0].Role, set.Alerts[1].Role},
+		"same category, |Z| and player: goalie before skater though the skater's metric sorts first")
+}
