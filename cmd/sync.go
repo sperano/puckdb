@@ -283,6 +283,9 @@ func (r workflowRunner) run(ctx context.Context, slot func() progressView, state
 
 	wait := func(ctx context.Context) error { return r.waitForRun(ctx, slot(), c) }
 	if err := r.start(ctx, state, wait); err != nil {
+		if errors.Is(err, errSyncNotStarted) {
+			return err
+		}
 		if ctx.Err() != nil || errors.Is(err, errSyncInterrupted) {
 			return errSyncInterrupted
 		}

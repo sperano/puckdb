@@ -300,7 +300,8 @@ func TestExecuteSync_InterruptCancelsEveryRunningStep(t *testing.T) {
 }
 
 // An interrupt while a step waits for a run of its workflow that this sync
-// did not start leaves that run alone.
+// did not start leaves that run alone, and reports the step as not
+// started: its own run never was.
 func TestExecuteSync_InterruptLeavesAWaitedForRunAlone(t *testing.T) {
 	captureLog(t)
 	recorder := &cancelRecorder{}
@@ -320,9 +321,10 @@ func TestExecuteSync_InterruptLeavesAWaitedForRunAlone(t *testing.T) {
 		},
 	}}
 	state := &syncState{client: NewGraphQLClient(srv.URL)}
+	var out bytes.Buffer
 	errc := make(chan error, 1)
 	go func() {
-		errc <- executeSync(rootCtx, io.Discard, state, func(context.Context) []syncStep { return steps },
+		errc <- executeSync(rootCtx, &out, state, func(context.Context) []syncStep { return steps },
 			enable("a"), testMonitorConfig())
 	}()
 
@@ -333,7 +335,9 @@ func TestExecuteSync_InterruptLeavesAWaitedForRunAlone(t *testing.T) {
 	}
 	interrupt()
 
-	require.EqualError(t, <-errc, "canceled, sync interrupted: a")
+	require.EqualError(t, <-errc, "not started, sync interrupted: a")
+	assert.Contains(t, out.String(), "⊘ a step not started")
+	assert.NotContains(t, out.String(), "canceled")
 	assert.Empty(t, recorder.requests(), "no cancel mutation for a run this sync did not start")
 }
 

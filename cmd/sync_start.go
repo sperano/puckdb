@@ -21,11 +21,12 @@ var errStillAlreadyRunning = errors.New("workflow still already running")
 // own trigger on and not while waiting, so an interrupt does not cancel a
 // run this sync did not start; the caller clears it once r is done. An
 // interrupt during the trigger waits for it (syncState.cancel), so the run
-// it starts is cancelled.
+// it starts is cancelled; one before the trigger or during the wait returns
+// errSyncNotStarted.
 func (r workflowRunner) start(ctx context.Context, state *syncState, wait func(context.Context) error) error {
 	for waits := 0; ; waits++ {
 		if !state.beginTrigger(r.workflowType) {
-			return errSyncInterrupted
+			return errSyncNotStarted
 		}
 		started, err := r.trigger()
 		alreadyRunning := isWorkflowAlreadyRunning(err)
@@ -40,6 +41,9 @@ func (r workflowRunner) start(ctx context.Context, state *syncState, wait func(c
 		log.Warn().Str("workflow", r.workflowType.String()).
 			Msg("Workflow already running, waiting for that run before starting this sync's (an interrupt leaves it running)")
 		if err := wait(ctx); err != nil {
+			if ctx.Err() != nil {
+				return errSyncNotStarted
+			}
 			return err
 		}
 	}

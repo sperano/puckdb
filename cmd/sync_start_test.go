@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +11,6 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/graph"
@@ -102,13 +102,36 @@ func TestWorkflowRunnerStart_StillAlreadyRunningAfterTheWaitsFails(t *testing.T)
 	assert.Empty(t, state.current)
 }
 
-func TestWorkflowRunnerStart_InterruptedWaitFails(t *testing.T) {
+// An interrupt during the wait for another run reports the step as not
+// started: its own run never was.
+func TestWorkflowRunnerStart_InterruptedWaitIsNotStarted(t *testing.T) {
+	captureLog(t)
 	trigger, calls := triggerResults(t, alreadyRunningError())
+	ctx, interrupt := context.WithCancel(t.Context())
+	wait := func(ctx context.Context) error {
+		interrupt()
+		return ctx.Err()
+	}
+	state := &syncState{}
+
+	err := workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger}.start(ctx, state, wait)
+
+	require.ErrorIs(t, err, errSyncNotStarted)
+	assert.Equal(t, 1, *calls)
+	assert.Empty(t, state.current)
+}
+
+// A wait failing while the sync is not interrupted fails the step with
+// the wait's error.
+func TestWorkflowRunnerStart_WaitErrorFails(t *testing.T) {
+	trigger, calls := triggerResults(t, alreadyRunningError())
+	waitErr := errors.New("status unavailable")
 
 	state, _, err := startRunner(t, workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger},
-		func(context.Context) error { return context.Canceled })
+		func(context.Context) error { return waitErr })
 
-	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, waitErr)
+	assert.NotErrorIs(t, err, errSyncNotStarted)
 	assert.Equal(t, 1, *calls)
 	assert.Empty(t, state.current)
 }
@@ -158,7 +181,7 @@ func TestWorkflowRunnerStart_AfterInterruptStartsNothing(t *testing.T) {
 
 	err := workflowRunner{workflowType: workflowImportSeasons, trigger: trigger}.start(t.Context(), state, noWait(t))
 
-	require.ErrorIs(t, err, errSyncInterrupted)
+	require.ErrorIs(t, err, errSyncNotStarted)
 	assert.Zero(t, *calls)
 	assert.Empty(t, state.current)
 }
@@ -176,22 +199,19 @@ func TestWorkflowRunnerStart_InterruptDuringTheWaitStartsNothing(t *testing.T) {
 
 	err := workflowRunner{workflowType: workflowFetchSeasons, trigger: trigger}.start(t.Context(), state, wait)
 
-	require.ErrorIs(t, err, errSyncInterrupted)
+	require.ErrorIs(t, err, errSyncNotStarted)
 	assert.Equal(t, 1, *calls)
 	assert.Empty(t, state.current)
 }
 
 // cancelTransport answers every request as a successful cancel mutation,
-// recording "cancel" and closing arrived on the first.
+// recording "cancel".
 type cancelTransport struct {
-	record  func(string)
-	arrived chan struct{}
-	once    sync.Once
+	record func(string)
 }
 
 func (c *cancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	c.record("cancel")
-	c.once.Do(func() { close(c.arrived) })
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -199,12 +219,6 @@ func (c *cancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		Request:    req,
 	}, nil
 }
-
-// startInFlightBound is how long, in synctest's fake time, the in-flight
-// start below lets a cancel mutation arrive before returning. Fake time
-// advances only once every goroutine is blocked, so the bound never cuts
-// a cancel that is on its way.
-const startInFlightBound = time.Minute
 
 // An interrupt while a start mutation is in flight waits for it before
 // sending the cancel mutations: sent earlier, the cancel would find no run
@@ -218,9 +232,8 @@ func TestSyncStateCancel_WaitsForAStartInFlight(t *testing.T) {
 			defer mu.Unlock()
 			events = append(events, event)
 		}
-		transport := &cancelTransport{record: record, arrived: make(chan struct{})}
 		client := NewGraphQLClient("http://puckdb.invalid")
-		client.httpClient.Transport = transport
+		client.httpClient.Transport = &cancelTransport{record: record}
 		state := &syncState{client: client}
 		inFlight := make(chan struct{})
 		canceled := make(chan struct{})
@@ -231,10 +244,9 @@ func TestSyncStateCancel_WaitsForAStartInFlight(t *testing.T) {
 		}()
 		trigger := func() (bool, error) {
 			close(inFlight)
-			select {
-			case <-transport.arrived:
-			case <-time.After(startInFlightBound):
-			}
+			// Returns once the interrupt is blocked: waiting for this start,
+			// or, were it not to wait, having sent its cancel mutation.
+			synctest.Wait()
 			record("started")
 			return true, nil
 		}

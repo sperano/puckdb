@@ -22,9 +22,14 @@ const (
 	stepCanceled // ended by the interrupt
 )
 
-// errSyncInterrupted is the error of a step the interrupt ended, or kept
-// from starting once the cancellation began.
+// errSyncInterrupted is the error of a step whose own run the interrupt
+// ended.
 var errSyncInterrupted = errors.New("workflow canceled by user")
+
+// errSyncNotStarted is the error of a step the interrupt kept from starting
+// its own run: it reached its start once the cancellation began, or was
+// still waiting for another run of its workflow.
+var errSyncNotStarted = errors.New("workflow not started, sync interrupted")
 
 // effectiveDeps returns, for every step, the indexes of the enabled steps it
 // waits for: its deps, a disabled dep replaced by that dep's own, so a
@@ -171,6 +176,12 @@ func (g *syncGraph) finish(r stepResult) {
 	step := g.steps[r.index]
 	if r.err == nil {
 		g.states[r.index] = stepSucceeded
+		return
+	}
+	if errors.Is(r.err, errSyncNotStarted) {
+		// Its own run never started: reported with the steps not dispatched.
+		g.states[r.index] = stepPending
+		g.board.Println("⊘ " + step.label + " not started")
 		return
 	}
 	if errors.Is(r.err, errSyncInterrupted) {
