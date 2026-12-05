@@ -771,11 +771,13 @@ func (s *ImportStandingsSuite) TestWithStandings_CallsBatch() {
 type ImportPlayerGameLogsBatchSuite struct {
 	suite.Suite
 	testsuite.WorkflowTestSuite
-	env *testsuite.TestActivityEnvironment
+	env   *testsuite.TestActivityEnvironment
+	marks *fakeFeatureInputs
 }
 
 func (s *ImportPlayerGameLogsBatchSuite) SetupTest() {
 	s.env = s.NewTestActivityEnvironment()
+	s.marks = &fakeFeatureInputs{}
 }
 
 func TestImportPlayerGameLogsBatchSuite(t *testing.T) {
@@ -786,9 +788,10 @@ func (s *ImportPlayerGameLogsBatchSuite) TestEmptyPlayerIDs_ReturnsEmpty() {
 	mem := store.NewMemStorage()
 	q := &MockQueries{}
 	act := &ImportActivities{
-		Storage:  mem,
-		GobCache: newImportTestGobCache(),
-		Queries:  q,
+		Storage:       mem,
+		GobCache:      newImportTestGobCache(),
+		Queries:       q,
+		FeatureInputs: s.marks,
 	}
 	s.env.RegisterActivity(act.ImportPlayerGameLogsBatch)
 
@@ -809,9 +812,10 @@ func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithNoFile_IsSkipped() {
 	mem := store.NewMemStorage()
 	q := &MockQueries{}
 	act := &ImportActivities{
-		Storage:  mem,
-		GobCache: newImportTestGobCache(),
-		Queries:  q,
+		Storage:       mem,
+		GobCache:      newImportTestGobCache(),
+		Queries:       q,
+		FeatureInputs: s.marks,
 	}
 	s.env.RegisterActivity(act.ImportPlayerGameLogsBatch)
 
@@ -850,9 +854,10 @@ func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithZeroStatEntries_Processed
 	s.Require().NoError(mem.Write(context.Background(), res.Path(), data))
 
 	act := &ImportActivities{
-		Storage:  mem,
-		GobCache: newImportTestGobCache(),
-		Queries:  q,
+		Storage:       mem,
+		GobCache:      newImportTestGobCache(),
+		Queries:       q,
+		FeatureInputs: s.marks,
 	}
 	s.env.RegisterActivity(act.ImportPlayerGameLogsBatch)
 
@@ -867,6 +872,7 @@ func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithZeroStatEntries_Processed
 	s.Require().NoError(future.Get(&result))
 	s.Equal(1, result.PlayersProcessed)
 	s.Equal(0, result.GamesUpdated)
+	s.Empty(s.marks.seasons, "no updated row, no feature input changed")
 }
 
 func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithPPP_UpdatesCalled() {
@@ -895,9 +901,10 @@ func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithPPP_UpdatesCalled() {
 	q.On("UpdateSkaterGameLogStats", mock.Anything, mock.AnythingOfType("sqlcdb.UpdateSkaterGameLogStatsParams")).Return(nil)
 
 	act := &ImportActivities{
-		Storage:  mem,
-		GobCache: newImportTestGobCache(),
-		Queries:  q,
+		Storage:       mem,
+		GobCache:      newImportTestGobCache(),
+		Queries:       q,
+		FeatureInputs: s.marks,
 	}
 	s.env.RegisterActivity(act.ImportPlayerGameLogsBatch)
 
@@ -912,7 +919,78 @@ func (s *ImportPlayerGameLogsBatchSuite) TestPlayerWithPPP_UpdatesCalled() {
 	s.Require().NoError(future.Get(&result))
 	s.Equal(1, result.PlayersProcessed)
 	s.Equal(1, result.GamesUpdated)
+	s.Equal([]int32{20232024}, s.marks.seasons, "power-play points are a feature input")
 	q.AssertExpectations(s.T())
+}
+
+// seedPPPGameLog caches a game log of playerID with power-play points in
+// one game, regular-season or playoff.
+func (s *ImportPlayerGameLogsBatchSuite) seedPPPGameLog(mem *store.MemStorage, playerID int64, gameType nhlapi.GameType) {
+	season := nhlapi.NewSeason(2023)
+	data, err := json.Marshal(&nhlapi.PlayerGameLog{
+		Season: season, GameType: gameType,
+		GameLog: []nhlapi.GameLog{{GameID: nhlapi.GameID(2024020001), HomeRoadFlag: nhlapi.HomeRoadHome, PowerPlayPoints: 1}},
+	})
+	s.Require().NoError(err)
+	res := resource.PlayerGameLog{PlayerID: nhlapi.NewPlayerID(playerID), Season: season, GameType: gameType}
+	s.Require().NoError(mem.Write(context.Background(), res.Path(), data))
+}
+
+func (s *ImportPlayerGameLogsBatchSuite) runBatch(q *MockQueries, mem *store.MemStorage,
+	input ImportPlayerGameLogsBatchInput) error {
+	act := &ImportActivities{Storage: mem, GobCache: newImportTestGobCache(), Queries: q, FeatureInputs: s.marks}
+	s.env.RegisterActivity(act.ImportPlayerGameLogsBatch)
+	_, err := s.env.ExecuteActivity(act.ImportPlayerGameLogsBatch, input)
+	return err
+}
+
+func (s *ImportPlayerGameLogsBatchSuite) TestPlayoffUpdates_DoNotMarkFeatureInputs() {
+	mem := store.NewMemStorage()
+	const playerID = int64(8478402)
+	s.seedPPPGameLog(mem, playerID, nhlapi.GameTypePlayoffs)
+	q := &MockQueries{}
+	q.On("UpdateSkaterGameLogStats", mock.Anything, mock.AnythingOfType("sqlcdb.UpdateSkaterGameLogStatsParams")).Return(nil).Once()
+
+	err := s.runBatch(q, mem, ImportPlayerGameLogsBatchInput{
+		Season: nhlapi.NewSeason(2023), PlayerIDs: []int64{playerID}, Playoffs: true,
+	})
+
+	s.Require().NoError(err)
+	s.Empty(s.marks.seasons, "playoff games feed no player feature")
+	q.AssertExpectations(s.T())
+}
+
+func (s *ImportPlayerGameLogsBatchSuite) TestFailedUpdate_StillMarksTheRowsWrittenBefore() {
+	mem := store.NewMemStorage()
+	const first, second = int64(8478402), int64(8477934)
+	s.seedPPPGameLog(mem, first, nhlapi.GameTypeRegularSeason)
+	s.seedPPPGameLog(mem, second, nhlapi.GameTypeRegularSeason)
+	q := &MockQueries{}
+	q.On("UpdateSkaterGameLogStats", mock.Anything, mock.MatchedBy(func(p sqlcdb.UpdateSkaterGameLogStatsParams) bool {
+		return p.PlayerID == first
+	})).Return(nil).Once()
+	q.On("UpdateSkaterGameLogStats", mock.Anything, mock.MatchedBy(func(p sqlcdb.UpdateSkaterGameLogStatsParams) bool {
+		return p.PlayerID == second
+	})).Return(errors.New("db failure")).Once()
+
+	err := s.runBatch(q, mem, ImportPlayerGameLogsBatchInput{Season: nhlapi.NewSeason(2023), PlayerIDs: []int64{first, second}})
+
+	s.Require().ErrorContains(err, "import game log for player 8477934: db failure")
+	s.Equal([]int32{20232024}, s.marks.seasons)
+	q.AssertExpectations(s.T())
+}
+
+func (s *ImportPlayerGameLogsBatchSuite) TestFailedFeatureMark_FailsTheBatch() {
+	mem := store.NewMemStorage()
+	const playerID = int64(8478402)
+	s.seedPPPGameLog(mem, playerID, nhlapi.GameTypeRegularSeason)
+	s.marks.err = errors.New("revision down")
+	q := &MockQueries{}
+	q.On("UpdateSkaterGameLogStats", mock.Anything, mock.AnythingOfType("sqlcdb.UpdateSkaterGameLogStatsParams")).Return(nil).Once()
+
+	err := s.runBatch(q, mem, ImportPlayerGameLogsBatchInput{Season: nhlapi.NewSeason(2023), PlayerIDs: []int64{playerID}})
+
+	s.Require().ErrorContains(err, "mark player feature inputs of season 20232024 changed: revision down")
 }
 
 // =============================================================================

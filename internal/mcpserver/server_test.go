@@ -13,6 +13,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/fixtures/draftfixtures"
+	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -91,6 +92,8 @@ var expectedNHLTools = []string{
 	"get_team_season_summary",
 	// Team schedule (1)
 	"get_team_schedule",
+	// Precomputed player features (1)
+	playerFeaturesToolName,
 }
 
 // expectedYahooTools lists every tool the yahoo toolset registers.
@@ -157,7 +160,9 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			names := registeredToolNames(t, Options{Toolsets: tt.toolsets, Draft: emptyDraftService()})
+			names := registeredToolNames(t, Options{
+				Toolsets: tt.toolsets, Draft: emptyDraftService(), PlayerFeatures: capturingFeatureReader{},
+			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
 		})
 	}
@@ -183,10 +188,14 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{"espn"}})
 	require.ErrorContains(t, err, `unknown toolset "espn"`)
 
-	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}})
+	features := capturingFeatureReader{}
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features})
 	require.ErrorContains(t, err, "the yahoo toolset needs a draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}})
+	require.EqualError(t, err, "the nhl toolset needs a player feature reader")
+
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features})
 	require.NoError(t, err, "the nhl toolset alone needs no draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNews}})
@@ -264,10 +273,22 @@ func (noRows) RawValues() [][]byte                          { return nil }
 func (noRows) Conn() *pgx.Conn                              { return nil }
 func (noRows) TypeMap() *pgtype.Map                         { return nil }
 
+// capturingFeatureReader records each player feature read in db, as the
+// store's boundary receives it, and answers that the season has no
+// snapshot.
+type capturingFeatureReader struct {
+	db *capturingDB
+}
+
+func (r capturingFeatureReader) Read(_ context.Context, req playerfeature.ReadRequest) (playerfeature.ReadResult, error) {
+	r.db.record("player feature read", []any{int32(req.Season), req.PlayerIDs})
+	return playerfeature.ReadResult{Season: req.Season, Freshness: playerfeature.FreshnessUnavailable}, nil
+}
+
 // nhlTestServer registers the nhl toolset over db.
 func nhlTestServer(db *capturingDB) *server.MCPServer {
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(db))
+	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db})
 	return srv
 }
 
@@ -282,38 +303,40 @@ func callNHLTool(t *testing.T, name string, args map[string]any) (*mcp.CallToolR
 
 // validNHLArgs holds a valid value for every argument an nhl tool takes.
 var validNHLArgs = map[string]any{
-	"season":               float64(testSeasonID),
-	"game_id":              float64(2025020001),
-	"team_id":              float64(8),
-	playerIDArg:            float64(matchedPlayerID),
-	yahooIDArg:             float64(matchedYahooID),
-	playerNameArg:          "Suzuki",
-	"limit":                float64(5),
-	"round":                float64(1),
-	"period":               float64(2),
-	"date":                 "2025-10-08",
-	"start_date":           "2025-10-01",
-	"end_date":             "2025-10-31",
-	"abbrev":               "MTL",
-	"position":             "C",
-	"birth_country":        "CAN",
-	"birth_city":           "Montr%al",
-	"birth_state_province": "Quebec",
-	"game_type":            "regular_season",
-	seasonSortByArg:        "points",
-	edgeGroupArg:           edgeGroupSkater,
-	edgeMetricArg:          "top_speed",
-	edgeMinGamesArg:        float64(1),
-	"type_desc_keys":       []any{"goal"},
-	recentFormAsOfArg:      "2025-10-31",
-	recentFormDaysArg:      float64(14),
-	"game_ids":             []any{float64(2025020001)},
-	trophyArg:              "Hart Memorial Trophy",
-	thresholdStatArg:       "points",
-	"min_value":            float64(80),
-	"min_seasons":          float64(3),
-	"from_season":          float64(20012002),
-	"to_season":            float64(20242025),
+	"season":                float64(testSeasonID),
+	"game_id":               float64(2025020001),
+	"team_id":               float64(8),
+	playerIDArg:             float64(matchedPlayerID),
+	yahooIDArg:              float64(matchedYahooID),
+	playerNameArg:           "Suzuki",
+	"limit":                 float64(5),
+	"round":                 float64(1),
+	"period":                float64(2),
+	"date":                  "2025-10-08",
+	"start_date":            "2025-10-01",
+	"end_date":              "2025-10-31",
+	"abbrev":                "MTL",
+	"position":              "C",
+	"birth_country":         "CAN",
+	"birth_city":            "Montr%al",
+	"birth_state_province":  "Quebec",
+	"game_type":             "regular_season",
+	seasonSortByArg:         "points",
+	edgeGroupArg:            edgeGroupSkater,
+	edgeMetricArg:           "top_speed",
+	edgeMinGamesArg:         float64(1),
+	"type_desc_keys":        []any{"goal"},
+	recentFormAsOfArg:       "2025-10-31",
+	recentFormDaysArg:       float64(14),
+	"game_ids":              []any{float64(2025020001)},
+	trophyArg:               "Hart Memorial Trophy",
+	thresholdStatArg:        "points",
+	"min_value":             float64(80),
+	"min_seasons":           float64(3),
+	"from_season":           float64(20012002),
+	"to_season":             float64(20242025),
+	"player_ids":            []any{float64(matchedPlayerID)},
+	playerFeaturesWindowArg: "last5",
 }
 
 // nhlArgOverrides replace validNHLArgs values for tools that accept

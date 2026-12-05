@@ -1784,6 +1784,12 @@ type PlayerFeatureGoalieWindow struct {
 	Shutouts      int32       `json:"shutouts"`
 }
 
+type PlayerFeatureInputRevision struct {
+	Season    int32              `json:"season"`
+	Revision  int64              `json:"revision"`
+	ChangedAt pgtype.Timestamptz `json:"changed_at"`
+}
+
 type PlayerFeatureSkaterWindow struct {
 	SnapshotID      pgtype.UUID `json:"snapshot_id"`
 	PlayerID        int64       `json:"player_id"`
@@ -1821,6 +1827,7 @@ type PlayerFeatureSnapshot struct {
 	Goalies            int32              `json:"goalies"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	LastSeenAt         pgtype.Timestamptz `json:"last_seen_at"`
+	InputRevision      int64              `json:"input_revision"`
 }
 
 type PlayerSeasonTotal struct {

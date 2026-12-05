@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/puckdb/internal/database"
 	"github.com/sperano/puckdb/internal/mcpserver"
 	"github.com/sperano/puckdb/internal/news"
+	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 
 	mcpserversdk "github.com/mark3labs/mcp-go/server"
@@ -241,6 +242,7 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 		return err
 	}
 	opts.Draft = newDraftService(pool)
+	opts.PlayerFeatures = playerfeature.NewPGStore(pool)
 	if opts.HasToolset(mcpserver.ToolsetNews) {
 		sources, err := news.LoadSources(viper.GetString(config.FlagNewsSourcesFile))
 		if err != nil {
