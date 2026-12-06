@@ -91,6 +91,8 @@ type Resolver struct {
 	// ReplayFantasy serves the replay's fantasy-team night view, scoped by
 	// the caller's Yahoo team links; nil when there is no database.
 	ReplayFantasy ReplayFantasyReader
+	// Documentary serves league-scoped season stories for linked users.
+	Documentary DocumentaryReader
 	// SimReports builds strategy lab batch reports; nil when there is no
 	// database.
 	SimReports SimExperimentReporter
