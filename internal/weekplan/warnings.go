@@ -103,7 +103,11 @@ func (in inputs) warnings(r *Report) []Warning {
 
 // scheduleWarnings flags games the window may miss or misplace.
 func (r *Report) scheduleWarnings(add func(code, format string, args ...any)) {
-	if n := len(r.Schedule.MissingClubs); n > 0 && (r.ScheduledThrough.IsZero() || r.To.After(r.ScheduledThrough)) {
+	switch n := len(r.Schedule.MissingClubs); {
+	case n == 0:
+	case r.ScheduledThrough.IsZero():
+		add(WarnScheduleMissing, "%d NHL clubs have no cached schedule and no regular-season game is imported for the season: their games are missing", n)
+	case r.To.After(r.ScheduledThrough):
 		add(WarnScheduleMissing, "%d NHL clubs have no cached schedule: their games after %s (the last imported game day) are missing",
 			n, dateText(r.ScheduledThrough))
 	}

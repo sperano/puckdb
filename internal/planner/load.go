@@ -68,8 +68,9 @@ type TeamWeek struct {
 }
 
 // LoadTeamWeek reads one team's constraints, roster, games and adds for a
-// window. The games are the roster clubs' games in the cached schedules
-// (mergeGames), so a window past the last imported day has them too. A
+// window. The games are the roster clubs' and req.ExtraClubs' games in the
+// cached schedules (mergeGames), so a window past the last imported day has
+// them too. A
 // league whose rules block planning still loads, so the caller can show the
 // issues; AvailableStarts refuses it.
 func LoadTeamWeek(ctx context.Context, q Queries, schedules ScheduleSource, req TeamWeekRequest) (TeamWeek, error) {

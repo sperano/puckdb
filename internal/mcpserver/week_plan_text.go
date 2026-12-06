@@ -218,7 +218,7 @@ func totalsLine(totals []planner.CategoryTotal) string {
 }
 
 // deltaLine prints each category's change, marked better or worse by the
-// category's direction.
+// category's direction; a change that prints as zero carries neither.
 func deltaLine(deltas []planner.CategoryDelta) string {
 	parts := make([]string, 0, len(deltas))
 	for _, d := range deltas {
@@ -230,12 +230,14 @@ func deltaLine(deltas []planner.CategoryDelta) string {
 		if isRatioCategory(d.StatID) {
 			decimals = weekPlanRatioDecimals
 		}
+		if roundsToZero(d.Delta, decimals) {
+			parts = append(parts, d.Abbr+" "+signed(0, decimals))
+			continue
+		}
 		part := d.Abbr + " " + signed(d.Delta, decimals)
-		switch better := d.Delta > 0 == (d.Direction != draft.LowerIsBetter); {
-		case d.Delta == 0:
-		case better:
+		if d.Delta > 0 == (d.Direction != draft.LowerIsBetter) {
 			part += " (better)"
-		default:
+		} else {
 			part += " (worse)"
 		}
 		parts = append(parts, part)
@@ -260,6 +262,13 @@ func signed(value float64, decimals int) string {
 		return "+" + text
 	}
 	return text
+}
+
+// roundsToZero reports whether value prints as zero at decimals, so a
+// change too small to show carries no better or worse marker.
+func roundsToZero(value float64, decimals int) bool {
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(value, 'f', decimals, 64), 64)
+	return err == nil && rounded == 0
 }
 
 // dateCell prints a fantasy day, "" when unknown.

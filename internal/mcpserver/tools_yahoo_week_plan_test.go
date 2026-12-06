@@ -296,6 +296,26 @@ func TestWeekPlanTextMarksDeltasByDirection(t *testing.T) {
 	assert.Equal(t, "G -0.50 (worse), GAA -0.013 (better), GAA +0.250 (worse), W 0.00", deltaLine(deltas))
 }
 
+func TestWeekPlanTextLeavesNoMarkerOnADeltaThatPrintsAsZero(t *testing.T) {
+	deltas := []planner.CategoryDelta{
+		{Abbr: "G", Direction: draft.HigherIsBetter, Delta: 0.004, Defined: true},
+		{Abbr: "A", Direction: draft.HigherIsBetter, Delta: -0.004, Defined: true},
+		{StatID: planStatGAA, Abbr: "GAA", Direction: draft.LowerIsBetter, Delta: -0.0004, Defined: true},
+		{StatID: planStatGAA, Abbr: "GAA", Direction: draft.LowerIsBetter, Delta: 0.0005, Defined: true},
+	}
+
+	assert.Equal(t, "G 0.00, A 0.00, GAA 0.000, GAA +0.001 (worse)", deltaLine(deltas))
+}
+
+func TestWeekPlanTextOfAnAddWithoutADrop(t *testing.T) {
+	report := plannedReport()
+	report.Plans[0].Plan.Moves[0].DropYahooPlayerID = 0
+
+	text := weekPlanText(report, weekPlanTeamName)
+
+	assert.Contains(t, text, "moves:\n- 2026-12-09 add Goalie Streamer [Yahoo 21; G; MTL; healthy; uncertainty 0.38]: the add starts 1 (G 0.25, GAA 2.500)\ncategory deltas:")
+}
+
 func TestAddsRemainingOfAStatedBudget(t *testing.T) {
 	assert.Equal(t, "2", addsRemaining(planner.AddBudget{Remaining: 2, Limited: true}))
 }

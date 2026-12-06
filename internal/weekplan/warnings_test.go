@@ -93,6 +93,16 @@ func TestMissingSchedulesNeedNoWarningWithinTheImportedDays(t *testing.T) {
 	assert.Empty(t, in.warnings(r))
 }
 
+func TestMissingSchedulesWithNoImportedGameSayNoGameIsImported(t *testing.T) {
+	in, r := freshInputs(t)
+	r.Schedule.MissingClubs = []int64{10, 20}
+	r.ScheduledThrough = time.Time{}
+
+	assert.Equal(t, []Warning{
+		{WarnScheduleMissing, "2 NHL clubs have no cached schedule and no regular-season game is imported for the season: their games are missing"},
+	}, in.warnings(r))
+}
+
 func TestTruncateCutsLongMessages(t *testing.T) {
 	long := strings.Repeat("é", MaxWarningRunes+1)
 

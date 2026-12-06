@@ -11,8 +11,8 @@ import (
 	"github.com/sperano/nhl-api-go/nhl"
 )
 
-// ScheduleCoverage says which roster clubs' games came from a cached
-// schedule.
+// ScheduleCoverage says which roster and extra clubs' games came from a
+// cached schedule.
 type ScheduleCoverage struct {
 	// MissingClubs lists the roster's and the extra NHL clubs (ascending IDs) with no
 	// cached schedule or no season_teams row for the season: their games

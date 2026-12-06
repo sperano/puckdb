@@ -1,6 +1,7 @@
 package weekplan
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -214,6 +215,7 @@ func TestValidateRejectsBadBounds(t *testing.T) {
 		{"adds above the search bound", Request{MaxAdds: planner.MaxSearchAdds + 1}, "invalid plan request: max adds 5 is outside 0..4"},
 		{"negative carry", Request{CarryGames: -0.5}, "invalid plan request: carry games -0.5 is outside 0..82"},
 		{"carry above a season", Request{CarryGames: MaxCarryGames + 1}, "invalid plan request: carry games 83 is outside 0..82"},
+		{"carry not a number", Request{CarryGames: math.NaN()}, "invalid plan request: carry games NaN is outside 0..82"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

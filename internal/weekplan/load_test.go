@@ -38,6 +38,9 @@ var (
 	planNow = time.Date(2026, 12, 7, 8, 0, 0, 0, pacific)
 )
 
+// quarterUncertainty is the quarter player's projection interval fraction.
+const quarterUncertainty = 0.375
+
 // fakeRankings serves one read, or err.
 type fakeRankings struct {
 	read  draftrank.Read
@@ -82,8 +85,13 @@ func servedRanking() *fakeRankings {
 
 func scenarioProjections() fakeProjections {
 	return fakeProjections{projectionID: {Players: []projection.PlayerProjection{
-		nhlProjection(8101, 1), nhlProjection(8102, 1), nhlProjection(8201, 0.5), nhlProjection(8202, 0.25), nhlProjection(8204, 1),
+		nhlProjection(8101, 1), nhlProjection(8102, 1), nhlProjection(8201, 0.5), uncertain(nhlProjection(8202, 0.25), quarterUncertainty), nhlProjection(8204, 1),
 	}}}
+}
+
+func uncertain(p projection.PlayerProjection, fraction float64) projection.PlayerProjection {
+	p.Uncertainty = fraction
+	return p
 }
 
 func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
@@ -132,6 +140,22 @@ VALUES ($1, 2026, $2, 465, $3, $4, $5, '{C}', $6, $7)`, testLeagueKey, testLeagu
 		(1, 20262027, 'regular_season', '2026-12-07', '2026-12-08T01:00:00Z', 'OK', 10, 11),
 		(2, 20262027, 'regular_season', '2026-12-07', '2026-12-08T01:00:00Z', 'OK', 20, 21),
 		(3, 20262027, 'regular_season', '2026-12-08', '2026-12-09T01:00:00Z', 'OK', 30, 31)`)
+	seedSeasonTeams(t, pool)
+}
+
+// seedSeasonTeams gives clubs 10 and 30 their abbreviations; club 20 has
+// none. The rows are deleted at cleanup: other packages delete seasons,
+// which season_teams rows would block.
+func seedSeasonTeams(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	t.Cleanup(func() {
+		exec(t, pool, `DELETE FROM season_teams WHERE season = 20262027`)
+		exec(t, pool, `DELETE FROM seasons WHERE id = 20262027`)
+	})
+	exec(t, pool, `INSERT INTO seasons (id, standings_start, standings_end) VALUES (20262027, '2026-10-07', '2027-04-15')
+		ON CONFLICT (id) DO NOTHING`)
+	exec(t, pool, `INSERT INTO season_teams (season, team_id, full_name, abbrev, division_name, division_abbrev) VALUES
+		(20262027, 10, 'Toronto', 'TOR', 'Atlantic', 'A'), (20262027, 30, 'Boston', 'BOS', 'Atlantic', 'A')`)
 }
 
 func openPlanDB(t *testing.T) (*pgxpool.Pool, *sqlcdb.Queries) {
@@ -171,10 +195,12 @@ func TestPlanRanksOneLeaguesPlansEndToEnd(t *testing.T) {
 	assert.Greater(t, report.Plans[0].Gain, report.Plans[1].Gain)
 	assert.InDelta(t, 0.5, report.Plans[1].Deltas[0].Delta, 1e-9)
 	assert.Equal(t, []moveSummary{{Day: day(12, 7), Add: halfID}}, summarize(report.Plans[1].Plan))
-	assert.Equal(t, Player{Name: "Kay Keeper", EligiblePositions: []string{"C"}, Availability: planner.AvailableHealthy,
+	assert.Equal(t, Player{Name: "Kay Keeper", Team: "TOR", EligiblePositions: []string{"C"}, Availability: planner.AvailableHealthy,
 		Projected: true, OnRoster: true}, report.Players[keeperID])
-	assert.Equal(t, Player{Name: "Quinn Quarter", EligiblePositions: []string{"C"}, Availability: planner.AvailableDayToDay,
-		Projected: true}, report.Players[quarterID])
+	assert.Equal(t, Player{Name: "Quinn Quarter", Team: "BOS", EligiblePositions: []string{"C"}, Availability: planner.AvailableDayToDay,
+		Projected: true, Uncertainty: quarterUncertainty}, report.Players[quarterID])
+	assert.Equal(t, Player{Name: "Hal Half", EligiblePositions: []string{"C"}, Availability: planner.AvailableHealthy,
+		Projected: true}, report.Players[halfID], "club 20 has no season_teams row: no abbreviation")
 	assert.Contains(t, report.Assumptions, waiverAssumption)
 	assert.Equal(t, []Warning{
 		{WarnRankingIssue, "NEWS_SOURCE_STALE: news source x was stale"},

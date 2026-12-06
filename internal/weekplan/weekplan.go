@@ -90,7 +90,8 @@ type Report struct {
 	Now                      time.Time
 	From, To                 time.Time
 	// Blocking lists the league rules the planner cannot plan with; when it
-	// is not empty there is no plan and the fields below it are empty.
+	// is not empty there is no plan: only the identity, the window and
+	// Issues are set, every field below Issues is empty.
 	Blocking []planner.RuleIssue
 	// Issues are the non-blocking rules the planner could not read.
 	Issues     []planner.RuleIssue
