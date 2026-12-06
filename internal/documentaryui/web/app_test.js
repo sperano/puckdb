@@ -58,6 +58,24 @@ test("only the latest story load can update the page or report an error", async 
   await assert.rejects(latest, /current/);
 });
 
+test("a stale non-abort failure is ignored", async () => {
+  const pending = new Map();
+  const applied = [];
+  const load = latestOnly((id) => new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+  }),
+    (story) => applied.push(story));
+
+  const stale = load("stale");
+  const current = load("current");
+  pending.get("stale").reject(new Error("stale failure"));
+  await stale;
+  assert.deepEqual(applied, []);
+
+  pending.get("current").reject(new Error("current failure"));
+  await assert.rejects(current, { name: "Error", message: "current failure" });
+});
+
 test("imported names are escaped before HTML rendering", () => {
   assert.equal(escapeHTML('<img src=x onerror="bad">'), "&lt;img src=x onerror=&quot;bad&quot;&gt;");
 });
