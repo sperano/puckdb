@@ -25,7 +25,7 @@ require (
 	github.com/prometheus/client_model v0.6.3
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/rs/zerolog v1.35.1
-	github.com/sperano/nhl-api-go v0.0.0-20260926210731-71e3d0b803ce
+	github.com/sperano/nhl-api-go v0.0.0-20261206070242-5f47a53b1639
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
