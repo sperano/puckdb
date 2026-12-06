@@ -1,0 +1,47 @@
+# simbatch-baselines.yaml — a strategy lab batch of the three baseline
+# policies: every season x seed x draft rotation x variant is one pool.
+#
+#   ./puckdb sim batch create --config examples/simbatch-baselines.yaml
+#   ./puckdb sim batch status <batch-id>
+#   ./puckdb sim batch cancel <batch-id>
+#   ./puckdb sim batch resume <batch-id>
+#
+# 2 seasons x 2 seeds x 3 rotations (every arm drafts from every position)
+# x 2 variants = 24 pools, at most 2 at once. Baselines cost nothing; with
+# LLM arms the budget reserves maxCostUsdPerRun per running pool and
+# skips the runs it cannot reserve. See wiki
+# puckdb/simulation-experiments.md.
+name: baselines-lineup-autopilot
+seasons: [20232024, 20242025]
+seeds: [1, 2]
+budget:
+  maxCostUsd: 1
+  maxCostUsdPerRun: 0.5
+  maxConcurrentRuns: 2
+  maxAttemptsPerRun: 2
+pool:
+  categories: [G, A, +/-, PIM, PPP, SOG, W, GA, GAA]
+  rosterPositions:
+    - {slot: C,    count: 2}
+    - {slot: LW,   count: 2}
+    - {slot: RW,   count: 2}
+    - {slot: D,    count: 3}
+    - {slot: Util, count: 1}
+    - {slot: G,    count: 2}
+    - {slot: BN,   count: 6}
+    - {slot: IR,   count: 3}
+  waiverDays: 2
+  draftRounds: 16
+  maxSeasonDays: 30
+arms:
+  - name: best-available
+    agent: {provider: baseline, model: best-available, strategy: Hold the best prior-season players.}
+  - name: streamer
+    agent: {provider: baseline, model: streamer, strategy: Stream the free agent with the most games this week.}
+  - name: punt-goalies
+    agent: {provider: baseline, model: punt-goalies, strategy: Skaters only; concede W and GAA.}
+variants:
+  - name: agent-lineups
+  - name: autopilot-weekly
+    lineupMode: autopilot
+    turnCadence: weekly

@@ -187,6 +187,15 @@ type PoolConfig struct {
 	// keeps the prompts and tool lists of a pool without them, byte for
 	// byte.
 	ResearchTools bool `json:"research_tools,omitempty"`
+
+	// Seed — sim_pools.seed, set only on a pool an experiment batch
+	// created (experiment_activity.go). Nil: the draft order and every
+	// daily processing order are shuffled from SideEffect-recorded
+	// seeds. Set: the draft order is the agents' stored draft_position
+	// and each day's processing order derives from the seed and the
+	// day's offset in the window (seededOrder), so the pool's orders are
+	// a function of its configuration.
+	Seed *int64 `json:"seed,omitempty"`
 }
 
 // Autopilot reports whether the pool's lineups are set by the lineup

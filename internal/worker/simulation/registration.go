@@ -82,3 +82,26 @@ func activityRegistrations(acts *Activities) []activityRegistration {
 		{activityNameSetAutopilotLineups, acts.SetAutopilotLineups},
 	}
 }
+
+// RegisterExperimentBatchWorkflow pins the experiment batch workflow's
+// serialized name.
+func RegisterExperimentBatchWorkflow(w worker.Worker) {
+	w.RegisterWorkflowWithOptions(SimExperimentBatchWorkflow, workflow.RegisterOptions{Name: SimExperimentBatchWorkflowName})
+}
+
+// RegisterExperimentActivities pins every experiment batch activity's
+// serialized name.
+func RegisterExperimentActivities(w worker.Worker, acts *ExperimentActivities) {
+	for _, registration := range experimentActivityRegistrations(acts) {
+		w.RegisterActivityWithOptions(registration.fn, activity.RegisterOptions{Name: registration.name})
+	}
+}
+
+func experimentActivityRegistrations(acts *ExperimentActivities) []activityRegistration {
+	return []activityRegistration{
+		{activityNameLoadExperimentPlan, acts.LoadExperimentPlan},
+		{activityNameStartExperimentAttempt, acts.StartExperimentAttempt},
+		{activityNameFinishExperimentAttempt, acts.FinishExperimentAttempt},
+		{activityNameFinishExperimentBatch, acts.FinishExperimentBatch},
+	}
+}

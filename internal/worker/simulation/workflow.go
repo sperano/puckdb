@@ -355,9 +355,13 @@ func runDraftPhase(
 	// runs fn once and records the result in event history; replay
 	// reads it back instead of re-running fn, so the shuffle is
 	// deterministic.
+	// A seeded (experiment) pool keeps the order its agents were created
+	// with: LoadPoolState lists them by their stored draft_position.
 	round1 := append([]int32(nil), state.AgentIDs...)
-	if err := shuffleAgents(ctx, round1, "draft-order"); err != nil {
-		return false, err
+	if state.PoolConfig.Seed == nil {
+		if err := shuffleAgents(ctx, round1, "draft-order"); err != nil {
+			return false, err
+		}
 	}
 	// Persist the shuffled order to sim_agents.draft_position so the
 	// API/CLI can show "currently picking" without querying the workflow.
@@ -728,7 +732,9 @@ func runAgentTurns(ctx workflow.Context, state *simState, simDate pgtype.Date, f
 	// as Phase 1. The "kind" string differentiates this seed in the
 	// event history from the draft-order one.
 	order := append([]int32(nil), state.AgentIDs...)
-	if err := shuffleAgents(ctx, order, "daily-agent-order"); err != nil {
+	if seed := state.PoolConfig.Seed; seed != nil {
+		seededOrder(order, *seed, daysElapsed(state.SeasonStartDate, simDate))
+	} else if err := shuffleAgents(ctx, order, "daily-agent-order"); err != nil {
 		return false, err
 	}
 

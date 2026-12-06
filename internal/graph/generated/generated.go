@@ -37,6 +37,7 @@ type ResolverRoot interface {
 	ReplayGap() ReplayGapResolver
 	ReplayIssue() ReplayIssueResolver
 	ReplayPeriod() ReplayPeriodResolver
+	SimExperimentBatch() SimExperimentBatchResolver
 	SimPool() SimPoolResolver
 }
 
@@ -1060,10 +1061,12 @@ type ComplexityRoot struct {
 		CancelProcessPlayers         func(childComplexity int) int
 		CancelRefreshDraftRankings   func(childComplexity int) int
 		CancelRefreshNews            func(childComplexity int) int
+		CancelSimExperimentBatch     func(childComplexity int, id int) int
 		CancelSimPool                func(childComplexity int, poolID int) int
 		ClearDatabase                func(childComplexity int) int
 		CreateDatabase               func(childComplexity int) int
 		CreateDraftOverride          func(childComplexity int, input model.DraftOverrideCreateInput) int
+		CreateSimExperimentBatch     func(childComplexity int, input model.CreateSimExperimentBatchInput) int
 		CreateSimPool                func(childComplexity int, input model.CreateSimPoolInput) int
 		DropDatabase                 func(childComplexity int) int
 		ExtractBoxscorePlayers       func(childComplexity int, input *model.SeasonsInput) int
@@ -1091,6 +1094,7 @@ type ComplexityRoot struct {
 		ResetInstanceTeamOffers      func(childComplexity int, instance string) int
 		ResetTeamOffer               func(childComplexity int, instance string, username string) int
 		ResolveMauriceDraftConflict  func(childComplexity int, input model.MauriceDraftResolveInput) int
+		ResumeSimExperimentBatch     func(childComplexity int, id int) int
 		SetMauriceDraftShortlist     func(childComplexity int, input model.MauriceDraftShortlistInput) int
 		StartMauriceDraftWatch       func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		StopMauriceDraftWatch        func(childComplexity int, input model.MauriceDraftSessionRefInput) int
@@ -1250,6 +1254,8 @@ type ComplexityRoot struct {
 		Season                         func(childComplexity int, id int) int
 		Seasons                        func(childComplexity int) int
 		SimDraftPicks                  func(childComplexity int, poolID int) int
+		SimExperimentBatch             func(childComplexity int, id int) int
+		SimExperimentBatches           func(childComplexity int) int
 		SimPool                        func(childComplexity int, id int) int
 		SimPoolProgress                func(childComplexity int, poolID int) int
 		SimPools                       func(childComplexity int) int
@@ -1459,6 +1465,53 @@ type ComplexityRoot struct {
 		Round           func(childComplexity int) int
 		StrategySummary func(childComplexity int) int
 		TeamName        func(childComplexity int) int
+	}
+
+	SimExperimentAttempt struct {
+		Attempt      func(childComplexity int) int
+		BuildVersion func(childComplexity int) int
+		CostUsd      func(childComplexity int) int
+		Error        func(childComplexity int) int
+		FinishedAt   func(childComplexity int) int
+		PoolID       func(childComplexity int) int
+		StartedAt    func(childComplexity int) int
+		Status       func(childComplexity int) int
+	}
+
+	SimExperimentBatch struct {
+		BuildVersion      func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Error             func(childComplexity int) int
+		FinishedAt        func(childComplexity int) int
+		ID                func(childComplexity int) int
+		MaxAttemptsPerRun func(childComplexity int) int
+		MaxConcurrentRuns func(childComplexity int) int
+		MaxCostUsd        func(childComplexity int) int
+		MaxCostUsdPerRun  func(childComplexity int) int
+		Name              func(childComplexity int) int
+		Runs              func(childComplexity int) int
+		Spec              func(childComplexity int) int
+		SpecHash          func(childComplexity int) int
+		SpecVersion       func(childComplexity int) int
+		SpentUsd          func(childComplexity int) int
+		StartedAt         func(childComplexity int) int
+		Status            func(childComplexity int) int
+		WorkflowID        func(childComplexity int) int
+	}
+
+	SimExperimentRun struct {
+		ArmOrder       func(childComplexity int) int
+		AttemptHistory func(childComplexity int) int
+		Attempts       func(childComplexity int) int
+		DraftRotation  func(childComplexity int) int
+		ID             func(childComplexity int) int
+		LastError      func(childComplexity int) int
+		PoolID         func(childComplexity int) int
+		RunIndex       func(childComplexity int) int
+		Season         func(childComplexity int) int
+		Seed           func(childComplexity int) int
+		Status         func(childComplexity int) int
+		Variant        func(childComplexity int) int
 	}
 
 	SimLineupMove struct {
@@ -1678,6 +1731,9 @@ type MutationResolver interface {
 	ResetInstanceTeamOffers(ctx context.Context, instance string) (int, error)
 	CreateSimPool(ctx context.Context, input model.CreateSimPoolInput) (*model.SimPool, error)
 	CancelSimPool(ctx context.Context, poolID int) (*model.SimPool, error)
+	CreateSimExperimentBatch(ctx context.Context, input model.CreateSimExperimentBatchInput) (*model.SimExperimentBatch, error)
+	CancelSimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error)
+	ResumeSimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error)
 }
 type QueryResolver interface {
 	BuildNumber(ctx context.Context) (string, error)
@@ -1766,6 +1822,8 @@ type QueryResolver interface {
 	SimPoolProgress(ctx context.Context, poolID int) (*model.ProgressReport, error)
 	SimTurnFeed(ctx context.Context, poolID *int, afterID *int, limit *int) (*model.SimTurnFeedPage, error)
 	SimDraftPicks(ctx context.Context, poolID int) ([]*model.SimDraftPick, error)
+	SimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error)
+	SimExperimentBatches(ctx context.Context) ([]*model.SimExperimentBatch, error)
 }
 type ReplayEventResolver interface {
 	PeriodType(ctx context.Context, obj *replay.Event) (string, error)
@@ -1780,6 +1838,9 @@ type ReplayIssueResolver interface {
 }
 type ReplayPeriodResolver interface {
 	Type(ctx context.Context, obj *replay.Period) (string, error)
+}
+type SimExperimentBatchResolver interface {
+	Runs(ctx context.Context, obj *model.SimExperimentBatch) ([]*model.SimExperimentRun, error)
 }
 type SimPoolResolver interface {
 	Agents(ctx context.Context, obj *model.SimPool) ([]*model.SimAgent, error)
@@ -6307,6 +6368,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CancelRefreshNews(childComplexity), true
+	case "Mutation.cancelSimExperimentBatch":
+		if e.ComplexityRoot.Mutation.CancelSimExperimentBatch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_cancelSimExperimentBatch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CancelSimExperimentBatch(childComplexity, args["id"].(int)), true
 	case "Mutation.cancelSimPool":
 		if e.ComplexityRoot.Mutation.CancelSimPool == nil {
 			break
@@ -6341,6 +6413,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateDraftOverride(childComplexity, args["input"].(model.DraftOverrideCreateInput)), true
+	case "Mutation.createSimExperimentBatch":
+		if e.ComplexityRoot.Mutation.CreateSimExperimentBatch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createSimExperimentBatch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateSimExperimentBatch(childComplexity, args["input"].(model.CreateSimExperimentBatchInput)), true
 	case "Mutation.createSimPool":
 		if e.ComplexityRoot.Mutation.CreateSimPool == nil {
 			break
@@ -6613,6 +6696,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ResolveMauriceDraftConflict(childComplexity, args["input"].(model.MauriceDraftResolveInput)), true
+	case "Mutation.resumeSimExperimentBatch":
+		if e.ComplexityRoot.Mutation.ResumeSimExperimentBatch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_resumeSimExperimentBatch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ResumeSimExperimentBatch(childComplexity, args["id"].(int)), true
 	case "Mutation.setMauriceDraftShortlist":
 		if e.ComplexityRoot.Mutation.SetMauriceDraftShortlist == nil {
 			break
@@ -7669,6 +7763,23 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.SimDraftPicks(childComplexity, args["poolId"].(int)), true
+	case "Query.simExperimentBatch":
+		if e.ComplexityRoot.Query.SimExperimentBatch == nil {
+			break
+		}
+
+		args, err := ec.field_Query_simExperimentBatch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.SimExperimentBatch(childComplexity, args["id"].(int)), true
+	case "Query.simExperimentBatches":
+		if e.ComplexityRoot.Query.SimExperimentBatches == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.SimExperimentBatches(childComplexity), true
 	case "Query.simPool":
 		if e.ComplexityRoot.Query.SimPool == nil {
 			break
@@ -8595,6 +8706,237 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SimDraftPick.TeamName(childComplexity), true
 
+	case "SimExperimentAttempt.attempt":
+		if e.ComplexityRoot.SimExperimentAttempt.Attempt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.Attempt(childComplexity), true
+	case "SimExperimentAttempt.buildVersion":
+		if e.ComplexityRoot.SimExperimentAttempt.BuildVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.BuildVersion(childComplexity), true
+	case "SimExperimentAttempt.costUsd":
+		if e.ComplexityRoot.SimExperimentAttempt.CostUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.CostUsd(childComplexity), true
+	case "SimExperimentAttempt.error":
+		if e.ComplexityRoot.SimExperimentAttempt.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.Error(childComplexity), true
+	case "SimExperimentAttempt.finishedAt":
+		if e.ComplexityRoot.SimExperimentAttempt.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.FinishedAt(childComplexity), true
+	case "SimExperimentAttempt.poolId":
+		if e.ComplexityRoot.SimExperimentAttempt.PoolID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.PoolID(childComplexity), true
+	case "SimExperimentAttempt.startedAt":
+		if e.ComplexityRoot.SimExperimentAttempt.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.StartedAt(childComplexity), true
+	case "SimExperimentAttempt.status":
+		if e.ComplexityRoot.SimExperimentAttempt.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentAttempt.Status(childComplexity), true
+
+	case "SimExperimentBatch.buildVersion":
+		if e.ComplexityRoot.SimExperimentBatch.BuildVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.BuildVersion(childComplexity), true
+	case "SimExperimentBatch.createdAt":
+		if e.ComplexityRoot.SimExperimentBatch.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.CreatedAt(childComplexity), true
+	case "SimExperimentBatch.error":
+		if e.ComplexityRoot.SimExperimentBatch.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.Error(childComplexity), true
+	case "SimExperimentBatch.finishedAt":
+		if e.ComplexityRoot.SimExperimentBatch.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.FinishedAt(childComplexity), true
+	case "SimExperimentBatch.id":
+		if e.ComplexityRoot.SimExperimentBatch.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.ID(childComplexity), true
+	case "SimExperimentBatch.maxAttemptsPerRun":
+		if e.ComplexityRoot.SimExperimentBatch.MaxAttemptsPerRun == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.MaxAttemptsPerRun(childComplexity), true
+	case "SimExperimentBatch.maxConcurrentRuns":
+		if e.ComplexityRoot.SimExperimentBatch.MaxConcurrentRuns == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.MaxConcurrentRuns(childComplexity), true
+	case "SimExperimentBatch.maxCostUsd":
+		if e.ComplexityRoot.SimExperimentBatch.MaxCostUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.MaxCostUsd(childComplexity), true
+	case "SimExperimentBatch.maxCostUsdPerRun":
+		if e.ComplexityRoot.SimExperimentBatch.MaxCostUsdPerRun == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.MaxCostUsdPerRun(childComplexity), true
+	case "SimExperimentBatch.name":
+		if e.ComplexityRoot.SimExperimentBatch.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.Name(childComplexity), true
+	case "SimExperimentBatch.runs":
+		if e.ComplexityRoot.SimExperimentBatch.Runs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.Runs(childComplexity), true
+	case "SimExperimentBatch.spec":
+		if e.ComplexityRoot.SimExperimentBatch.Spec == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.Spec(childComplexity), true
+	case "SimExperimentBatch.specHash":
+		if e.ComplexityRoot.SimExperimentBatch.SpecHash == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.SpecHash(childComplexity), true
+	case "SimExperimentBatch.specVersion":
+		if e.ComplexityRoot.SimExperimentBatch.SpecVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.SpecVersion(childComplexity), true
+	case "SimExperimentBatch.spentUsd":
+		if e.ComplexityRoot.SimExperimentBatch.SpentUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.SpentUsd(childComplexity), true
+	case "SimExperimentBatch.startedAt":
+		if e.ComplexityRoot.SimExperimentBatch.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.StartedAt(childComplexity), true
+	case "SimExperimentBatch.status":
+		if e.ComplexityRoot.SimExperimentBatch.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.Status(childComplexity), true
+	case "SimExperimentBatch.workflowId":
+		if e.ComplexityRoot.SimExperimentBatch.WorkflowID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentBatch.WorkflowID(childComplexity), true
+
+	case "SimExperimentRun.armOrder":
+		if e.ComplexityRoot.SimExperimentRun.ArmOrder == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.ArmOrder(childComplexity), true
+	case "SimExperimentRun.attemptHistory":
+		if e.ComplexityRoot.SimExperimentRun.AttemptHistory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.AttemptHistory(childComplexity), true
+	case "SimExperimentRun.attempts":
+		if e.ComplexityRoot.SimExperimentRun.Attempts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.Attempts(childComplexity), true
+	case "SimExperimentRun.draftRotation":
+		if e.ComplexityRoot.SimExperimentRun.DraftRotation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.DraftRotation(childComplexity), true
+	case "SimExperimentRun.id":
+		if e.ComplexityRoot.SimExperimentRun.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.ID(childComplexity), true
+	case "SimExperimentRun.lastError":
+		if e.ComplexityRoot.SimExperimentRun.LastError == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.LastError(childComplexity), true
+	case "SimExperimentRun.poolId":
+		if e.ComplexityRoot.SimExperimentRun.PoolID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.PoolID(childComplexity), true
+	case "SimExperimentRun.runIndex":
+		if e.ComplexityRoot.SimExperimentRun.RunIndex == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.RunIndex(childComplexity), true
+	case "SimExperimentRun.season":
+		if e.ComplexityRoot.SimExperimentRun.Season == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.Season(childComplexity), true
+	case "SimExperimentRun.seed":
+		if e.ComplexityRoot.SimExperimentRun.Seed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.Seed(childComplexity), true
+	case "SimExperimentRun.status":
+		if e.ComplexityRoot.SimExperimentRun.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.Status(childComplexity), true
+	case "SimExperimentRun.variant":
+		if e.ComplexityRoot.SimExperimentRun.Variant == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SimExperimentRun.Variant(childComplexity), true
+
 	case "SimLineupMove.displacedPlayerName":
 		if e.ComplexityRoot.SimLineupMove.DisplacedPlayerName == nil {
 			break
@@ -9333,6 +9675,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("CreateSimAgentInput", ec.unmarshalInputCreateSimAgentInput),
+			graphql.NewInputUnmarshaler("CreateSimExperimentBatchInput", ec.unmarshalInputCreateSimExperimentBatchInput),
 			graphql.NewInputUnmarshaler("CreateSimPoolInput", ec.unmarshalInputCreateSimPoolInput),
 			graphql.NewInputUnmarshaler("DraftComparisonInput", ec.unmarshalInputDraftComparisonInput),
 			graphql.NewInputUnmarshaler("DraftOverrideCreateInput", ec.unmarshalInputDraftOverrideCreateInput),
@@ -9353,6 +9696,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RefreshDraftRankingsInput", ec.unmarshalInputRefreshDraftRankingsInput),
 			graphql.NewInputUnmarshaler("RefreshNewsInput", ec.unmarshalInputRefreshNewsInput),
 			graphql.NewInputUnmarshaler("SeasonsInput", ec.unmarshalInputSeasonsInput),
+			graphql.NewInputUnmarshaler("SimExperimentArmInput", ec.unmarshalInputSimExperimentArmInput),
+			graphql.NewInputUnmarshaler("SimExperimentBudgetInput", ec.unmarshalInputSimExperimentBudgetInput),
+			graphql.NewInputUnmarshaler("SimExperimentPoolInput", ec.unmarshalInputSimExperimentPoolInput),
+			graphql.NewInputUnmarshaler("SimExperimentVariantInput", ec.unmarshalInputSimExperimentVariantInput),
 			graphql.NewInputUnmarshaler("SimRosterPositionInput", ec.unmarshalInputSimRosterPositionInput),
 			graphql.NewInputUnmarshaler("TeamRef", ec.unmarshalInputTeamRef),
 		)
@@ -12179,6 +12526,156 @@ extend type Mutation {
   cancelSimPool(poolId: Int!): SimPool!
 }
 `, BuiltIn: false},
+	{Name: "../simulation_experiments.graphqls", Input: `# Strategy lab experiment batches (wiki puckdb/simulation-experiments.md).
+#
+# A batch runs the same arms (agents) in a grid of paired pools: every
+# season x seed x draft rotation x variant. The variants of one season,
+# seed and rotation share the seed and the draft order. Pools run as
+# children of one SimExperimentBatchWorkflow (workflow ID sim-batch-<id>),
+# at most maxConcurrentRuns at once, and only while the budget can reserve
+# maxCostUsdPerRun for every run in flight.
+
+type SimExperimentBatch {
+  id: Int!
+  """Unique; creating a batch under an existing name with the same spec returns it."""
+  name: String!
+  """pending | running | complete | incomplete | budget_exhausted | cancelled | failed."""
+  status: String!
+  workflowId: String!
+  """The normalized spec as JSON, immutable."""
+  spec: String!
+  specVersion: Int!
+  """Canonical hash of the spec (version-prefixed SHA-256)."""
+  specHash: String!
+  """Build of the API that created the batch; each attempt records its worker's build."""
+  buildVersion: String!
+  maxCostUsd: Float!
+  maxCostUsdPerRun: Float!
+  maxConcurrentRuns: Int!
+  maxAttemptsPerRun: Int!
+  """What every pool of the batch has spent so far, failed and running attempts included."""
+  spentUsd: Float!
+  """Why the last execution failed or was cancelled; empty otherwise."""
+  error: String!
+  createdAt: String!
+  startedAt: String
+  finishedAt: String
+  """Every run in index order, with its attempts."""
+  runs: [SimExperimentRun!]! @goField(forceResolver: true)
+}
+
+type SimExperimentRun {
+  id: Int!
+  runIndex: Int!
+  season: Int!
+  seed: Int!
+  draftRotation: Int!
+  variant: String!
+  """Arm names by draft position."""
+  armOrder: [String!]!
+  """pending | running | complete | paused (its pool reached maxCostUsdPerRun) | failed | cancelled | skipped_budget."""
+  status: String!
+  attempts: Int!
+  lastError: String!
+  """The latest attempt's pool, null before the first."""
+  poolId: Int
+  attemptHistory: [SimExperimentAttempt!]!
+}
+
+type SimExperimentAttempt {
+  attempt: Int!
+  poolId: Int!
+  """running | complete | paused | failed | cancelled."""
+  status: String!
+  error: String!
+  """The pool's live spend."""
+  costUsd: Float!
+  """Build of the worker that created the pool."""
+  buildVersion: String!
+  startedAt: String!
+  finishedAt: String
+}
+
+input CreateSimExperimentBatchInput {
+  name: String!
+  """NHL season IDs, each once."""
+  seasons: [Int!]!
+  """Seeds of the daily processing order, each once (>= 0)."""
+  seeds: [Int!]!
+  """
+  Draft rotations, 1 to the number of arms; omitted = the number of arms,
+  so every arm drafts from every position.
+  """
+  draftRotations: Int
+  budget: SimExperimentBudgetInput!
+  pool: SimExperimentPoolInput!
+  """The teams of every pool, at most 12, names unique."""
+  arms: [SimExperimentArmInput!]!
+  """Pool-level configurations compared over the grid, at most 8; omitted = one variant, 'default', with the pool's settings."""
+  variants: [SimExperimentVariantInput!]
+}
+
+input SimExperimentBudgetInput {
+  """Total spend cap of the batch in USD (> 0), over every execution."""
+  maxCostUsd: Float!
+  """Each pool's cost cap in USD (> 0, at most maxCostUsd); a run reaching it ends paused."""
+  maxCostUsdPerRun: Float!
+  """Pools run at once, 1 to 4; omitted = 1."""
+  maxConcurrentRuns: Int
+  """Pools one run may start over every execution (resumes retry failed and cancelled runs), 1 to 5; omitted = 2."""
+  maxAttemptsPerRun: Int
+}
+
+"""The pool settings of createSimPool that every run shares; each run uses its season's whole window."""
+input SimExperimentPoolInput {
+  categories: [String!]!
+  rosterPositions: [SimRosterPositionInput!]!
+  waiverDays: Int!
+  draftRounds: Int!
+  stopAfter: String
+  maxSeasonDays: Int
+  lineupMode: String
+  turnCadence: String
+  researchTools: Boolean
+}
+
+input SimExperimentArmInput {
+  name: String!
+  agent: CreateSimAgentInput!
+}
+
+"""A variant overrides the pool's lineupMode, turnCadence and researchTools; omitted fields keep the pool's."""
+input SimExperimentVariantInput {
+  name: String!
+  lineupMode: String
+  turnCadence: String
+  researchTools: Boolean
+}
+
+extend type Query {
+  """One batch, null when it does not exist."""
+  simExperimentBatch(id: Int!): SimExperimentBatch
+  """Every batch, newest first (runs only when selected)."""
+  simExperimentBatches: [SimExperimentBatch!]!
+}
+
+extend type Mutation {
+  """
+  Create a batch and start its workflow. A batch of the same name and spec
+  is returned as is (started if it never was); another spec under that
+  name is refused.
+  """
+  createSimExperimentBatch(input: CreateSimExperimentBatchInput!): SimExperimentBatch!
+  """Cancel the running batch: its running pools are cancelled, unstarted runs stay pending."""
+  cancelSimExperimentBatch(id: Int!): SimExperimentBatch!
+  """
+  Start a new execution of a batch that is not complete: runs that failed,
+  were cancelled or were skipped for the budget are retried while they have
+  attempts left. Refused while the batch runs.
+  """
+  resumeSimExperimentBatch(id: Int!): SimExperimentBatch!
+}
+`, BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -14732,6 +15229,100 @@ func (ec *executionContext) childFields_SimDraftPick(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type SimDraftPick", field.Name)
 }
 
+func (ec *executionContext) childFields_SimExperimentAttempt(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "attempt":
+		return ec.fieldContext_SimExperimentAttempt_attempt(ctx, field)
+	case "poolId":
+		return ec.fieldContext_SimExperimentAttempt_poolId(ctx, field)
+	case "status":
+		return ec.fieldContext_SimExperimentAttempt_status(ctx, field)
+	case "error":
+		return ec.fieldContext_SimExperimentAttempt_error(ctx, field)
+	case "costUsd":
+		return ec.fieldContext_SimExperimentAttempt_costUsd(ctx, field)
+	case "buildVersion":
+		return ec.fieldContext_SimExperimentAttempt_buildVersion(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_SimExperimentAttempt_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_SimExperimentAttempt_finishedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SimExperimentAttempt", field.Name)
+}
+
+func (ec *executionContext) childFields_SimExperimentBatch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_SimExperimentBatch_id(ctx, field)
+	case "name":
+		return ec.fieldContext_SimExperimentBatch_name(ctx, field)
+	case "status":
+		return ec.fieldContext_SimExperimentBatch_status(ctx, field)
+	case "workflowId":
+		return ec.fieldContext_SimExperimentBatch_workflowId(ctx, field)
+	case "spec":
+		return ec.fieldContext_SimExperimentBatch_spec(ctx, field)
+	case "specVersion":
+		return ec.fieldContext_SimExperimentBatch_specVersion(ctx, field)
+	case "specHash":
+		return ec.fieldContext_SimExperimentBatch_specHash(ctx, field)
+	case "buildVersion":
+		return ec.fieldContext_SimExperimentBatch_buildVersion(ctx, field)
+	case "maxCostUsd":
+		return ec.fieldContext_SimExperimentBatch_maxCostUsd(ctx, field)
+	case "maxCostUsdPerRun":
+		return ec.fieldContext_SimExperimentBatch_maxCostUsdPerRun(ctx, field)
+	case "maxConcurrentRuns":
+		return ec.fieldContext_SimExperimentBatch_maxConcurrentRuns(ctx, field)
+	case "maxAttemptsPerRun":
+		return ec.fieldContext_SimExperimentBatch_maxAttemptsPerRun(ctx, field)
+	case "spentUsd":
+		return ec.fieldContext_SimExperimentBatch_spentUsd(ctx, field)
+	case "error":
+		return ec.fieldContext_SimExperimentBatch_error(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_SimExperimentBatch_createdAt(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_SimExperimentBatch_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_SimExperimentBatch_finishedAt(ctx, field)
+	case "runs":
+		return ec.fieldContext_SimExperimentBatch_runs(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SimExperimentBatch", field.Name)
+}
+
+func (ec *executionContext) childFields_SimExperimentRun(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_SimExperimentRun_id(ctx, field)
+	case "runIndex":
+		return ec.fieldContext_SimExperimentRun_runIndex(ctx, field)
+	case "season":
+		return ec.fieldContext_SimExperimentRun_season(ctx, field)
+	case "seed":
+		return ec.fieldContext_SimExperimentRun_seed(ctx, field)
+	case "draftRotation":
+		return ec.fieldContext_SimExperimentRun_draftRotation(ctx, field)
+	case "variant":
+		return ec.fieldContext_SimExperimentRun_variant(ctx, field)
+	case "armOrder":
+		return ec.fieldContext_SimExperimentRun_armOrder(ctx, field)
+	case "status":
+		return ec.fieldContext_SimExperimentRun_status(ctx, field)
+	case "attempts":
+		return ec.fieldContext_SimExperimentRun_attempts(ctx, field)
+	case "lastError":
+		return ec.fieldContext_SimExperimentRun_lastError(ctx, field)
+	case "poolId":
+		return ec.fieldContext_SimExperimentRun_poolId(ctx, field)
+	case "attemptHistory":
+		return ec.fieldContext_SimExperimentRun_attemptHistory(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SimExperimentRun", field.Name)
+}
+
 func (ec *executionContext) childFields_SimLineupMove(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "sequence":
@@ -15184,6 +15775,20 @@ func (ec *executionContext) field_Mutation_applyMauriceDraftPick_args(ctx contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_cancelSimExperimentBatch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_cancelSimPool_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -15204,6 +15809,20 @@ func (ec *executionContext) field_Mutation_createDraftOverride_args(ctx context.
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.DraftOverrideCreateInput, error) {
 			return ec.unmarshalNDraftOverrideCreateInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐDraftOverrideCreateInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_createSimExperimentBatch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.CreateSimExperimentBatchInput, error) {
+			return ec.unmarshalNCreateSimExperimentBatchInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateSimExperimentBatchInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -15565,6 +16184,20 @@ func (ec *executionContext) field_Mutation_resolveMauriceDraftConflict_args(ctx 
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_resumeSimExperimentBatch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -16539,6 +17172,20 @@ func (ec *executionContext) field_Query_simDraftPicks_args(ctx context.Context, 
 		return nil, err
 	}
 	args["poolId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_simExperimentBatch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -36071,6 +36718,138 @@ func (ec *executionContext) fieldContext_Mutation_cancelSimPool(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createSimExperimentBatch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createSimExperimentBatch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateSimExperimentBatch(ctx, fc.Args["input"].(model.CreateSimExperimentBatchInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SimExperimentBatch) graphql.Marshaler {
+			return ec.marshalNSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createSimExperimentBatch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentBatch(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createSimExperimentBatch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_cancelSimExperimentBatch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_cancelSimExperimentBatch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CancelSimExperimentBatch(ctx, fc.Args["id"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SimExperimentBatch) graphql.Marshaler {
+			return ec.marshalNSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_cancelSimExperimentBatch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentBatch(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_cancelSimExperimentBatch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_resumeSimExperimentBatch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_resumeSimExperimentBatch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ResumeSimExperimentBatch(ctx, fc.Args["id"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SimExperimentBatch) graphql.Marshaler {
+			return ec.marshalNSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_resumeSimExperimentBatch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentBatch(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_resumeSimExperimentBatch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Player_id(ctx context.Context, field graphql.CollectedField, obj *model.Player) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41057,6 +41836,82 @@ func (ec *executionContext) fieldContext_Query_simDraftPicks(ctx context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_simExperimentBatch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_simExperimentBatch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().SimExperimentBatch(ctx, fc.Args["id"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SimExperimentBatch) graphql.Marshaler {
+			return ec.marshalOSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_simExperimentBatch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentBatch(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_simExperimentBatch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_simExperimentBatches(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_simExperimentBatches(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().SimExperimentBatches(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.SimExperimentBatch) graphql.Marshaler {
+			return ec.marshalNSimExperimentBatch2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatchᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_simExperimentBatches(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentBatch(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query___type(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -44365,6 +45220,898 @@ func (ec *executionContext) _SimDraftPick_reasoning(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_SimDraftPick_reasoning(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SimDraftPick", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_attempt(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_attempt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Attempt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_attempt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_poolId(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_poolId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PoolID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_poolId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_status(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_error(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_costUsd(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_costUsd(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CostUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_costUsd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "Float")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_buildVersion(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_buildVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BuildVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_buildVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_startedAt(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentAttempt_finishedAt(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentAttempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentAttempt_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentAttempt_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentAttempt", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_id(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentBatch_name(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_status(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_workflowId(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_workflowId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WorkflowID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_workflowId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_spec(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_spec(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Spec, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_spec(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_specVersion(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_specVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SpecVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_specVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentBatch_specHash(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_specHash(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SpecHash, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_specHash(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_buildVersion(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_buildVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BuildVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_buildVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_maxCostUsd(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_maxCostUsd(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxCostUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_maxCostUsd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Float")
+}
+
+func (ec *executionContext) _SimExperimentBatch_maxCostUsdPerRun(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_maxCostUsdPerRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxCostUsdPerRun, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_maxCostUsdPerRun(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Float")
+}
+
+func (ec *executionContext) _SimExperimentBatch_maxConcurrentRuns(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_maxConcurrentRuns(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxConcurrentRuns, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_maxConcurrentRuns(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentBatch_maxAttemptsPerRun(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_maxAttemptsPerRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxAttemptsPerRun, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_maxAttemptsPerRun(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentBatch_spentUsd(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_spentUsd(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SpentUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_spentUsd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "Float")
+}
+
+func (ec *executionContext) _SimExperimentBatch_error(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_startedAt(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_finishedAt(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentBatch", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentBatch_runs(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentBatch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentBatch_runs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.SimExperimentBatch().Runs(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.SimExperimentRun) graphql.Marshaler {
+			return ec.marshalNSimExperimentRun2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentRunᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentBatch_runs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SimExperimentBatch",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentRun(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _SimExperimentRun_id(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_runIndex(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_runIndex(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunIndex, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_runIndex(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_season(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_season(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Season, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_season(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_seed(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_seed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Seed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_seed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_draftRotation(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_draftRotation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DraftRotation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_draftRotation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_variant(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_variant(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Variant, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_variant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentRun_armOrder(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_armOrder(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ArmOrder, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_armOrder(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentRun_status(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentRun_attempts(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_attempts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Attempts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_attempts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_lastError(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_lastError(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastError, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_lastError(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "String")
+}
+
+func (ec *executionContext) _SimExperimentRun_poolId(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_poolId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PoolID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_poolId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SimExperimentRun", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SimExperimentRun_attemptHistory(ctx context.Context, field graphql.CollectedField, obj *model.SimExperimentRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SimExperimentRun_attemptHistory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AttemptHistory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.SimExperimentAttempt) graphql.Marshaler {
+			return ec.marshalNSimExperimentAttempt2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentAttemptᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SimExperimentRun_attemptHistory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SimExperimentRun",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SimExperimentAttempt(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _SimLineupMove_sequence(ctx context.Context, field graphql.CollectedField, obj *model.SimLineupMove) (ret graphql.Marshaler) {
@@ -48315,6 +50062,97 @@ func UnmarshalCreateSimAgentInput(ctx context.Context, raw any) (model.CreateSim
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputCreateSimExperimentBatchInput(ctx context.Context, obj any) (model.CreateSimExperimentBatchInput, error) {
+	var it model.CreateSimExperimentBatchInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "seasons", "seeds", "draftRotations", "budget", "pool", "arms", "variants"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "seasons":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("seasons"))
+			data, err := ec.unmarshalNInt2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Seasons = data
+		case "seeds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("seeds"))
+			data, err := ec.unmarshalNInt2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Seeds = data
+		case "draftRotations":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("draftRotations"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DraftRotations = data
+		case "budget":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("budget"))
+			data, err := ec.unmarshalNSimExperimentBudgetInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBudgetInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Budget = data
+		case "pool":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("pool"))
+			data, err := ec.unmarshalNSimExperimentPoolInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentPoolInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Pool = data
+		case "arms":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("arms"))
+			data, err := ec.unmarshalNSimExperimentArmInput2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentArmInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Arms = data
+		case "variants":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("variants"))
+			data, err := ec.unmarshalOSimExperimentVariantInput2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentVariantInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Variants = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalCreateSimExperimentBatchInput unmarshals raw into the CreateSimExperimentBatchInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalCreateSimExperimentBatchInput(ctx context.Context, raw any) (model.CreateSimExperimentBatchInput, error) {
+	var out model.CreateSimExperimentBatchInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateSimExperimentBatchInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputCreateSimPoolInput(ctx context.Context, obj any) (model.CreateSimPoolInput, error) {
 	var it model.CreateSimPoolInput
 	if obj == nil {
@@ -49866,6 +51704,279 @@ func (ec *executionContext) unmarshalInputSeasonsInput(ctx context.Context, obj 
 func UnmarshalSeasonsInput(ctx context.Context, raw any) (model.SeasonsInput, error) {
 	var out model.SeasonsInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "SeasonsInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSimExperimentArmInput(ctx context.Context, obj any) (model.SimExperimentArmInput, error) {
+	var it model.SimExperimentArmInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "agent"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "agent":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agent"))
+			data, err := ec.unmarshalNCreateSimAgentInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateSimAgentInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Agent = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSimExperimentArmInput unmarshals raw into the SimExperimentArmInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSimExperimentArmInput(ctx context.Context, raw any) (model.SimExperimentArmInput, error) {
+	var out model.SimExperimentArmInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SimExperimentArmInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSimExperimentBudgetInput(ctx context.Context, obj any) (model.SimExperimentBudgetInput, error) {
+	var it model.SimExperimentBudgetInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"maxCostUsd", "maxCostUsdPerRun", "maxConcurrentRuns", "maxAttemptsPerRun"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "maxCostUsd":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxCostUsd"))
+			data, err := ec.unmarshalNFloat2float64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxCostUsd = data
+		case "maxCostUsdPerRun":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxCostUsdPerRun"))
+			data, err := ec.unmarshalNFloat2float64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxCostUsdPerRun = data
+		case "maxConcurrentRuns":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxConcurrentRuns"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxConcurrentRuns = data
+		case "maxAttemptsPerRun":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxAttemptsPerRun"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxAttemptsPerRun = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSimExperimentBudgetInput unmarshals raw into the SimExperimentBudgetInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSimExperimentBudgetInput(ctx context.Context, raw any) (model.SimExperimentBudgetInput, error) {
+	var out model.SimExperimentBudgetInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SimExperimentBudgetInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSimExperimentPoolInput(ctx context.Context, obj any) (model.SimExperimentPoolInput, error) {
+	var it model.SimExperimentPoolInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"categories", "rosterPositions", "waiverDays", "draftRounds", "stopAfter", "maxSeasonDays", "lineupMode", "turnCadence", "researchTools"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "categories":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("categories"))
+			data, err := ec.unmarshalNString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Categories = data
+		case "rosterPositions":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("rosterPositions"))
+			data, err := ec.unmarshalNSimRosterPositionInput2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimRosterPositionInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RosterPositions = data
+		case "waiverDays":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("waiverDays"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.WaiverDays = data
+		case "draftRounds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("draftRounds"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DraftRounds = data
+		case "stopAfter":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("stopAfter"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StopAfter = data
+		case "maxSeasonDays":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxSeasonDays"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxSeasonDays = data
+		case "lineupMode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("lineupMode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.LineupMode = data
+		case "turnCadence":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("turnCadence"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TurnCadence = data
+		case "researchTools":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("researchTools"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResearchTools = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSimExperimentPoolInput unmarshals raw into the SimExperimentPoolInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSimExperimentPoolInput(ctx context.Context, raw any) (model.SimExperimentPoolInput, error) {
+	var out model.SimExperimentPoolInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SimExperimentPoolInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSimExperimentVariantInput(ctx context.Context, obj any) (model.SimExperimentVariantInput, error) {
+	var it model.SimExperimentVariantInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "lineupMode", "turnCadence", "researchTools"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "lineupMode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("lineupMode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.LineupMode = data
+		case "turnCadence":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("turnCadence"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TurnCadence = data
+		case "researchTools":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("researchTools"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResearchTools = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSimExperimentVariantInput unmarshals raw into the SimExperimentVariantInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSimExperimentVariantInput(ctx context.Context, raw any) (model.SimExperimentVariantInput, error) {
+	var out model.SimExperimentVariantInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SimExperimentVariantInput", raw, &out)
 	return out, err
 }
 
@@ -56543,6 +58654,27 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "createSimExperimentBatch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createSimExperimentBatch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cancelSimExperimentBatch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_cancelSimExperimentBatch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resumeSimExperimentBatch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_resumeSimExperimentBatch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -57557,6 +59689,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_simDraftPicks(ctx, field)
+				})
+		case "simExperimentBatch":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_simExperimentBatch(ctx, field)
+				})
+		case "simExperimentBatches":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_simExperimentBatches(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -58850,6 +60994,281 @@ func (ec *executionContext) _SimDraftPick(ctx context.Context, sel ast.Selection
 			}
 		case "reasoning":
 			out.Values[i] = ec._SimDraftPick_reasoning(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var simExperimentAttemptImplementors = []string{"SimExperimentAttempt"}
+
+func (ec *executionContext) _SimExperimentAttempt(ctx context.Context, sel ast.SelectionSet, obj *model.SimExperimentAttempt) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, simExperimentAttemptImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SimExperimentAttempt")
+		case "attempt":
+			out.Values[i] = ec._SimExperimentAttempt_attempt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "poolId":
+			out.Values[i] = ec._SimExperimentAttempt_poolId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._SimExperimentAttempt_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._SimExperimentAttempt_error(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "costUsd":
+			out.Values[i] = ec._SimExperimentAttempt_costUsd(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "buildVersion":
+			out.Values[i] = ec._SimExperimentAttempt_buildVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._SimExperimentAttempt_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "finishedAt":
+			out.Values[i] = ec._SimExperimentAttempt_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var simExperimentBatchImplementors = []string{"SimExperimentBatch"}
+
+func (ec *executionContext) _SimExperimentBatch(ctx context.Context, sel ast.SelectionSet, obj *model.SimExperimentBatch) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, simExperimentBatchImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SimExperimentBatch")
+		case "id":
+			out.Values[i] = ec._SimExperimentBatch_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "name":
+			out.Values[i] = ec._SimExperimentBatch_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "status":
+			out.Values[i] = ec._SimExperimentBatch_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "workflowId":
+			out.Values[i] = ec._SimExperimentBatch_workflowId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "spec":
+			out.Values[i] = ec._SimExperimentBatch_spec(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "specVersion":
+			out.Values[i] = ec._SimExperimentBatch_specVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "specHash":
+			out.Values[i] = ec._SimExperimentBatch_specHash(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "buildVersion":
+			out.Values[i] = ec._SimExperimentBatch_buildVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "maxCostUsd":
+			out.Values[i] = ec._SimExperimentBatch_maxCostUsd(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "maxCostUsdPerRun":
+			out.Values[i] = ec._SimExperimentBatch_maxCostUsdPerRun(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "maxConcurrentRuns":
+			out.Values[i] = ec._SimExperimentBatch_maxConcurrentRuns(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "maxAttemptsPerRun":
+			out.Values[i] = ec._SimExperimentBatch_maxAttemptsPerRun(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "spentUsd":
+			out.Values[i] = ec._SimExperimentBatch_spentUsd(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "error":
+			out.Values[i] = ec._SimExperimentBatch_error(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdAt":
+			out.Values[i] = ec._SimExperimentBatch_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "startedAt":
+			out.Values[i] = ec._SimExperimentBatch_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "finishedAt":
+			out.Values[i] = ec._SimExperimentBatch_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "runs":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._SimExperimentBatch_runs(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var simExperimentRunImplementors = []string{"SimExperimentRun"}
+
+func (ec *executionContext) _SimExperimentRun(ctx context.Context, sel ast.SelectionSet, obj *model.SimExperimentRun) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, simExperimentRunImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SimExperimentRun")
+		case "id":
+			out.Values[i] = ec._SimExperimentRun_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runIndex":
+			out.Values[i] = ec._SimExperimentRun_runIndex(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "season":
+			out.Values[i] = ec._SimExperimentRun_season(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "seed":
+			out.Values[i] = ec._SimExperimentRun_seed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "draftRotation":
+			out.Values[i] = ec._SimExperimentRun_draftRotation(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "variant":
+			out.Values[i] = ec._SimExperimentRun_variant(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "armOrder":
+			out.Values[i] = ec._SimExperimentRun_armOrder(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._SimExperimentRun_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attempts":
+			out.Values[i] = ec._SimExperimentRun_attempts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastError":
+			out.Values[i] = ec._SimExperimentRun_lastError(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "poolId":
+			out.Values[i] = ec._SimExperimentRun_poolId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "attemptHistory":
+			out.Values[i] = ec._SimExperimentRun_attemptHistory(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -60255,6 +62674,11 @@ func (ec *executionContext) unmarshalNCreateSimAgentInput2ᚖgithubᚗcomᚋsper
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNCreateSimExperimentBatchInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateSimExperimentBatchInput(ctx context.Context, v any) (model.CreateSimExperimentBatchInput, error) {
+	res, err := ec.unmarshalInputCreateSimExperimentBatchInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNCreateSimPoolInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateSimPoolInput(ctx context.Context, v any) (model.CreateSimPoolInput, error) {
 	res, err := ec.unmarshalInputCreateSimPoolInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -61135,6 +63559,35 @@ func (ec *executionContext) marshalNInt2int32(ctx context.Context, sel ast.Selec
 		graphql.AddInvalidNullFromMarshaler(ctx, "Int!")
 	}
 	return res
+}
+
+func (ec *executionContext) unmarshalNInt2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNInt2int(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNInt2ᚕintᚄ(ctx context.Context, sel ast.SelectionSet, v []int) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNInt2int(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalNInt642int64(ctx context.Context, v any) (int64, error) {
@@ -62308,6 +64761,112 @@ func (ec *executionContext) marshalNSimDraftPick2ᚖgithubᚗcomᚋsperanoᚋpuc
 		return graphql.Null
 	}
 	return ec._SimDraftPick(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSimExperimentArmInput2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentArmInputᚄ(ctx context.Context, v any) ([]*model.SimExperimentArmInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.SimExperimentArmInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNSimExperimentArmInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentArmInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNSimExperimentArmInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentArmInput(ctx context.Context, v any) (*model.SimExperimentArmInput, error) {
+	res, err := ec.unmarshalInputSimExperimentArmInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSimExperimentAttempt2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentAttemptᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.SimExperimentAttempt) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNSimExperimentAttempt2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentAttempt(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNSimExperimentAttempt2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentAttempt(ctx context.Context, sel ast.SelectionSet, v *model.SimExperimentAttempt) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SimExperimentAttempt!")
+		return graphql.Null
+	}
+	return ec._SimExperimentAttempt(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNSimExperimentBatch2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatchᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.SimExperimentBatch) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx context.Context, sel ast.SelectionSet, v *model.SimExperimentBatch) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SimExperimentBatch!")
+		return graphql.Null
+	}
+	return ec._SimExperimentBatch(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSimExperimentBudgetInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBudgetInput(ctx context.Context, v any) (*model.SimExperimentBudgetInput, error) {
+	res, err := ec.unmarshalInputSimExperimentBudgetInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNSimExperimentPoolInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentPoolInput(ctx context.Context, v any) (*model.SimExperimentPoolInput, error) {
+	res, err := ec.unmarshalInputSimExperimentPoolInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSimExperimentRun2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentRunᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.SimExperimentRun) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNSimExperimentRun2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentRun(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNSimExperimentRun2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentRun(ctx context.Context, sel ast.SelectionSet, v *model.SimExperimentRun) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SimExperimentRun!")
+		return graphql.Null
+	}
+	return ec._SimExperimentRun(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSimExperimentVariantInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentVariantInput(ctx context.Context, v any) (*model.SimExperimentVariantInput, error) {
+	res, err := ec.unmarshalInputSimExperimentVariantInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalNSimLineupMove2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimLineupMoveᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.SimLineupMove) graphql.Marshaler {
@@ -63490,6 +66049,30 @@ func (ec *executionContext) marshalOSimDraftPick2ᚕᚖgithubᚗcomᚋsperanoᚋ
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalOSimExperimentBatch2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentBatch(ctx context.Context, sel ast.SelectionSet, v *model.SimExperimentBatch) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._SimExperimentBatch(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOSimExperimentVariantInput2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentVariantInputᚄ(ctx context.Context, v any) ([]*model.SimExperimentVariantInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.SimExperimentVariantInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNSimExperimentVariantInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimExperimentVariantInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) marshalOSimPool2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSimPool(ctx context.Context, sel ast.SelectionSet, v *model.SimPool) graphql.Marshaler {

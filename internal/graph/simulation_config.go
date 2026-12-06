@@ -60,13 +60,16 @@ type simPoolSettings struct {
 	cadence    simulation.TurnCadence
 }
 
-// simPoolValidator collects field errors.
+// simPoolValidator collects field errors. prefix is prepended to every
+// field it reports (`pool.` while an experiment batch's pool section is
+// checked).
 type simPoolValidator struct {
 	fields []*SimPoolFieldError
+	prefix string
 }
 
 func (v *simPoolValidator) fail(field string, err error) {
-	v.fields = append(v.fields, &SimPoolFieldError{Field: field, Err: err})
+	v.fields = append(v.fields, &SimPoolFieldError{Field: v.prefix + field, Err: err})
 }
 
 func (v *simPoolValidator) failf(field, format string, args ...any) {

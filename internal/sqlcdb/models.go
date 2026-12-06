@@ -2135,6 +2135,53 @@ type SimAgentTurnRound struct {
 	LatencyMs           int32  `json:"latency_ms"`
 }
 
+type SimExperimentAttempt struct {
+	RunID        int32              `json:"run_id"`
+	Attempt      int32              `json:"attempt"`
+	PoolID       int32              `json:"pool_id"`
+	Status       string             `json:"status"`
+	Error        string             `json:"error"`
+	CostUSD      pgtype.Numeric     `json:"cost_usd"`
+	BuildVersion string             `json:"build_version"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+}
+
+type SimExperimentBatch struct {
+	ID                int32              `json:"id"`
+	Name              string             `json:"name"`
+	Status            string             `json:"status"`
+	Spec              []byte             `json:"spec"`
+	SpecVersion       int32              `json:"spec_version"`
+	SpecHash          string             `json:"spec_hash"`
+	BuildVersion      string             `json:"build_version"`
+	MaxCostUsd        pgtype.Numeric     `json:"max_cost_usd"`
+	MaxCostUsdPerRun  pgtype.Numeric     `json:"max_cost_usd_per_run"`
+	MaxConcurrentRuns int32              `json:"max_concurrent_runs"`
+	MaxAttemptsPerRun int32              `json:"max_attempts_per_run"`
+	WorkflowID        pgtype.Text        `json:"workflow_id"`
+	Error             string             `json:"error"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	StartedAt         pgtype.Timestamptz `json:"started_at"`
+	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SimExperimentRun struct {
+	ID            int32              `json:"id"`
+	BatchID       int32              `json:"batch_id"`
+	RunIndex      int32              `json:"run_index"`
+	Season        int32              `json:"season"`
+	Seed          int64              `json:"seed"`
+	DraftRotation int32              `json:"draft_rotation"`
+	Variant       string             `json:"variant"`
+	ArmOrder      []string           `json:"arm_order"`
+	Status        string             `json:"status"`
+	Attempts      int32              `json:"attempts"`
+	LastError     string             `json:"last_error"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
 type SimLineupMove struct {
 	TransactionID     int32       `json:"transaction_id"`
 	Sequence          int32       `json:"sequence"`
@@ -2175,6 +2222,7 @@ type SimPool struct {
 	LineupMode           string             `json:"lineup_mode"`
 	TurnCadence          string             `json:"turn_cadence"`
 	ResearchTools        bool               `json:"research_tools"`
+	Seed                 pgtype.Int8        `json:"seed"`
 }
 
 type SimRoster struct {
