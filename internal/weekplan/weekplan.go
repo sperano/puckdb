@@ -24,8 +24,9 @@ const (
 	// DefaultCarryGames credits the roster a plan ends with about one more
 	// week of club games, so a drop costs the dropped player's next week.
 	DefaultCarryGames = 3.5
-	// MaxCarryGames is a whole regular season of club games.
-	MaxCarryGames = 82
+	// MaxCarryGames is a whole regular season of club games, the most a
+	// projection spreads a season line over.
+	MaxCarryGames = projection.DefaultMaxGames
 )
 
 // ErrNoProjection means the league has no draft ranking snapshot, so no
