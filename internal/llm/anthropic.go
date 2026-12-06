@@ -126,7 +126,7 @@ type anthropicUsage struct {
 }
 
 // ephemeralCacheControl is the singleton cache_control marker we attach
-// to the final cacheable block. Anthropic only supports "ephemeral" today,
+// to the final cacheable block of each section. Anthropic only supports "ephemeral" today,
 // so a shared pointer is safe.
 var ephemeralCacheControl = &anthropicCacheControl{Type: "ephemeral"}
 
@@ -167,43 +167,22 @@ func (c *anthropicClient) translateRequest(req *Request) anthropicRequest {
 		ar.OutputConfig = &anthropicOutputConfig{Effort: req.Effort}
 	}
 
-	// Anthropic supports a single cache breakpoint per request (per the
-	// public spec — up to four are allowed but a single one suffices for
-	// the system+tools cached-prefix pattern this codebase uses). Pick a
-	// single winner among Cacheable hints with precedence message > tool
-	// > system, since a marker placed later in wire order yields a longer
-	// cached prefix. Indices below are ORDINALS within their section
-	// (sysOrd, msgOrd) — they are stable across translation.
-	winSystem, winTool, winMessage := -1, -1, -1
+	// One cache breakpoint per section (tools, system, messages), on the
+	// section's last Cacheable hint: Anthropic builds the cached prefix in
+	// that order, so a tools breakpoint is shared by every system prompt,
+	// a system breakpoint by every conversation, and a message breakpoint
+	// lets the next round of the same conversation read all before it. At
+	// most three markers, within Anthropic's limit of four. Indices below
+	// are ORDINALS within their section (sysOrd, msgOrd) — they are stable
+	// across translation.
+	winSystem, winTool, winMessage := cacheBreakpoints(req)
+
+	// Extract system messages and translate the rest.
 	sysOrd, msgOrd := 0, 0
 	for _, m := range req.Messages {
 		if m.Role == "system" {
-			if m.Cacheable {
-				winSystem = sysOrd
-			}
-			sysOrd++
-		} else {
-			if m.Cacheable {
-				winMessage = msgOrd
-			}
-			msgOrd++
-		}
-	}
-	for i, t := range req.Tools {
-		if t.Cacheable {
-			winTool = i
-		}
-	}
-	applyToMessage := winMessage >= 0
-	applyToTool := !applyToMessage && winTool >= 0
-	applyToSystem := !applyToMessage && !applyToTool && winSystem >= 0
-
-	// Extract system messages and translate the rest.
-	sysOrd, msgOrd = 0, 0
-	for _, m := range req.Messages {
-		if m.Role == "system" {
 			block := anthropicSystemBlock{Type: "text", Text: m.Content}
-			if applyToSystem && sysOrd == winSystem {
+			if sysOrd == winSystem {
 				block.CacheControl = ephemeralCacheControl
 			}
 			ar.System = append(ar.System, block)
@@ -218,7 +197,7 @@ func (c *anthropicClient) translateRequest(req *Request) anthropicRequest {
 			msgOrd++
 			continue
 		}
-		if applyToMessage && msgOrd == winMessage {
+		if msgOrd == winMessage {
 			// Mark the LAST content block of the winning message. Coalesce
 			// preserves block order within a same-role run, so this stays
 			// in place.
@@ -238,13 +217,40 @@ func (c *anthropicClient) translateRequest(req *Request) anthropicRequest {
 			Description: t.Function.Description,
 			InputSchema: t.Function.Parameters,
 		}
-		if applyToTool && i == winTool {
+		if i == winTool {
 			at.CacheControl = ephemeralCacheControl
 		}
 		ar.Tools = append(ar.Tools, at)
 	}
 
 	return ar
+}
+
+// cacheBreakpoints returns the ordinal of the last Cacheable system
+// message, tool and non-system message of req, each -1 when the section
+// has none.
+func cacheBreakpoints(req *Request) (system, tool, message int) {
+	system, tool, message = -1, -1, -1
+	sysOrd, msgOrd := 0, 0
+	for _, m := range req.Messages {
+		if m.Role == "system" {
+			if m.Cacheable {
+				system = sysOrd
+			}
+			sysOrd++
+			continue
+		}
+		if m.Cacheable {
+			message = msgOrd
+		}
+		msgOrd++
+	}
+	for i, t := range req.Tools {
+		if t.Cacheable {
+			tool = i
+		}
+	}
+	return system, tool, message
 }
 
 func translateMessage(m Message) anthropicMessage {

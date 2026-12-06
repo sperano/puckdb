@@ -343,10 +343,39 @@ func TestAnthropicTranslateRequest_CacheableTool_LastTool(t *testing.T) {
 	assert.Nil(t, wire.Tools[2].CacheControl, "later non-cacheable tool must not be marked")
 }
 
-// Tools come AFTER system in wire order, so a cacheable tool overrides a
-// cacheable system — only the last cacheable hint in wire order wins, since
-// putting the marker later yields a longer cached prefix.
-func TestAnthropicTranslateRequest_ToolBeatsSystem(t *testing.T) {
+// Anthropic builds the cached prefix as tools, system, messages: each
+// section's last cacheable hint gets its own marker, so the tools prefix is
+// shared across system prompts and the system prefix across conversations.
+func TestAnthropicTranslateRequest_OneBreakpointPerSection(t *testing.T) {
+	c := &anthropicClient{model: "claude-test"}
+	req := &Request{
+		Messages: []Message{
+			{Role: "system", Content: "rules", Cacheable: true},
+			{Role: "user", Content: "q1", Cacheable: true},
+			{Role: "assistant", Content: "a1"},
+			{Role: "user", Content: "q2", Cacheable: true},
+		},
+		Tools: []Tool{
+			{Type: "function", Function: ToolFunction{Name: "t1", Parameters: json.RawMessage(`{}`)}},
+			{Type: "function", Function: ToolFunction{Name: "t2", Parameters: json.RawMessage(`{}`)}, Cacheable: true},
+		},
+	}
+
+	wire := c.translateRequest(req)
+	require.Len(t, wire.Tools, 2)
+	assert.Nil(t, wire.Tools[0].CacheControl)
+	assert.Equal(t, ephemeralCacheControl, wire.Tools[1].CacheControl, "tools breakpoint")
+	require.Len(t, wire.System, 1)
+	assert.Equal(t, ephemeralCacheControl, wire.System[0].CacheControl, "system breakpoint")
+	require.Len(t, wire.Messages, 3)
+	assert.Nil(t, wire.Messages[0].Content[0].CacheControl, "earlier cacheable message is coalesced into the last")
+	assert.Nil(t, wire.Messages[1].Content[0].CacheControl)
+	assert.Equal(t, ephemeralCacheControl, wire.Messages[2].Content[0].CacheControl, "messages breakpoint")
+}
+
+// A cacheable system prompt without cacheable tools or messages still gets
+// its marker; tools and messages get none.
+func TestAnthropicTranslateRequest_SystemBreakpointAlone(t *testing.T) {
 	c := &anthropicClient{model: "claude-test"}
 	req := &Request{
 		Messages: []Message{
@@ -354,39 +383,14 @@ func TestAnthropicTranslateRequest_ToolBeatsSystem(t *testing.T) {
 			{Role: "user", Content: "go"},
 		},
 		Tools: []Tool{
-			{Type: "function", Function: ToolFunction{Name: "t1", Parameters: json.RawMessage(`{}`)}, Cacheable: true},
+			{Type: "function", Function: ToolFunction{Name: "t1", Parameters: json.RawMessage(`{}`)}},
 		},
 	}
 
 	wire := c.translateRequest(req)
-	require.Len(t, wire.System, 1)
-	require.Len(t, wire.Tools, 1)
-	assert.Nil(t, wire.System[0].CacheControl, "later tool marker preempts the system marker")
-	assert.NotNil(t, wire.Tools[0].CacheControl)
-}
-
-// Messages come LAST in wire order, so a cacheable message overrides
-// cacheable system/tools. The marker lands on the message's last content
-// block.
-func TestAnthropicTranslateRequest_MessageBeatsToolAndSystem(t *testing.T) {
-	c := &anthropicClient{model: "claude-test"}
-	req := &Request{
-		Messages: []Message{
-			{Role: "system", Content: "rules", Cacheable: true},
-			{Role: "user", Content: "context dump", Cacheable: true},
-		},
-		Tools: []Tool{
-			{Type: "function", Function: ToolFunction{Name: "t1", Parameters: json.RawMessage(`{}`)}, Cacheable: true},
-		},
-	}
-
-	wire := c.translateRequest(req)
-	assert.Nil(t, wire.System[0].CacheControl)
+	assert.Equal(t, ephemeralCacheControl, wire.System[0].CacheControl)
 	assert.Nil(t, wire.Tools[0].CacheControl)
-	require.Len(t, wire.Messages, 1)
-	require.Len(t, wire.Messages[0].Content, 1)
-	require.NotNil(t, wire.Messages[0].Content[0].CacheControl)
-	assert.Equal(t, "ephemeral", wire.Messages[0].Content[0].CacheControl.Type)
+	assert.Nil(t, wire.Messages[0].Content[0].CacheControl)
 }
 
 func TestAnthropicTranslateRequest_NoCacheableHints(t *testing.T) {
