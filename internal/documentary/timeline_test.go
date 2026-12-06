@@ -20,14 +20,13 @@ func TestBuildReportsMissingPartialAndRevisedCaptures(t *testing.T) {
 		},
 		Rosters: []Capture{
 			{Date: date("2026-10-02"), TeamID: 1},
-			{Date: date("2026-10-02"), TeamID: 2},
 		},
 	})
 	require.NoError(t, err)
 
 	assert.Equal(t, Coverage{
 		ExpectedDates: 3, StandingsCapturedDates: 1, StandingsPartialDates: 1, StandingsMissingDates: 1,
-		RosterCapturedDates: 1, RosterMissingDates: 2,
+		RosterPartialDates: 1, RosterMissingDates: 2,
 	}, timeline.Coverage)
 	assert.Equal(t, Event{
 		Date: "2026-10-01", Source: SourceRef{Kind: SourceStandings, Key: "league:7/date:2026-10-01"},
@@ -61,11 +60,31 @@ func TestBuildMarksTransactionOrderingAmbiguity(t *testing.T) {
 	assert.Empty(t, transactions[2].Date)
 }
 
+func TestBuildFiltersDatedTransactionsToRangeAndRetainsUndatedEvidence(t *testing.T) {
+	timeline, err := Build(Input{
+		League: League{ID: 7, Season: 20262027, NumTeams: 1, Start: date("2026-10-02"), End: date("2026-10-02")},
+		Transactions: []Transaction{
+			{Key: "before", At: instant("2026-10-01T17:00:00Z")},
+			{Key: "inside", At: instant("2026-10-02T17:00:00Z")},
+			{Key: "after", At: instant("2026-10-03T17:00:00Z")},
+			{Key: "undated"},
+		},
+	})
+	require.NoError(t, err)
+
+	transactions := eventsOfKind(timeline.Events, SourceTransaction)
+	require.Len(t, transactions, 2)
+	assert.Equal(t, "inside", transactions[0].Source.Key)
+	assert.Equal(t, "undated", transactions[1].Source.Key)
+	assert.Equal(t, 1, timeline.Coverage.UndatedTransactions)
+	assert.Equal(t, 1, timeline.Coverage.AmbiguousTransactions)
+}
+
 func TestBuildReportsOnlyFinalNHLResults(t *testing.T) {
 	timeline, err := Build(Input{
 		League: League{ID: 7, Season: 20262027, NumTeams: 1, Start: date("2026-10-01"), End: date("2026-10-02")},
 		Games: []Game{
-			{ID: 2, Date: date("2026-10-02"), Start: instant("2026-10-02T23:00:00Z")},
+			{ID: 2, Date: date("2026-10-02"), Start: instant("2026-10-02T23:00:00Z"), HomeScore: 3, AwayScore: 1},
 			{ID: 1, Date: date("2026-10-01"), Start: instant("2026-10-01T23:00:00Z"), Final: true,
 				HomeScore: 4, AwayScore: 2},
 			{ID: 3, Date: date("2026-09-30"), Final: true},
@@ -78,9 +97,11 @@ func TestBuildReportsOnlyFinalNHLResults(t *testing.T) {
 	games := eventsOfKind(timeline.Events, SourceNHLGame)
 	require.Len(t, games, 2)
 	assert.Equal(t, StateFinal, games[0].State)
-	assert.Equal(t, int32(4), games[0].HomeScore)
+	require.NotNil(t, games[0].HomeScore)
+	assert.Equal(t, int32(4), *games[0].HomeScore)
 	assert.Equal(t, StateUnfinished, games[1].State)
-	assert.Zero(t, games[1].HomeScore, "an unfinished score is not presented as a result")
+	assert.Nil(t, games[1].HomeScore, "an unfinished score is not presented as a result")
+	assert.Nil(t, games[1].AwayScore, "an unfinished score is not presented as a result")
 }
 
 func TestBuildRejectsUnknownOrReversedSeasonRange(t *testing.T) {

@@ -90,8 +90,8 @@ type Event struct {
 	Rows              int       `json:"rows,omitempty"`
 	Teams             int       `json:"teams,omitempty"`
 	TransactionType   string    `json:"transaction_type,omitempty"`
-	HomeScore         int32     `json:"home_score,omitempty"`
-	AwayScore         int32     `json:"away_score,omitempty"`
+	HomeScore         *int32    `json:"home_score,omitempty"`
+	AwayScore         *int32    `json:"away_score,omitempty"`
 }
 
 // Coverage summarizes the audit without hiding the per-date events.
@@ -136,7 +136,7 @@ func Build(in Input) (Timeline, error) {
 			captureEvent(in.League, SourceStandings, d, standingsDates[dateText(d)], &t.Coverage),
 			captureEvent(in.League, SourceRoster, d, rosterDates[dateText(d)], &t.Coverage))
 	}
-	t.addTransactions(in.Transactions, rosterDates)
+	t.addTransactions(in.Transactions, rosterDates, start, end)
 	t.addGames(in.Games, start, end)
 	sort.SliceStable(t.Events, func(i, j int) bool { return eventLess(t.Events[i], t.Events[j]) })
 	return t, nil
@@ -195,7 +195,7 @@ func countCapture(kind, state string, c *Coverage) {
 	}
 }
 
-func (t *Timeline) addTransactions(rows []Transaction, rosters map[string][]Capture) {
+func (t *Timeline) addTransactions(rows []Transaction, rosters map[string][]Capture, start, end time.Time) {
 	seenTimes := make(map[int64]int)
 	for _, row := range rows {
 		if !row.At.IsZero() {
@@ -203,6 +203,10 @@ func (t *Timeline) addTransactions(rows []Transaction, rosters map[string][]Capt
 		}
 	}
 	for _, row := range rows {
+		transactionDate := resource.StandingsCaptureDate(row.At)
+		if !row.At.IsZero() && (transactionDate.Before(start) || transactionDate.After(end)) {
+			continue
+		}
 		e := Event{Source: SourceRef{Kind: SourceTransaction, Key: row.Key},
 			State: StateCaptured, TransactionType: row.Type}
 		if row.At.IsZero() {
@@ -210,7 +214,7 @@ func (t *Timeline) addTransactions(rows []Transaction, rosters map[string][]Capt
 			e.IntradayAmbiguous = true
 			t.Coverage.UndatedTransactions++
 		} else {
-			e.Date = dateText(resource.StandingsCaptureDate(row.At))
+			e.Date = dateText(transactionDate)
 			e.Time = row.At.UTC().Format(time.RFC3339)
 			e.IntradayAmbiguous = len(rosters[e.Date]) > 0 || seenTimes[row.At.Unix()] > 1
 		}
@@ -234,7 +238,7 @@ func (t *Timeline) addGames(rows []Game, start, end time.Time) {
 		}
 		if row.Final {
 			e.State = StateFinal
-			e.HomeScore, e.AwayScore = row.HomeScore, row.AwayScore
+			e.HomeScore, e.AwayScore = &row.HomeScore, &row.AwayScore
 			t.Coverage.NHLFinalGames++
 		} else {
 			t.Coverage.NHLUnfinishedGames++
