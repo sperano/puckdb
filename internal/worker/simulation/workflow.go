@@ -722,15 +722,18 @@ func processOneDay(
 }
 
 // runAgentTurns gives every agent its ManageRoster turn of simDate,
-// sequentially in a randomized order. The bool return is true when an
+// sequentially in a randomized order (a seeded pool's derived from its
+// seed). The bool return is true when an
 // agent's turn reported the cost cap reached; the remaining agents are
 // then skipped.
 func runAgentTurns(ctx workflow.Context, state *simState, simDate pgtype.Date, freeAgents []int64) (bool, error) {
 	dbCtx := workflow.WithActivityOptions(ctx, defaultActivityOptions())
 
-	// Randomize agent processing order — same SideEffect mechanism
-	// as Phase 1. The "kind" string differentiates this seed in the
-	// event history from the draft-order one.
+	// Agent processing order: a seeded (experiment) pool derives it from
+	// its seed and the day offset (seededOrder, no SideEffect); any other
+	// pool shuffles it with the same SideEffect mechanism as Phase 1, the
+	// "kind" string differentiating this seed in the event history from
+	// the draft-order one.
 	order := append([]int32(nil), state.AgentIDs...)
 	if seed := state.PoolConfig.Seed; seed != nil {
 		seededOrder(order, *seed, daysElapsed(state.SeasonStartDate, simDate))

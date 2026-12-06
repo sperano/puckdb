@@ -47,6 +47,7 @@ func newExperimentFixture(t *testing.T) experimentFixture {
 	spec.Seasons = []int32{experimentTestSeason}
 	spec.Seeds = []int64{7}
 	spec.Budget.MaxCostUSDPerRun = experimentPerRunCap
+	spec.Variants[1].ResearchTools = true // "autopilot"
 	raw, err := json.Marshal(spec)
 	require.NoError(t, err)
 	q := sqlcdb.New(pool)
@@ -141,6 +142,22 @@ func TestStartExperimentAttemptCreatesTheSeededPoolOfTheRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.InDelta(t, experimentPerRunCap, capUSD, spendDelta)
 	assert.Equal(t, string(PoolStatusDraft), pool.Status)
+	assert.True(t, pool.ResearchTools, "the variant's research tools")
+	assert.Equal(t, v1FixedCategories, pool.Categories)
+	assert.Equal(t, [8]int32{2, 2, 2, 3, 2, 1, 6, 3}, [8]int32{
+		pool.RosterC, pool.RosterLW, pool.RosterRW, pool.RosterD,
+		pool.RosterG, pool.RosterUtil, pool.RosterBN, pool.RosterIR,
+	}, "C, LW, RW, D, G, Util, BN, IR")
+	assert.Equal(t, int32(2), pool.WaiverDays)
+	assert.Equal(t, int32(21), pool.DraftRounds)
+	assert.Equal(t, StopAfterNever.String(), pool.StopAfter)
+
+	agentPoolID, err := f.start(t, 0, 1) // variant "agent"
+	require.NoError(t, err)
+	agentPool, err := f.q.GetSimPool(ctx, agentPoolID)
+	require.NoError(t, err)
+	assert.False(t, agentPool.ResearchTools)
+	assert.Equal(t, string(LineupModeAgent), agentPool.LineupMode)
 
 	agents, err := f.q.ListSimAgentsByPool(ctx, poolID)
 	require.NoError(t, err)
@@ -209,6 +226,7 @@ func TestStartExperimentAttemptRefusesAStaleOrForeignAttempt(t *testing.T) {
 	var appErr *temporal.ApplicationError
 	require.ErrorAs(t, err, &appErr)
 	assert.True(t, appErr.NonRetryable())
+	assert.Equal(t, errTypePlanConflict, appErr.Type())
 	assert.Contains(t, err.Error(), "run moved on since the plan was loaded")
 
 	_, err = f.env.ExecuteActivity(f.acts.StartExperimentAttempt, StartExperimentAttemptInput{
@@ -216,7 +234,22 @@ func TestStartExperimentAttemptRefusesAStaleOrForeignAttempt(t *testing.T) {
 	})
 	require.ErrorAs(t, err, &appErr)
 	assert.True(t, appErr.NonRetryable())
+	assert.Equal(t, errTypeForeignRun, appErr.Type())
 	assert.Contains(t, err.Error(), "is not in batch")
+}
+
+func TestStartExperimentAttemptRefusesAnUndecodableSpec(t *testing.T) {
+	f := newExperimentFixture(t)
+	_, err := f.pool.Exec(context.Background(),
+		`UPDATE sim_experiment_batches SET spec = '{"arms": 5}' WHERE id = $1`, f.batchID)
+	require.NoError(t, err)
+	_, err = f.start(t, 0, 1)
+	var appErr *temporal.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	assert.True(t, appErr.NonRetryable())
+	assert.Equal(t, errTypeInvalidSpec, appErr.Type())
+	assert.Contains(t, err.Error(), "decode experiment spec")
+	assert.Equal(t, int32(0), f.run(t, 0).Attempts, "nothing created")
 }
 
 func TestFinishExperimentAttemptRecordsThePoolOutcomeOnce(t *testing.T) {
@@ -350,6 +383,7 @@ func TestFinishExperimentBatchMarksSkippedRunsAndComputesTheStatus(t *testing.T)
 	var status ExperimentBatchStatus
 	require.NoError(t, val.Get(&status))
 	assert.Equal(t, ExperimentBatchBudgetExhausted, status)
+	assert.Equal(t, string(ExperimentRunSkippedBudget), f.run(t, len(f.runIDs)-2).Status)
 	assert.Equal(t, string(ExperimentRunSkippedBudget), f.run(t, len(f.runIDs)-1).Status)
 	// A completed run listed as skipped keeps its status.
 	require.NoError(t, f.q.MarkSimExperimentRunsSkipped(ctx, sqlcdb.MarkSimExperimentRunsSkippedParams{

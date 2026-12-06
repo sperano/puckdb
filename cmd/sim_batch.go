@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"text/tabwriter"
@@ -61,8 +62,9 @@ config is the same, and is refused otherwise.
                    overrides, at most 8 (default: one, "default")
 
 A pool starts only while the spend so far plus maxCostUsdPerRun for
-every running pool fits maxCostUsd; the runs left when it does not are
-skipped (status budget_exhausted).`,
+every running pool and the one being started fits maxCostUsd; the runs
+left when it does not are skipped (run status skipped_budget, batch
+status budget_exhausted).`,
 		PreRunE: bindFlagsPreRunE(simClientFlagGroups...),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			input, err := loadSimBatchInputFromFile(configPath)
@@ -158,8 +160,8 @@ func parseBatchID(s string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid batch-id %q: %w", s, err)
 	}
-	if id <= 0 {
-		return 0, fmt.Errorf("batch-id must be positive, got %d", id)
+	if id <= 0 || id > math.MaxInt32 {
+		return 0, fmt.Errorf("batch-id must be in [1, %d], got %d", math.MaxInt32, id)
 	}
 	return id, nil
 }

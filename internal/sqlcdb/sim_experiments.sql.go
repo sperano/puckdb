@@ -397,11 +397,11 @@ func (q *Queries) ListSimExperimentAttempts(ctx context.Context, batchID int32) 
 }
 
 const listSimExperimentBatches = `-- name: ListSimExperimentBatches :many
-SELECT id, name, status, spec, spec_version, spec_hash, build_version, max_cost_usd, max_cost_usd_per_run, max_concurrent_runs, max_attempts_per_run, workflow_id, error, created_at, started_at, finished_at, updated_at FROM sim_experiment_batches ORDER BY id DESC
+SELECT id, name, status, spec, spec_version, spec_hash, build_version, max_cost_usd, max_cost_usd_per_run, max_concurrent_runs, max_attempts_per_run, workflow_id, error, created_at, started_at, finished_at, updated_at FROM sim_experiment_batches ORDER BY id DESC LIMIT $1
 `
 
-func (q *Queries) ListSimExperimentBatches(ctx context.Context) ([]SimExperimentBatch, error) {
-	rows, err := q.db.Query(ctx, listSimExperimentBatches)
+func (q *Queries) ListSimExperimentBatches(ctx context.Context, limit int32) ([]SimExperimentBatch, error) {
+	rows, err := q.db.Query(ctx, listSimExperimentBatches, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -594,6 +594,42 @@ func (q *Queries) SimExperimentBatchSpend(ctx context.Context, batchID int32) (p
 	var spent_usd pgtype.Numeric
 	err := row.Scan(&spent_usd)
 	return spent_usd, err
+}
+
+const simExperimentBatchSpends = `-- name: SimExperimentBatchSpends :many
+SELECT r.batch_id, COALESCE(SUM(p.total_llm_cost_usd), 0)::numeric AS spent_usd
+FROM sim_experiment_attempts a
+JOIN sim_experiment_runs r ON r.id = a.run_id
+JOIN sim_pools p ON p.id = a.pool_id
+WHERE r.batch_id = ANY($1::int[])
+GROUP BY r.batch_id
+`
+
+type SimExperimentBatchSpendsRow struct {
+	BatchID  int32          `json:"batch_id"`
+	SpentUsd pgtype.Numeric `json:"spent_usd"`
+}
+
+// SimExperimentBatchSpends is SimExperimentBatchSpend for several batches
+// in one query; a batch with no attempt has no row.
+func (q *Queries) SimExperimentBatchSpends(ctx context.Context, batchIds []int32) ([]SimExperimentBatchSpendsRow, error) {
+	rows, err := q.db.Query(ctx, simExperimentBatchSpends, batchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SimExperimentBatchSpendsRow{}
+	for rows.Next() {
+		var i SimExperimentBatchSpendsRow
+		if err := rows.Scan(&i.BatchID, &i.SpentUsd); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const startSimExperimentRun = `-- name: StartSimExperimentRun :exec

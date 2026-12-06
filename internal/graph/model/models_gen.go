@@ -1667,9 +1667,9 @@ type SimExperimentBatch struct {
 }
 
 type SimExperimentBudgetInput struct {
-	// Total spend cap of the batch in USD (> 0), over every execution.
+	// Total spend cap of the batch in USD (at least 0.000001, stored rounded to six decimals), over every execution.
 	MaxCostUsd float64 `json:"maxCostUsd"`
-	// Each pool's cost cap in USD (> 0, at most maxCostUsd); a run reaching it ends paused.
+	// Each pool's cost cap in USD (at least 0.000001, at most maxCostUsd, stored rounded to six decimals); a run reaching it ends paused.
 	MaxCostUsdPerRun float64 `json:"maxCostUsdPerRun"`
 	// Pools run at once, 1 to 4; omitted = 1.
 	MaxConcurrentRuns *int `json:"maxConcurrentRuns,omitempty"`
@@ -1677,7 +1677,7 @@ type SimExperimentBudgetInput struct {
 	MaxAttemptsPerRun *int `json:"maxAttemptsPerRun,omitempty"`
 }
 
-// The pool settings of createSimPool that every run shares; each run uses its season's whole window.
+// The pool settings of createSimPool that every run shares; each run uses its season's window (the season's bounds), capped by maxSeasonDays when set.
 type SimExperimentPoolInput struct {
 	Categories      []string                  `json:"categories"`
 	RosterPositions []*SimRosterPositionInput `json:"rosterPositions"`

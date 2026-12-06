@@ -17,6 +17,12 @@ const (
 	minExperimentRotations   = 1
 )
 
+// microDollarsPerUSD scales a USD amount to the six fractional digits the
+// NUMERIC budget columns store (pgconv.NumericFromFloat); the smallest
+// budget amount accepted is one micro-dollar, so the stored amount stays
+// positive.
+const microDollarsPerUSD = 1e6
+
 // SimExperimentConfigError lists every rejected field of one
 // createSimExperimentBatch input, in input order; Field is the GraphQL
 // input path, also the YAML key of `puckdb sim batch create --config`.
@@ -187,18 +193,14 @@ func (v *simPoolValidator) experimentBudget(b *model.SimExperimentBudgetInput) s
 		return simulation.ExperimentBudget{}
 	}
 	out := simulation.ExperimentBudget{
-		MaxCostUSD:        b.MaxCostUsd,
-		MaxCostUSDPerRun:  b.MaxCostUsdPerRun,
+		MaxCostUSD:        roundMicroDollars(b.MaxCostUsd),
+		MaxCostUSDPerRun:  roundMicroDollars(b.MaxCostUsdPerRun),
 		MaxConcurrentRuns: simulation.DefaultExperimentConcurrentRuns,
 		MaxAttemptsPerRun: simulation.DefaultExperimentAttemptsPerRun,
 	}
-	if !positiveFinite(b.MaxCostUsd) {
-		v.failf("budget.maxCostUsd", "%v must be a positive number", b.MaxCostUsd)
-	}
-	switch {
-	case !positiveFinite(b.MaxCostUsdPerRun):
-		v.failf("budget.maxCostUsdPerRun", "%v must be a positive number", b.MaxCostUsdPerRun)
-	case positiveFinite(b.MaxCostUsd) && b.MaxCostUsdPerRun > b.MaxCostUsd:
+	totalOK := v.budgetAmount("budget.maxCostUsd", b.MaxCostUsd, out.MaxCostUSD)
+	if v.budgetAmount("budget.maxCostUsdPerRun", b.MaxCostUsdPerRun, out.MaxCostUSDPerRun) &&
+		totalOK && out.MaxCostUSDPerRun > out.MaxCostUSD {
 		v.failf("budget.maxCostUsdPerRun", "%v exceeds maxCostUsd %v", b.MaxCostUsdPerRun, b.MaxCostUsd)
 	}
 	if b.MaxConcurrentRuns != nil {
@@ -212,8 +214,20 @@ func (v *simPoolValidator) experimentBudget(b *model.SimExperimentBudgetInput) s
 	return out
 }
 
-func positiveFinite(f float64) bool {
-	return f > 0 && !math.IsInf(f, 0) && !math.IsNaN(f)
+// budgetAmount checks one USD amount, given as raw and as stored
+// (rounded): finite and at least one micro-dollar once rounded.
+func (v *simPoolValidator) budgetAmount(field string, raw, rounded float64) bool {
+	if math.IsInf(raw, 0) || math.IsNaN(raw) || rounded <= 0 {
+		v.failf(field, "%v must be a number of at least %v", raw, 1/microDollarsPerUSD)
+		return false
+	}
+	return true
+}
+
+// roundMicroDollars rounds a USD amount to six fractional digits, as the
+// NUMERIC columns store it, so the spec and the batch row agree.
+func roundMicroDollars(f float64) float64 {
+	return math.Round(f*microDollarsPerUSD) / microDollarsPerUSD
 }
 
 func (v *simPoolValidator) boundedInt(field string, value, minimum, maximum int) {

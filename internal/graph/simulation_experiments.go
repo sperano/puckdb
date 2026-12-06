@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -28,6 +30,26 @@ var ErrExperimentBatchRunning = errors.New("sim experiment batch is already runn
 // ErrExperimentBatchComplete: every run of the batch completed.
 var ErrExperimentBatchComplete = errors.New("sim experiment batch is complete: nothing to resume")
 
+// ErrExperimentBatchID: a batch id outside 1..math.MaxInt32, which no
+// batch has (narrowing it to int32 would wrap onto another batch).
+var ErrExperimentBatchID = errors.New("sim experiment batch id out of range")
+
+// defaultExperimentBatchListLimit and maxExperimentBatchListLimit bound
+// simExperimentBatches.
+const (
+	defaultExperimentBatchListLimit = 50
+	maxExperimentBatchListLimit     = 200
+)
+
+// experimentBatchID narrows a GraphQL batch id, refusing one no int32
+// batch id can be.
+func experimentBatchID(id int) (int32, error) {
+	if id < 1 || id > math.MaxInt32 {
+		return 0, fmt.Errorf("%w: %d not in [1, %d]", ErrExperimentBatchID, id, math.MaxInt32)
+	}
+	return int32(id), nil
+}
+
 // ExperimentBatchNotFoundError: no batch has that id.
 type ExperimentBatchNotFoundError struct{ ID int32 }
 
@@ -37,8 +59,10 @@ func (e *ExperimentBatchNotFoundError) Error() string {
 
 // createSimExperimentBatchImpl validates the input, stores the batch and
 // its runs in one transaction, then starts its workflow. A batch of the
-// same name and spec hash is a retried create: it is returned, and
-// started only if it never was (still pending).
+// same name (trimmed) and spec hash is a retried create: it is returned,
+// and started only if it never was (still pending); a start refused
+// because the batch already runs (a concurrent create, or one whose
+// workflow has not marked it running yet) is that create succeeding.
 func (r *Resolver) createSimExperimentBatchImpl(ctx context.Context, input model.CreateSimExperimentBatchInput) (*model.SimExperimentBatch, error) {
 	if r.DB == nil {
 		return nil, errDatabaseNotConfigured
@@ -52,12 +76,12 @@ func (r *Resolver) createSimExperimentBatchImpl(ctx context.Context, input model
 			return nil, fmt.Errorf("season %d: %w", season, err)
 		}
 	}
-	batch, created, err := r.insertExperimentBatch(ctx, input.Name, spec)
+	batch, created, err := r.insertExperimentBatch(ctx, strings.TrimSpace(input.Name), spec)
 	if err != nil {
 		return nil, err
 	}
 	if created || batch.Status == string(simulation.ExperimentBatchPending) {
-		if err := r.startExperimentBatch(ctx, batch.ID); err != nil {
+		if err := r.startExperimentBatch(ctx, batch.ID); err != nil && !errors.Is(err, ErrExperimentBatchRunning) {
 			return nil, fmt.Errorf("start sim experiment batch %d (it stays pending; resumeSimExperimentBatch starts it): %w", batch.ID, err)
 		}
 	}
@@ -160,7 +184,11 @@ func (r *Resolver) startExperimentBatch(ctx context.Context, batchID int32) erro
 
 // resumeSimExperimentBatchImpl starts a new execution of a batch that is
 // not complete.
-func (r *Resolver) resumeSimExperimentBatchImpl(ctx context.Context, id int32) (*model.SimExperimentBatch, error) {
+func (r *Resolver) resumeSimExperimentBatchImpl(ctx context.Context, rawID int) (*model.SimExperimentBatch, error) {
+	id, err := experimentBatchID(rawID)
+	if err != nil {
+		return nil, err
+	}
 	batch, err := r.Queries.GetSimExperimentBatch(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, &ExperimentBatchNotFoundError{ID: id}
@@ -178,7 +206,11 @@ func (r *Resolver) resumeSimExperimentBatchImpl(ctx context.Context, id int32) (
 }
 
 // cancelSimExperimentBatchImpl requests the batch workflow's cancellation.
-func (r *Resolver) cancelSimExperimentBatchImpl(ctx context.Context, id int32) (*model.SimExperimentBatch, error) {
+func (r *Resolver) cancelSimExperimentBatchImpl(ctx context.Context, rawID int) (*model.SimExperimentBatch, error) {
+	id, err := experimentBatchID(rawID)
+	if err != nil {
+		return nil, err
+	}
 	if err := r.TemporalClient.CancelWorkflow(ctx, simulation.WorkflowIDForExperimentBatch(id), ""); err != nil {
 		return nil, fmt.Errorf("cancel sim experiment batch %d: %w", id, err)
 	}
@@ -197,15 +229,45 @@ func (r *Resolver) loadSimExperimentBatch(ctx context.Context, id int32) (*model
 	return r.decodeExperimentBatch(ctx, batch)
 }
 
-// listSimExperimentBatches reads every batch, newest first.
-func (r *Resolver) listSimExperimentBatches(ctx context.Context) ([]*model.SimExperimentBatch, error) {
-	rows, err := r.Queries.ListSimExperimentBatches(ctx)
+// getSimExperimentBatch is loadSimExperimentBatch for a GraphQL id: nil
+// for an id no batch can have.
+func (r *Resolver) getSimExperimentBatch(ctx context.Context, rawID int) (*model.SimExperimentBatch, error) {
+	id, err := experimentBatchID(rawID)
+	if err != nil {
+		return nil, nil
+	}
+	return r.loadSimExperimentBatch(ctx, id)
+}
+
+// listSimExperimentBatches reads the latest limit batches, newest first,
+// with their spend read in one query.
+func (r *Resolver) listSimExperimentBatches(ctx context.Context, limit *int) ([]*model.SimExperimentBatch, error) {
+	n := defaultExperimentBatchListLimit
+	if limit != nil {
+		n = *limit
+	}
+	if n < 1 || n > maxExperimentBatchListLimit {
+		return nil, fmt.Errorf("limit %d out of range [1, %d]", n, maxExperimentBatchListLimit)
+	}
+	rows, err := r.Queries.ListSimExperimentBatches(ctx, int32(n))
 	if err != nil {
 		return nil, fmt.Errorf("list sim experiment batches: %w", err)
 	}
+	ids := make([]int32, len(rows))
+	for i, b := range rows {
+		ids[i] = b.ID
+	}
+	spends, err := r.Queries.SimExperimentBatchSpends(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read sim experiment batch spends: %w", err)
+	}
+	spent := make(map[int32]pgtype.Numeric, len(spends))
+	for _, s := range spends {
+		spent[s.BatchID] = s.SpentUsd
+	}
 	out := make([]*model.SimExperimentBatch, 0, len(rows))
 	for _, b := range rows {
-		m, err := r.decodeExperimentBatch(ctx, b)
+		m, err := decodeExperimentBatch(b, spent[b.ID])
 		if err != nil {
 			return nil, err
 		}

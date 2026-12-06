@@ -286,6 +286,95 @@ func (s *ExperimentWorkflowTestSuite) TestCancelDuringAttemptCreationDoesNotStar
 	s.Equal(ExperimentOutcomeCancelled, s.batch[0].Outcome)
 }
 
+// cancelCountingPool is a fake pool counting the pools cancelled while
+// they ran; the pool of run longRunID runs testPoolDuration, the others a
+// minute.
+func (s *ExperimentWorkflowTestSuite) cancelCountingPool(longRunID int32, cancelled *[]int32) {
+	s.pool = func(ctx workflow.Context, in SimPoolWorkflowInput) error {
+		d := time.Minute
+		if in.PoolID == testPoolIDOffset+longRunID {
+			d = testPoolDuration
+		}
+		err := workflow.Sleep(ctx, d)
+		if temporal.IsCanceledError(err) {
+			*cancelled = append(*cancelled, in.PoolID-testPoolIDOffset)
+		}
+		return err
+	}
+}
+
+// A failed attempt start fails the batch only after the pools in flight
+// are cancelled, awaited and their attempts recorded.
+func (s *ExperimentWorkflowTestSuite) TestFailedAttemptStartCancelsAndRecordsThePoolsInFlight() {
+	var cancelled []int32
+	s.cancelCountingPool(1, &cancelled)
+	plan := testPlan(3, ExperimentBudget{MaxCostUSD: 10, MaxCostUSDPerRun: 1, MaxConcurrentRuns: 2}, 0)
+	s.env.OnActivity(activityNameLoadExperimentPlan, mock.Anything, mock.Anything).Return(plan, nil)
+	s.env.OnActivity(activityNameStartExperimentAttempt, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in StartExperimentAttemptInput) (int32, error) {
+			s.started = append(s.started, in)
+			if in.RunID == 2 {
+				return 0, temporal.NewNonRetryableApplicationError("spec broken", "test", nil)
+			}
+			return testPoolIDOffset + in.RunID, nil
+		})
+	s.stubFinish()
+	s.runBatch()
+
+	err := s.env.GetWorkflowError()
+	s.Require().Error(err)
+	s.Contains(err.Error(), "spec broken")
+	s.Equal([]int32{1, 2}, s.startedRuns())
+	s.Equal([]int32{1}, cancelled)
+	s.Require().Len(s.finished, 1)
+	s.Equal(int32(1), s.finished[0].RunID)
+	s.Contains(s.finished[0].ChildError, "canceled")
+	s.Require().Len(s.batch, 1)
+	s.Equal(ExperimentOutcomeFailed, s.batch[0].Outcome)
+	s.Contains(s.batch[0].Error, "spec broken")
+}
+
+// A failed attempt record does the same: the other pool in flight is
+// cancelled, awaited and recorded before the batch fails.
+func (s *ExperimentWorkflowTestSuite) TestFailedAttemptRecordCancelsAndRecordsThePoolsInFlight() {
+	var cancelled []int32
+	s.cancelCountingPool(2, &cancelled)
+	plan := testPlan(3, ExperimentBudget{MaxCostUSD: 10, MaxCostUSDPerRun: 1, MaxConcurrentRuns: 2}, 0)
+	s.env.OnActivity(activityNameLoadExperimentPlan, mock.Anything, mock.Anything).Return(plan, nil)
+	s.env.OnActivity(activityNameStartExperimentAttempt, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in StartExperimentAttemptInput) (int32, error) {
+			s.started = append(s.started, in)
+			return testPoolIDOffset + in.RunID, nil
+		})
+	s.env.OnActivity(activityNameFinishExperimentAttempt, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in FinishExperimentAttemptInput) (FinishExperimentAttemptResult, error) {
+			s.finished = append(s.finished, in)
+			if in.RunID == 1 {
+				return FinishExperimentAttemptResult{}, temporal.NewNonRetryableApplicationError("row lost", "test", nil)
+			}
+			return FinishExperimentAttemptResult{Status: ExperimentRunCancelled}, nil
+		})
+	s.env.OnActivity(activityNameFinishExperimentBatch, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in FinishExperimentBatchInput) (ExperimentBatchStatus, error) {
+			s.batch = append(s.batch, in)
+			return ExperimentBatchFailed, nil
+		})
+	s.runBatch()
+
+	err := s.env.GetWorkflowError()
+	s.Require().Error(err)
+	s.Contains(err.Error(), "row lost")
+	s.Equal([]int32{1, 2}, s.startedRuns(), "run 3 never starts")
+	s.Equal([]int32{2}, cancelled)
+	s.Require().Len(s.finished, 2)
+	s.Equal(int32(1), s.finished[0].RunID)
+	s.Empty(s.finished[0].ChildError)
+	s.Equal(int32(2), s.finished[1].RunID)
+	s.Contains(s.finished[1].ChildError, "canceled")
+	s.Require().Len(s.batch, 1)
+	s.Equal(ExperimentOutcomeFailed, s.batch[0].Outcome)
+}
+
 func (s *ExperimentWorkflowTestSuite) TestPlanLoadFailureMarksTheBatchFailed() {
 	s.env.OnActivity(activityNameLoadExperimentPlan, mock.Anything, mock.Anything).
 		Return(ExperimentPlan{}, temporal.NewNonRetryableApplicationError("batch row missing", "test", nil))

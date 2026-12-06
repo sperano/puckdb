@@ -70,7 +70,12 @@ func TestParseBatchID(t *testing.T) {
 	_, err = parseBatchID("x")
 	assert.ErrorContains(t, err, `invalid batch-id "x"`)
 	_, err = parseBatchID("0")
-	assert.EqualError(t, err, "batch-id must be positive, got 0")
+	assert.EqualError(t, err, "batch-id must be in [1, 2147483647], got 0")
+	_, err = parseBatchID("2147483648")
+	assert.EqualError(t, err, "batch-id must be in [1, 2147483647], got 2147483648")
+	id, err = parseBatchID("2147483647")
+	require.NoError(t, err)
+	assert.Equal(t, 2147483647, id)
 }
 
 const simBatchResponse = `{"simExperimentBatch": {"id": 4, "name": "lab", "status": "budget_exhausted",

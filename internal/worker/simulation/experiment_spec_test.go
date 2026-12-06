@@ -108,6 +108,8 @@ func TestExperimentSpecVariantAndArmLookups(t *testing.T) {
 
 func TestTruncateErrorKeepsWholeRunes(t *testing.T) {
 	assert.Equal(t, "short", truncateError("short"))
+	atLimit := strings.Repeat("x", MaxExperimentErrorBytes)
+	assert.Equal(t, atLimit, truncateError(atLimit), "exactly the limit is kept whole")
 
 	ascii := strings.Repeat("x", MaxExperimentErrorBytes+10)
 	assert.Equal(t, strings.Repeat("x", MaxExperimentErrorBytes), truncateError(ascii))

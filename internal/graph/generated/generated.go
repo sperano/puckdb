@@ -1255,7 +1255,7 @@ type ComplexityRoot struct {
 		Seasons                        func(childComplexity int) int
 		SimDraftPicks                  func(childComplexity int, poolID int) int
 		SimExperimentBatch             func(childComplexity int, id int) int
-		SimExperimentBatches           func(childComplexity int) int
+		SimExperimentBatches           func(childComplexity int, limit *int) int
 		SimPool                        func(childComplexity int, id int) int
 		SimPoolProgress                func(childComplexity int, poolID int) int
 		SimPools                       func(childComplexity int) int
@@ -1823,7 +1823,7 @@ type QueryResolver interface {
 	SimTurnFeed(ctx context.Context, poolID *int, afterID *int, limit *int) (*model.SimTurnFeedPage, error)
 	SimDraftPicks(ctx context.Context, poolID int) ([]*model.SimDraftPick, error)
 	SimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error)
-	SimExperimentBatches(ctx context.Context) ([]*model.SimExperimentBatch, error)
+	SimExperimentBatches(ctx context.Context, limit *int) ([]*model.SimExperimentBatch, error)
 }
 type ReplayEventResolver interface {
 	PeriodType(ctx context.Context, obj *replay.Event) (string, error)
@@ -7779,7 +7779,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			break
 		}
 
-		return e.ComplexityRoot.Query.SimExperimentBatches(childComplexity), true
+		args, err := ec.field_Query_simExperimentBatches_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.SimExperimentBatches(childComplexity, args["limit"].(*int)), true
 	case "Query.simPool":
 		if e.ComplexityRoot.Query.SimPool == nil {
 			break
@@ -12616,9 +12621,9 @@ input CreateSimExperimentBatchInput {
 }
 
 input SimExperimentBudgetInput {
-  """Total spend cap of the batch in USD (> 0), over every execution."""
+  """Total spend cap of the batch in USD (at least 0.000001, stored rounded to six decimals), over every execution."""
   maxCostUsd: Float!
-  """Each pool's cost cap in USD (> 0, at most maxCostUsd); a run reaching it ends paused."""
+  """Each pool's cost cap in USD (at least 0.000001, at most maxCostUsd, stored rounded to six decimals); a run reaching it ends paused."""
   maxCostUsdPerRun: Float!
   """Pools run at once, 1 to 4; omitted = 1."""
   maxConcurrentRuns: Int
@@ -12626,7 +12631,7 @@ input SimExperimentBudgetInput {
   maxAttemptsPerRun: Int
 }
 
-"""The pool settings of createSimPool that every run shares; each run uses its season's whole window."""
+"""The pool settings of createSimPool that every run shares; each run uses its season's window (the season's bounds), capped by maxSeasonDays when set."""
 input SimExperimentPoolInput {
   categories: [String!]!
   rosterPositions: [SimRosterPositionInput!]!
@@ -12653,17 +12658,18 @@ input SimExperimentVariantInput {
 }
 
 extend type Query {
-  """One batch, null when it does not exist."""
+  """One batch, null when it does not exist (an id outside 1 to 2147483647 never does)."""
   simExperimentBatch(id: Int!): SimExperimentBatch
-  """Every batch, newest first (runs only when selected)."""
-  simExperimentBatches: [SimExperimentBatch!]!
+  """The latest batches, newest first (runs only when selected); limit defaults to 50, 1 to 200."""
+  simExperimentBatches(limit: Int): [SimExperimentBatch!]!
 }
 
 extend type Mutation {
   """
-  Create a batch and start its workflow. A batch of the same name and spec
-  is returned as is (started if it never was); another spec under that
-  name is refused.
+  Create a batch and start its workflow. The name is stored trimmed. A
+  batch of the same name and spec is returned as is (started if it never
+  was, and returned too when that start finds it already running); another
+  spec under that name is refused.
   """
   createSimExperimentBatch(input: CreateSimExperimentBatchInput!): SimExperimentBatch!
   """Cancel the running batch: its running pools are cancelled, unstarted runs stay pending."""
@@ -17186,6 +17192,20 @@ func (ec *executionContext) field_Query_simExperimentBatch_args(ctx context.Cont
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_simExperimentBatches_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg0
 	return args, nil
 }
 
@@ -41889,7 +41909,8 @@ func (ec *executionContext) _Query_simExperimentBatches(ctx context.Context, fie
 			return ec.fieldContext_Query_simExperimentBatches(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().SimExperimentBatches(ctx)
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().SimExperimentBatches(ctx, fc.Args["limit"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.SimExperimentBatch) graphql.Marshaler {
@@ -41899,7 +41920,7 @@ func (ec *executionContext) _Query_simExperimentBatches(ctx context.Context, fie
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Query_simExperimentBatches(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_simExperimentBatches(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -41908,6 +41929,17 @@ func (ec *executionContext) fieldContext_Query_simExperimentBatches(_ context.Co
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_SimExperimentBatch(ctx, field)
 		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_simExperimentBatches_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }

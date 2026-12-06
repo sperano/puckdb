@@ -109,43 +109,47 @@ type attemptOutcome struct {
 	err error
 }
 
+// experimentRunner starts a plan's runs as child pools and tracks the
+// ones in flight.
+type experimentRunner struct {
+	batchID int32
+	budget  experimentBudget
+	sel     workflow.Selector
+	// children is the parent of every child pool's context, cancelled to
+	// stop the pools in flight when an activity fails.
+	children       workflow.Context
+	cancelChildren workflow.CancelFunc
+	done           []attemptOutcome
+	inflight       int
+}
+
 // runExperimentRuns starts the plan's runs under the budget and waits for
 // every started one. It returns the runs the budget left unstarted
-// (none once the workflow is cancelled: those stay as they are).
+// (none once the workflow is cancelled: those stay as they are). When an
+// attempt activity fails, it cancels the pools in flight, waits for them
+// and records their attempts before returning the error.
 func runExperimentRuns(ctx workflow.Context, batchID int32, plan ExperimentPlan) ([]int32, error) {
-	budget := experimentBudget{ExperimentBudget: plan.Budget, spent: plan.SpentUSD}
-	sel := workflow.NewSelector(ctx)
-	var done []attemptOutcome
-	next, inflight := 0, 0
+	children, cancel := workflow.WithCancel(ctx)
+	defer cancel()
+	r := &experimentRunner{
+		batchID: batchID, budget: experimentBudget{ExperimentBudget: plan.Budget, spent: plan.SpentUSD},
+		sel: workflow.NewSelector(ctx), children: children, cancelChildren: cancel,
+	}
+	next := 0
 	for {
-		for ctx.Err() == nil && next < len(plan.Runs) && budget.canStart(inflight) {
+		for ctx.Err() == nil && next < len(plan.Runs) && r.budget.canStart(r.inflight) {
 			run := plan.Runs[next]
 			next++
-			child, err := startAttempt(ctx, batchID, run)
-			if err != nil {
-				return nil, err
+			if err := r.start(ctx, run); err != nil {
+				return nil, r.abort(ctx, err)
 			}
-			if child == nil {
-				continue
-			}
-			sel.AddFuture(child, func(f workflow.Future) {
-				done = append(done, attemptOutcome{run: run, err: f.Get(ctx, nil)})
-			})
-			inflight++
 		}
-		if inflight == 0 {
+		if r.inflight == 0 {
 			break
 		}
-		sel.Select(ctx)
-		for _, o := range done {
-			res, err := finishAttempt(ctx, FinishExperimentAttemptInput{RunID: o.run.RunID, Attempt: o.run.Attempt, ChildError: errorText(o.err)})
-			if err != nil {
-				return nil, err
-			}
-			budget.spent += res.CostUSD
-			inflight--
+		if err := r.awaitOne(ctx); err != nil {
+			return nil, r.abort(ctx, err)
 		}
-		done = done[:0]
 	}
 	if ctx.Err() != nil {
 		return nil, nil
@@ -157,12 +161,75 @@ func runExperimentRuns(ctx workflow.Context, batchID int32, plan ExperimentPlan)
 	return skipped, nil
 }
 
+// start starts one run's attempt; a run not started (cancelled meanwhile)
+// adds nothing in flight.
+func (r *experimentRunner) start(ctx workflow.Context, run ExperimentRunRef) error {
+	child, err := startAttempt(ctx, r.children, r.batchID, run)
+	if err != nil || child == nil {
+		return err
+	}
+	r.sel.AddFuture(child, func(f workflow.Future) {
+		r.done = append(r.done, attemptOutcome{run: run, err: f.Get(ctx, nil)})
+	})
+	r.inflight++
+	return nil
+}
+
+// awaitOne waits for a child pool to end and records every ended attempt.
+// On a failed record, the attempts not yet recorded stay in r.done.
+func (r *experimentRunner) awaitOne(ctx workflow.Context) error {
+	r.sel.Select(ctx)
+	for len(r.done) > 0 {
+		o := r.done[0]
+		r.done = r.done[1:]
+		r.inflight--
+		res, err := finishAttempt(ctx, FinishExperimentAttemptInput{RunID: o.run.RunID, Attempt: o.run.Attempt, ChildError: errorText(o.err)})
+		if err != nil {
+			return err
+		}
+		r.budget.spent += res.CostUSD
+	}
+	return nil
+}
+
+// abort cancels the pools in flight, waits for each and records its
+// attempt (a record that fails too is logged and left for a resume to
+// settle), then returns cause.
+func (r *experimentRunner) abort(ctx workflow.Context, cause error) error {
+	r.cancelChildren()
+	for r.inflight > 0 || len(r.done) > 0 {
+		if len(r.done) == 0 {
+			r.sel.Select(ctx)
+		}
+		if err := r.recordEnded(ctx); err != nil {
+			workflow.GetLogger(ctx).Warn("Failed to record an experiment attempt while aborting the batch",
+				"batch_id", r.batchID, "error", err)
+		}
+	}
+	return cause
+}
+
+// recordEnded records the ended attempts in r.done without waiting.
+func (r *experimentRunner) recordEnded(ctx workflow.Context) error {
+	var firstErr error
+	for len(r.done) > 0 {
+		o := r.done[0]
+		r.done = r.done[1:]
+		r.inflight--
+		if _, err := finishAttempt(ctx, FinishExperimentAttemptInput{RunID: o.run.RunID, Attempt: o.run.Attempt, ChildError: errorText(o.err)}); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
 // startAttempt creates the run's pool and starts its workflow as a child.
 // The pool is created from a disconnected context, so a cancel arriving
 // meanwhile cannot leave a created pool without its attempt recorded; the
 // child is then not started and the attempt is finished as not started
-// (nil future).
-func startAttempt(ctx workflow.Context, batchID int32, run ExperimentRunRef) (workflow.ChildWorkflowFuture, error) {
+// (nil future). The child runs under children, a context of ctx the
+// caller may cancel on its own.
+func startAttempt(ctx, children workflow.Context, batchID int32, run ExperimentRunRef) (workflow.ChildWorkflowFuture, error) {
 	startCtx, cancel := workflow.NewDisconnectedContext(ctx)
 	defer cancel()
 	startCtx = workflow.WithActivityOptions(startCtx, defaultActivityOptions())
@@ -176,7 +243,7 @@ func startAttempt(ctx workflow.Context, batchID int32, run ExperimentRunRef) (wo
 		_, err := finishAttempt(ctx, FinishExperimentAttemptInput{RunID: run.RunID, Attempt: run.Attempt, NotStarted: true})
 		return nil, err
 	}
-	childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{
+	childCtx := workflow.WithChildOptions(children, workflow.ChildWorkflowOptions{
 		WorkflowID:            WorkflowIDForPool(poolID),
 		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 		ParentClosePolicy:     enumspb.PARENT_CLOSE_POLICY_REQUEST_CANCEL,

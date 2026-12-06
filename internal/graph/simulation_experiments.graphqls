@@ -88,9 +88,9 @@ input CreateSimExperimentBatchInput {
 }
 
 input SimExperimentBudgetInput {
-  """Total spend cap of the batch in USD (> 0), over every execution."""
+  """Total spend cap of the batch in USD (at least 0.000001, stored rounded to six decimals), over every execution."""
   maxCostUsd: Float!
-  """Each pool's cost cap in USD (> 0, at most maxCostUsd); a run reaching it ends paused."""
+  """Each pool's cost cap in USD (at least 0.000001, at most maxCostUsd, stored rounded to six decimals); a run reaching it ends paused."""
   maxCostUsdPerRun: Float!
   """Pools run at once, 1 to 4; omitted = 1."""
   maxConcurrentRuns: Int
@@ -98,7 +98,7 @@ input SimExperimentBudgetInput {
   maxAttemptsPerRun: Int
 }
 
-"""The pool settings of createSimPool that every run shares; each run uses its season's whole window."""
+"""The pool settings of createSimPool that every run shares; each run uses its season's window (the season's bounds), capped by maxSeasonDays when set."""
 input SimExperimentPoolInput {
   categories: [String!]!
   rosterPositions: [SimRosterPositionInput!]!
@@ -125,17 +125,18 @@ input SimExperimentVariantInput {
 }
 
 extend type Query {
-  """One batch, null when it does not exist."""
+  """One batch, null when it does not exist (an id outside 1 to 2147483647 never does)."""
   simExperimentBatch(id: Int!): SimExperimentBatch
-  """Every batch, newest first (runs only when selected)."""
-  simExperimentBatches: [SimExperimentBatch!]!
+  """The latest batches, newest first (runs only when selected); limit defaults to 50, 1 to 200."""
+  simExperimentBatches(limit: Int): [SimExperimentBatch!]!
 }
 
 extend type Mutation {
   """
-  Create a batch and start its workflow. A batch of the same name and spec
-  is returned as is (started if it never was); another spec under that
-  name is refused.
+  Create a batch and start its workflow. The name is stored trimmed. A
+  batch of the same name and spec is returned as is (started if it never
+  was, and returned too when that start finds it already running); another
+  spec under that name is refused.
   """
   createSimExperimentBatch(input: CreateSimExperimentBatchInput!): SimExperimentBatch!
   """Cancel the running batch: its running pools are cancelled, unstarted runs stay pending."""

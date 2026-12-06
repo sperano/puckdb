@@ -19,7 +19,7 @@ SELECT * FROM sim_experiment_batches WHERE id = $1;
 SELECT * FROM sim_experiment_batches WHERE name = $1;
 
 -- name: ListSimExperimentBatches :many
-SELECT * FROM sim_experiment_batches ORDER BY id DESC;
+SELECT * FROM sim_experiment_batches ORDER BY id DESC LIMIT $1;
 
 -- LockSimExperimentBatch serializes the plan load of overlapping batch
 -- executions (a retried LoadExperimentPlan). Must run inside a transaction.
@@ -35,6 +35,16 @@ FROM sim_experiment_attempts a
 JOIN sim_experiment_runs r ON r.id = a.run_id
 JOIN sim_pools p ON p.id = a.pool_id
 WHERE r.batch_id = $1;
+
+-- SimExperimentBatchSpends is SimExperimentBatchSpend for several batches
+-- in one query; a batch with no attempt has no row.
+-- name: SimExperimentBatchSpends :many
+SELECT r.batch_id, COALESCE(SUM(p.total_llm_cost_usd), 0)::numeric AS spent_usd
+FROM sim_experiment_attempts a
+JOIN sim_experiment_runs r ON r.id = a.run_id
+JOIN sim_pools p ON p.id = a.pool_id
+WHERE r.batch_id = ANY(@batch_ids::int[])
+GROUP BY r.batch_id;
 
 -- name: MarkSimExperimentBatchRunning :exec
 UPDATE sim_experiment_batches

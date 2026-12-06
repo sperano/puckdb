@@ -19,22 +19,22 @@ func (r *mutationResolver) CreateSimExperimentBatch(ctx context.Context, input m
 
 // CancelSimExperimentBatch is the resolver for the cancelSimExperimentBatch field.
 func (r *mutationResolver) CancelSimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error) {
-	return r.Resolver.cancelSimExperimentBatchImpl(ctx, int32(id))
+	return r.Resolver.cancelSimExperimentBatchImpl(ctx, id)
 }
 
 // ResumeSimExperimentBatch is the resolver for the resumeSimExperimentBatch field.
 func (r *mutationResolver) ResumeSimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error) {
-	return r.Resolver.resumeSimExperimentBatchImpl(ctx, int32(id))
+	return r.Resolver.resumeSimExperimentBatchImpl(ctx, id)
 }
 
 // SimExperimentBatch is the resolver for the simExperimentBatch field.
 func (r *queryResolver) SimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error) {
-	return r.Resolver.loadSimExperimentBatch(ctx, int32(id))
+	return r.Resolver.getSimExperimentBatch(ctx, id)
 }
 
 // SimExperimentBatches is the resolver for the simExperimentBatches field.
-func (r *queryResolver) SimExperimentBatches(ctx context.Context) ([]*model.SimExperimentBatch, error) {
-	return r.Resolver.listSimExperimentBatches(ctx)
+func (r *queryResolver) SimExperimentBatches(ctx context.Context, limit *int) ([]*model.SimExperimentBatch, error) {
+	return r.Resolver.listSimExperimentBatches(ctx, limit)
 }
 
 // Runs is the resolver for the runs field.

@@ -135,9 +135,10 @@ func runnableRuns(runs []sqlcdb.SimExperimentRun, maxAttempts int) []ExperimentR
 
 // reconcileStaleRun settles a run a previous execution left running (a
 // terminated batch workflow writes nothing): its latest attempt takes the
-// status its pool reached, and a pool still in draft is marked cancelled
-// (its workflow, if any, was cancelled with its parent) so the run can be
-// retried.
+// status its pool reached, and a pool still in draft has its row marked
+// cancelled so the run can be retried. Its workflow, if any, got only a
+// cancel request from its closing parent and may still be running (and
+// spending) meanwhile.
 func reconcileStaleRun(ctx context.Context, q ExperimentQueries, run sqlcdb.SimExperimentRun) (sqlcdb.SimExperimentRun, error) {
 	att, err := q.GetSimExperimentAttempt(ctx, sqlcdb.GetSimExperimentAttemptParams{RunID: run.ID, Attempt: run.Attempts})
 	if err != nil {
@@ -250,7 +251,21 @@ func (a *ExperimentActivities) FinishExperimentBatch(ctx context.Context, in Fin
 // stored attempts: another execution moved the run on. Not retryable.
 var errStalePlan = errors.New("simulation: experiment run moved on since the plan was loaded")
 
-// nonRetryable wraps err so Temporal does not retry the activity.
-func nonRetryable(err error) error {
-	return temporal.NewNonRetryableApplicationError(err.Error(), "ExperimentPlanConflict", err)
+// Application error types of the experiment activities' non-retryable
+// errors.
+const (
+	// errTypePlanConflict: the run's stored attempts no longer match the
+	// plan (another execution moved it on, or it has no attempt left).
+	errTypePlanConflict = "ExperimentPlanConflict"
+	// errTypeForeignRun: the run belongs to another batch.
+	errTypeForeignRun = "ExperimentForeignRun"
+	// errTypeInvalidSpec: the batch's stored spec cannot build the pool
+	// (undecodable, an unknown variant or arm, an unencodable value).
+	errTypeInvalidSpec = "ExperimentInvalidSpec"
+)
+
+// nonRetryable wraps err, of type errType, so Temporal does not retry the
+// activity.
+func nonRetryable(errType string, err error) error {
+	return temporal.NewNonRetryableApplicationError(err.Error(), errType, err)
 }

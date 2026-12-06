@@ -33,7 +33,7 @@ func (a *ExperimentActivities) StartExperimentAttempt(ctx context.Context, in St
 			return fmt.Errorf("simulation: lock experiment run %d: %w", in.RunID, err)
 		}
 		if run.BatchID != in.BatchID {
-			return nonRetryable(fmt.Errorf("simulation: run %d is not in batch %d", in.RunID, in.BatchID))
+			return nonRetryable(errTypeForeignRun, fmt.Errorf("simulation: run %d is not in batch %d", in.RunID, in.BatchID))
 		}
 		switch run.Attempts {
 		case in.Attempt:
@@ -45,7 +45,7 @@ func (a *ExperimentActivities) StartExperimentAttempt(ctx context.Context, in St
 			return nil
 		case in.Attempt - 1:
 		default:
-			return nonRetryable(fmt.Errorf("%w: run %d has %d attempts, asked to start attempt %d", errStalePlan, in.RunID, run.Attempts, in.Attempt))
+			return nonRetryable(errTypePlanConflict, fmt.Errorf("%w: run %d has %d attempts, asked to start attempt %d", errStalePlan, in.RunID, run.Attempts, in.Attempt))
 		}
 		poolID, err = a.createAttemptPool(ctx, q, run, in.Attempt)
 		return err
@@ -64,15 +64,15 @@ func (a *ExperimentActivities) createAttemptPool(ctx context.Context, q Experime
 		return 0, fmt.Errorf("simulation: get experiment batch %d: %w", run.BatchID, err)
 	}
 	if int(attempt) > int(batch.MaxAttemptsPerRun) {
-		return 0, nonRetryable(fmt.Errorf("simulation: run %d attempt %d exceeds max %d", run.ID, attempt, batch.MaxAttemptsPerRun))
+		return 0, nonRetryable(errTypePlanConflict, fmt.Errorf("simulation: run %d attempt %d exceeds max %d", run.ID, attempt, batch.MaxAttemptsPerRun))
 	}
 	var spec ExperimentSpec
 	if err := json.Unmarshal(batch.Spec, &spec); err != nil {
-		return 0, nonRetryable(fmt.Errorf("simulation: decode experiment spec: %w", err))
+		return 0, nonRetryable(errTypeInvalidSpec, fmt.Errorf("simulation: decode experiment spec: %w", err))
 	}
 	params, err := experimentPoolParams(spec, batch, run, attempt)
 	if err != nil {
-		return 0, nonRetryable(err)
+		return 0, nonRetryable(errTypeInvalidSpec, err)
 	}
 	pool, err := q.InsertSimPool(ctx, params)
 	if err != nil {
@@ -100,7 +100,8 @@ func experimentPoolName(batchName string, run sqlcdb.SimExperimentRun, attempt i
 
 // experimentPoolParams builds the sim_pools row of one attempt: the
 // spec's pool with the run's variant applied, the run's season and seed,
-// the per-run cap as the pool's cost cap and the season's whole window.
+// the per-run cap as the pool's cost cap and the season's window, capped
+// by the spec's MaxSeasonDays.
 func experimentPoolParams(spec ExperimentSpec, batch sqlcdb.SimExperimentBatch, run sqlcdb.SimExperimentRun, attempt int32) (sqlcdb.InsertSimPoolParams, error) {
 	variant, err := spec.Variant(run.Variant)
 	if err != nil {
@@ -140,12 +141,12 @@ func insertArmAgents(ctx context.Context, q ExperimentQueries, spec ExperimentSp
 	for i, name := range armOrder {
 		arm, err := spec.Arm(name)
 		if err != nil {
-			return nonRetryable(err)
+			return nonRetryable(errTypeInvalidSpec, err)
 		}
 		var temperature pgtype.Numeric
 		if arm.Agent.Temperature != nil {
 			if temperature, err = pgconv.NumericFromFloat(*arm.Agent.Temperature); err != nil {
-				return nonRetryable(fmt.Errorf("simulation: encode arm %q temperature: %w", name, err))
+				return nonRetryable(errTypeInvalidSpec, fmt.Errorf("simulation: encode arm %q temperature: %w", name, err))
 			}
 		}
 		if _, err := q.InsertSimExperimentAgent(ctx, sqlcdb.InsertSimExperimentAgentParams{

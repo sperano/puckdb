@@ -68,6 +68,60 @@ func TestBuildExperimentSpecAppliesTheDefaults(t *testing.T) {
 	assert.Equal(t, 4, spec.RunCount())
 }
 
+func TestBuildExperimentSpecKeepsEveryAgentSettingOfAnArm(t *testing.T) {
+	input := validExperimentInput()
+	temperature := 0.25
+	input.Arms[1].Agent = &model.CreateSimAgentInput{
+		Provider: "ollama", Model: "llama3", Strategy: "punt",
+		TimeoutSeconds: intPtr(45), Temperature: &temperature,
+		APIBase: strPtr("http://ollama:11434/v1"), MaxTokens: intPtr(2048),
+	}
+	spec, err := buildExperimentSpec(input)
+	require.NoError(t, err)
+	assert.Equal(t, simulation.ExperimentAgent{
+		Provider: "ollama", Model: "llama3", Strategy: "punt",
+		TimeoutSeconds: 45, Temperature: &temperature,
+		APIBase: "http://ollama:11434/v1", MaxTokens: 2048,
+	}, spec.Arms[1].Agent)
+}
+
+// Budget amounts are stored at six fractional digits: the spec keeps the
+// rounded amounts, one rounding to zero is refused under its field, and
+// the per-run cap is compared with the total once both are rounded.
+func TestBuildExperimentSpecRoundsBudgetAmountsToMicroDollars(t *testing.T) {
+	input := validExperimentInput()
+	input.Budget = &model.SimExperimentBudgetInput{MaxCostUsd: 2.0000004, MaxCostUsdPerRun: 0.0000015}
+	spec, err := buildExperimentSpec(input)
+	require.NoError(t, err)
+	assert.Equal(t, 2.0, spec.Budget.MaxCostUSD)
+	assert.Equal(t, 0.000002, spec.Budget.MaxCostUSDPerRun)
+
+	input.Budget = &model.SimExperimentBudgetInput{MaxCostUsd: 0.0000004, MaxCostUsdPerRun: 0.0000004}
+	_, err = buildExperimentSpec(input)
+	assert.Equal(t, []string{"budget.maxCostUsd", "budget.maxCostUsdPerRun"}, experimentFields(t, err))
+	assert.ErrorContains(t, err, "budget.maxCostUsd: 4e-07 must be a number of at least 1e-06")
+
+	input.Budget = &model.SimExperimentBudgetInput{MaxCostUsd: 0.000001, MaxCostUsdPerRun: 0.000001}
+	_, err = buildExperimentSpec(input)
+	require.NoError(t, err, "one micro-dollar is the smallest amount")
+
+	// Equal once rounded: accepted.
+	input.Budget = &model.SimExperimentBudgetInput{MaxCostUsd: 1.0000001, MaxCostUsdPerRun: 1.0000004}
+	_, err = buildExperimentSpec(input)
+	require.NoError(t, err)
+	// Larger once rounded: refused.
+	input.Budget = &model.SimExperimentBudgetInput{MaxCostUsd: 1.0000004, MaxCostUsdPerRun: 1.0000006}
+	_, err = buildExperimentSpec(input)
+	assert.Equal(t, []string{"budget.maxCostUsdPerRun"}, experimentFields(t, err))
+}
+
+func TestBuildExperimentSpecRejectsZeroDraftRotations(t *testing.T) {
+	input := validExperimentInput()
+	input.DraftRotations = intPtr(0)
+	_, err := buildExperimentSpec(input)
+	assert.Equal(t, []string{"draftRotations"}, experimentFields(t, err))
+}
+
 func TestBuildExperimentSpecResolvesVariantsAgainstThePool(t *testing.T) {
 	input := validExperimentInput()
 	input.Pool.ResearchTools = experimentBool(true)
@@ -165,6 +219,11 @@ func TestBuildExperimentSpecCapsTheRunCount(t *testing.T) {
 	_, err := buildExperimentSpec(input)
 	assert.Equal(t, []string{"seasons"}, experimentFields(t, err))
 	assert.ErrorContains(t, err, "1 seasons x 101 seeds x 2 draft rotations x 1 variants = 202 runs, more than 200")
+
+	input.Seeds = input.Seeds[:simulation.MaxExperimentRuns/2]
+	spec, err := buildExperimentSpec(input)
+	require.NoError(t, err, "exactly the cap")
+	assert.Equal(t, simulation.MaxExperimentRuns, spec.RunCount())
 }
 
 func TestBuildExperimentSpecCapsArmsAndVariants(t *testing.T) {

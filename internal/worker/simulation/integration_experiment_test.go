@@ -285,7 +285,8 @@ func assertCancelThenResume(t *testing.T, ctx context.Context, tc client.Client,
 			assert.Equal(t, string(ExperimentRunPending), r.Status, "run %d after the cancelled one", r.RunIndex)
 			assert.Zero(t, r.Attempts)
 		default:
-			assert.Contains(t, []string{string(ExperimentRunComplete), string(ExperimentRunPending)}, r.Status, "run %d", r.RunIndex)
+			// One pool at a time: every run before the cancelled one ran to its end.
+			assert.Equal(t, string(ExperimentRunComplete), r.Status, "run %d before the cancelled one", r.RunIndex)
 		}
 	}
 	require.GreaterOrEqual(t, cancelled, 0, "the cancel reached a running pool")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -176,7 +177,7 @@ func TestResumeSimExperimentBatch(t *testing.T) {
 	ctx := context.Background()
 	batch, err := e.r.createSimExperimentBatchImpl(ctx, validExperimentInput())
 	require.NoError(t, err)
-	id := int32(batch.ID)
+	id := batch.ID
 
 	_, err = e.pool.Exec(ctx, `UPDATE sim_experiment_batches SET status = 'incomplete' WHERE id = $1`, id)
 	require.NoError(t, err)
@@ -202,7 +203,7 @@ func TestResumeSimExperimentBatch(t *testing.T) {
 	_, err = e.r.resumeSimExperimentBatchImpl(ctx, id+1)
 	var notFound *ExperimentBatchNotFoundError
 	require.ErrorAs(t, err, &notFound)
-	assert.Equal(t, id+1, notFound.ID)
+	assert.Equal(t, int32(id+1), notFound.ID)
 }
 
 func TestCancelSimExperimentBatchCancelsItsWorkflow(t *testing.T) {
@@ -213,7 +214,7 @@ func TestCancelSimExperimentBatchCancelsItsWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	e.mc.On("CancelWorkflow", mock.Anything, batch.WorkflowID, "").Return(nil).Once()
 
-	got, err := e.r.cancelSimExperimentBatchImpl(ctx, int32(batch.ID))
+	got, err := e.r.cancelSimExperimentBatchImpl(ctx, batch.ID)
 	require.NoError(t, err)
 	assert.Equal(t, batch.ID, got.ID)
 	e.mc.AssertExpectations(t)
@@ -267,7 +268,7 @@ func TestSimExperimentBatchReadsRunsAttemptsAndSpend(t *testing.T) {
 	assert.Equal(t, "w1", run.AttemptHistory[1].BuildVersion)
 	assert.Nil(t, run.AttemptHistory[1].FinishedAt)
 
-	all, err := e.r.listSimExperimentBatches(ctx)
+	all, err := e.r.listSimExperimentBatches(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.InDelta(t, 0.75, all[0].SpentUsd, 1e-9)
@@ -275,6 +276,114 @@ func TestSimExperimentBatchReadsRunsAttemptsAndSpend(t *testing.T) {
 	missing, err := e.r.loadSimExperimentBatch(ctx, int32(batch.ID)+1)
 	require.NoError(t, err)
 	assert.Nil(t, missing)
+}
+
+// The list keeps the latest limit batches, newest first, each with its
+// own spend (a batch with no attempt spent nothing), and refuses a limit
+// outside [1, maxExperimentBatchListLimit].
+func TestListSimExperimentBatchesLimitsAndReadsEachSpend(t *testing.T) {
+	t.Parallel()
+	e := newExperimentResolver(t, nil)
+	ctx := context.Background()
+	older, err := e.r.createSimExperimentBatchImpl(ctx, validExperimentInput())
+	require.NoError(t, err)
+	acts := newExperimentActivityRunner(t, e.pool)
+	runs, err := e.r.loadSimExperimentRuns(ctx, int32(older.ID))
+	require.NoError(t, err)
+	poolID, err := acts.start(int32(older.ID), int32(runs[0].ID), 1)
+	require.NoError(t, err)
+	_, err = e.pool.Exec(ctx, `UPDATE sim_pools SET total_llm_cost_usd = 0.4 WHERE id = $1`, poolID)
+	require.NoError(t, err)
+	newerInput := validExperimentInput()
+	newerInput.Name = "newer"
+	newer, err := e.r.createSimExperimentBatchImpl(ctx, newerInput)
+	require.NoError(t, err)
+
+	all, err := e.r.listSimExperimentBatches(ctx, nil)
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+	assert.Equal(t, []int{newer.ID, older.ID}, []int{all[0].ID, all[1].ID})
+	assert.Equal(t, 0.0, all[0].SpentUsd)
+	assert.InDelta(t, 0.4, all[1].SpentUsd, 1e-9)
+
+	one := 1
+	latest, err := e.r.listSimExperimentBatches(ctx, &one)
+	require.NoError(t, err)
+	require.Len(t, latest, 1)
+	assert.Equal(t, newer.ID, latest[0].ID)
+
+	for _, bad := range []int{0, maxExperimentBatchListLimit + 1} {
+		_, err := e.r.listSimExperimentBatches(ctx, &bad)
+		assert.EqualError(t, err, fmt.Sprintf("limit %d out of range [1, %d]", bad, maxExperimentBatchListLimit))
+	}
+}
+
+// The name is stored trimmed, so a retry with or without the spaces finds
+// the same batch.
+func TestCreateSimExperimentBatchTrimsTheName(t *testing.T) {
+	t.Parallel()
+	e := newExperimentResolver(t, nil)
+	ctx := context.Background()
+	input := validExperimentInput()
+	input.Name = "  baselines \t"
+	first, err := e.r.createSimExperimentBatchImpl(ctx, input)
+	require.NoError(t, err)
+	assert.Equal(t, "baselines", first.Name)
+	_, err = e.pool.Exec(ctx, `UPDATE sim_experiment_batches SET status = 'running' WHERE id = $1`, first.ID)
+	require.NoError(t, err)
+
+	again, err := e.r.createSimExperimentBatchImpl(ctx, validExperimentInput())
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, again.ID)
+	assert.Len(t, e.starts, 1)
+}
+
+// A retried create of a batch still pending (its workflow has not marked
+// it running yet, or a concurrent create started it) finds the workflow
+// running: that is the create succeeding, not a failed start.
+func TestCreateSimExperimentBatchRetryOfAStartingBatchSucceeds(t *testing.T) {
+	t.Parallel()
+	e := newExperimentResolver(t, nil)
+	ctx := context.Background()
+	first, err := e.r.createSimExperimentBatchImpl(ctx, validExperimentInput())
+	require.NoError(t, err)
+	require.Equal(t, string(simulation.ExperimentBatchPending), first.Status)
+
+	e.mc.ExpectedCalls = nil
+	e.mc.On("ExecuteWorkflow", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, serviceerror.NewWorkflowExecutionAlreadyStarted("already started", "", "")).Once()
+	again, err := e.r.createSimExperimentBatchImpl(ctx, validExperimentInput())
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, again.ID)
+	e.mc.AssertExpectations(t)
+}
+
+// An id outside int32 is refused before any narrowing: it would wrap onto
+// another batch (2^32 + id addresses id). The query reads it as absent.
+func TestSimExperimentBatchIDsOutsideInt32AreRefused(t *testing.T) {
+	t.Parallel()
+	e := newExperimentResolver(t, nil)
+	ctx := context.Background()
+	batch, err := e.r.createSimExperimentBatchImpl(ctx, validExperimentInput())
+	require.NoError(t, err)
+	// A mock with no expectations panics if Temporal is called.
+	e.r.TemporalClient = &MockTemporalClient{}
+	wrapped := 1<<32 + batch.ID
+
+	_, err = e.r.cancelSimExperimentBatchImpl(ctx, wrapped)
+	require.ErrorIs(t, err, ErrExperimentBatchID)
+	_, err = e.r.resumeSimExperimentBatchImpl(ctx, wrapped)
+	require.ErrorIs(t, err, ErrExperimentBatchID)
+	_, err = e.r.cancelSimExperimentBatchImpl(ctx, 0)
+	require.ErrorIs(t, err, ErrExperimentBatchID)
+	got, err := e.r.getSimExperimentBatch(ctx, wrapped)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+
+	got, err = e.r.getSimExperimentBatch(ctx, batch.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, batch.ID, got.ID)
 }
 
 // experimentActivityRunner runs the real experiment activities in a test
