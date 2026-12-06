@@ -67,6 +67,17 @@ func TestClassifyFollowupsCensoringBoundaries(t *testing.T) {
 		{PlayerID: 11, Season: 20202021, Horizon: 2, Status: FollowupObserved},
 	}, rows)
 	require.Equal(t, []observedFollowup{{resultIndex: 1, lastSeason: 20222023}}, observed)
+
+	rows, observed = classifyFollowups(
+		[]Neighbor{{PlayerID: 11, Season: 20202021}},
+		[]int{2},
+		metadata,
+		time.Date(2023, 4, 29, 23, 59, 59, 0, time.UTC),
+	)
+	require.Equal(t, []Followup{
+		{PlayerID: 11, Season: 20202021, Horizon: 2, Status: FollowupCensored},
+	}, rows)
+	require.Empty(t, observed)
 }
 
 func TestAddSeasons(t *testing.T) {
