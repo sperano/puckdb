@@ -63,6 +63,7 @@ func commandFlagGroups() map[string][]*config.FlagGroup {
 		"puckdb sim tail":                 simClientFlagGroups,
 		"puckdb sim batch create":         simClientFlagGroups,
 		"puckdb sim batch status":         simClientFlagGroups,
+		"puckdb sim batch report":         simClientFlagGroups,
 		"puckdb sim batch cancel":         simClientFlagGroups,
 		"puckdb sim batch resume":         simClientFlagGroups,
 		"puckdb sync draft":               draftSyncFlagGroups,

@@ -252,7 +252,7 @@ func (c researchGateClient) Complete(ctx context.Context, req *llm.Request) (*ll
 func withoutResearchTools(tools []llm.Tool) []llm.Tool {
 	out := make([]llm.Tool, 0, len(tools))
 	for _, t := range tools {
-		if isResearchTool(t.Function.Name) {
+		if IsResearchTool(t.Function.Name) {
 			continue
 		}
 		t.Cacheable = false
