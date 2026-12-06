@@ -55,6 +55,10 @@ type Options struct {
 	// Draft is the draft ranking read path the yahoo toolset's draft tools
 	// share with GraphQL and the CLI; required with the yahoo toolset.
 	Draft *draftrank.Service
+	// WeeklyPlans ranks a team's weekly roster plans
+	// (get_yahoo_weekly_plan, weekplan.Service); required with the yahoo
+	// toolset.
+	WeeklyPlans WeeklyPlanner
 	// PlayerFeatures is the precomputed player feature read path
 	// (playerfeature.PGStore) of the nhl toolset's get_player_features;
 	// required with the nhl toolset.
@@ -92,6 +96,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Draft == nil {
 		return fmt.Errorf("the %s toolset needs a draft ranking service", ToolsetYahoo)
+	}
+	if o.HasToolset(ToolsetYahoo) && o.WeeklyPlans == nil {
+		return fmt.Errorf("the %s toolset needs a weekly planner", ToolsetYahoo)
 	}
 	return nil
 }
