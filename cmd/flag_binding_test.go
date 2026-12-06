@@ -55,6 +55,7 @@ func commandFlagGroups() map[string][]*config.FlagGroup {
 		"puckdb news events":              newsEventsFlagGroups,
 		"puckdb news eval":                newsEvalFlagGroups,
 		"puckdb redis flush":              redisFlushFlagGroups,
+		"puckdb replay timeline":          replayFlagGroups,
 		"puckdb sim create":               simClientFlagGroups,
 		"puckdb sim cancel":               simClientFlagGroups,
 		"puckdb sim status":               simClientFlagGroups,
