@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
 	"github.com/sperano/puckdb/internal/projection"
 	"github.com/sperano/puckdb/internal/sqlcdb"
@@ -199,6 +200,40 @@ func TestListYahooLeaguePlayerWindowTotalsReadsDatabase(t *testing.T) {
 	activeGoalie := active[[2]int32{pgValuesTeam, pgValuesGoalie}]
 	assert.Equal(t, int64(1), activeGoalie.GoalieGames, "game B was an IR day")
 	assert.Equal(t, int64(0), activeGoalie.GoalsAgainst)
+}
+
+func TestListYahooLeagueRosterDailyProductionPreservesSlotsAndRatioInputs(t *testing.T) {
+	pool := pgtest.Open(t)
+	cleanupTeamValuesFixture(t, pool)
+	t.Cleanup(func() { cleanupTeamValuesFixture(t, pool) })
+	seedTeamValuesFixture(t, pool)
+	q := sqlcdb.New(pool)
+
+	rows, err := q.ListYahooLeagueRosterDailyProduction(context.Background(),
+		sqlcdb.ListYahooLeagueRosterDailyProductionParams{
+			LeagueID: pgValuesLeague, FromDate: mustDate(pgValuesFrom), ToDate: mustDate(pgValuesTo),
+			MinimumShutoutToiSeconds: projection.DefaultGoalieShutoutMinTOI,
+		})
+	require.NoError(t, err)
+
+	var bench sqlcdb.ListYahooLeagueRosterDailyProductionRow
+	var goalie sqlcdb.ListYahooLeagueRosterDailyProductionRow
+	for _, row := range rows {
+		switch {
+		case row.YahooPlayerID == pgValuesSkater && row.Date == mustDate(pgValuesSkaterBench):
+			bench = row
+		case row.YahooPlayerID == pgValuesGoalie && row.Date == mustDate(pgValuesGoalieLeaves):
+			goalie = row
+		}
+	}
+	assert.Equal(t, draft.SlotBench, bench.SelectedPosition)
+	assert.Equal(t, int64(2), bench.Assists)
+	assert.Equal(t, int64(4), bench.ShotsOnGoal)
+	assert.Equal(t, draft.SlotInjuredReserve, goalie.SelectedPosition)
+	assert.Equal(t, int64(3), goalie.GoalsAgainst)
+	assert.Equal(t, int64(22), goalie.Saves)
+	assert.Equal(t, int64(25), goalie.ShotsAgainst)
+	assert.Equal(t, int64(3500), goalie.GoalieTOISeconds)
 }
 
 // seedTeamValuesGameRulesFixture adds to the fixture what the totals must

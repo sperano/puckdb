@@ -192,6 +192,65 @@ func (q *Queries) GetYahooTransactionsByType(ctx context.Context, arg GetYahooTr
 	return items, nil
 }
 
+const listYahooSeasonTransactionPlayers = `-- name: ListYahooSeasonTransactionPlayers :many
+SELECT t.transaction_key,
+       t.type AS transaction_type,
+       t.timestamp,
+       tp.player_id AS yahoo_player_id,
+       tp.type AS move_type,
+       src.id AS source_team_id,
+       dst.id AS destination_team_id
+FROM yahoo_transactions t
+JOIN yahoo_transaction_players tp
+  ON tp.league_id = t.league_id AND tp.transaction_key = t.transaction_key
+LEFT JOIN yahoo_teams src
+  ON src.league_id = tp.league_id AND src.team_key = tp.source_team_key
+LEFT JOIN yahoo_teams dst
+  ON dst.league_id = tp.league_id AND dst.team_key = tp.destination_team_key
+WHERE t.league_id = $1
+ORDER BY t.timestamp NULLS LAST, t.transaction_key, tp.player_id
+`
+
+type ListYahooSeasonTransactionPlayersRow struct {
+	TransactionKey    string      `json:"transaction_key"`
+	TransactionType   string      `json:"transaction_type"`
+	Timestamp         pgtype.Int8 `json:"timestamp"`
+	YahooPlayerID     int32       `json:"yahoo_player_id"`
+	MoveType          string      `json:"move_type"`
+	SourceTeamID      pgtype.Int4 `json:"source_team_id"`
+	DestinationTeamID pgtype.Int4 `json:"destination_team_id"`
+}
+
+// Every player movement of a league, with team IDs resolved from Yahoo team
+// keys. Callers apply the Pacific fantasy-day boundary to the source timestamp.
+func (q *Queries) ListYahooSeasonTransactionPlayers(ctx context.Context, leagueID int32) ([]ListYahooSeasonTransactionPlayersRow, error) {
+	rows, err := q.db.Query(ctx, listYahooSeasonTransactionPlayers, leagueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListYahooSeasonTransactionPlayersRow{}
+	for rows.Next() {
+		var i ListYahooSeasonTransactionPlayersRow
+		if err := rows.Scan(
+			&i.TransactionKey,
+			&i.TransactionType,
+			&i.Timestamp,
+			&i.YahooPlayerID,
+			&i.MoveType,
+			&i.SourceTeamID,
+			&i.DestinationTeamID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listYahooTransactionMoves = `-- name: ListYahooTransactionMoves :many
 WITH moves AS (
     SELECT t.transaction_key, t.type AS transaction_type, t.timestamp, t.status,
