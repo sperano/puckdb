@@ -58,8 +58,8 @@ type Agent struct {
 	loop turnLoop
 }
 
-// turnLoop returns what runs the agent's turns: its claude-code loop, or
-// agentloop.Run over Client (read at each turn, so a test may swap it).
+// turnLoop returns what runs the agent's turns: its claude-code or
+// baseline loop, or agentloop.Run over Client (read at each turn, so a test may swap it).
 func (a *Agent) turnLoop() turnLoop {
 	if a.loop != nil {
 		return a.loop

@@ -14,8 +14,9 @@ package simulation
 //     rosters, totals and standings per draft position (the draft order
 //     is the only random input such a pool has);
 //   - changing box scores from a turn's sim date on changes neither the
-//     draft candidates nor the daily turn's input and decisions, while
-//     changing an earlier game does change the input.
+//     daily turn's input nor its decisions, while changing an earlier
+//     game does change the input; changing every box score of the
+//     replayed season leaves the draft candidates as they were.
 
 import (
 	"context"
@@ -185,12 +186,14 @@ func assertPuntGoaliesOutcome(t *testing.T, ctx context.Context, pgPool *pgxpool
 
 func assertStreamerStreamed(t *testing.T, ctx context.Context, pgPool *pgxpool.Pool, poolID, agentID int32) {
 	t.Helper()
-	var adds int
-	require.NoError(t, pgPool.QueryRow(ctx,
-		`SELECT count(*) FROM sim_transactions WHERE pool_id = $1 AND agent_id = $2 AND type = 'add'`,
-		poolID, agentID).Scan(&adds))
+	var adds, mostOnADay int
+	require.NoError(t, pgPool.QueryRow(ctx, `
+		SELECT COALESCE(sum(n), 0)::int, COALESCE(max(n), 0)::int FROM (
+		  SELECT count(*) AS n FROM sim_transactions
+		  WHERE pool_id = $1 AND agent_id = $2 AND type = 'add' GROUP BY date) per_day`,
+		poolID, agentID).Scan(&adds, &mostOnADay))
 	assert.Positive(t, adds)
-	assert.LessOrEqual(t, adds, baselineTestDays, "at most one add a turn")
+	assert.Equal(t, 1, mostOnADay, "at most one add a turn")
 }
 
 // poolOutcome is everything a holding pool produced, keyed by draft
@@ -224,11 +227,14 @@ func poolOutcome(t *testing.T, ctx context.Context, pgPool *pgxpool.Pool, poolID
 	return out
 }
 
-// assertNoFutureDataReads rebuilds the draft candidates and the
-// streamer's daily input for one day, raises every box score from that
-// day on, and rebuilds them: nothing a baseline sees, nor its decisions,
-// may change. Raising an earlier game must change the daily input, so
-// the check can fail.
+// assertNoFutureDataReads rebuilds the streamer's daily input for one
+// day, raises every skater and goalie box score from that day on, and
+// rebuilds it: nothing the baseline sees, nor its decisions, may change.
+// Raising the earlier games must change the daily input, skaters and
+// goalies, so the check can fail. The draft runs before the season's
+// first game, so every box score of the replayed season is future data
+// to it: once all of them are raised, the draft candidates must still be
+// what they were.
 func assertNoFutureDataReads(t *testing.T, ctx context.Context, pgPool *pgxpool.Pool, pool baselinePool) {
 	t.Helper()
 	env := (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()
@@ -268,19 +274,28 @@ func assertNoFutureDataReads(t *testing.T, ctx context.Context, pgPool *pgxpool.
 			FROM games g WHERE g.id = s.game_id AND g.season = $1 AND g.game_date `+dateOp+` $2::date`,
 			baselineTestSeason, cutoff, baselineTestBoost)
 		require.NoError(t, err)
+		_, err = pgPool.Exec(ctx, `
+			UPDATE game_goalie_stats s SET goals_against = s.goals_against + $3, toi_seconds = s.toi_seconds + $3
+			FROM games g WHERE g.id = s.game_id AND g.season = $1 AND g.game_date `+dateOp+` $2::date`,
+			baselineTestSeason, cutoff, baselineTestBoost)
+		require.NoError(t, err)
 	}
 
 	wantCandidates := candidates()
 	wantInput, wantCalls := daily()
 	require.NotEmpty(t, wantInput.DailyPrompt.TopFreeAgents.Skaters)
+	require.NotEmpty(t, wantInput.DailyPrompt.TopFreeAgents.Goalies)
 
 	boost(">=")
 	gotInput, gotCalls := daily()
-	assert.Equal(t, wantCandidates, candidates(), "draft candidates read the replayed season")
 	assert.Equal(t, wantInput, gotInput, "the daily input read games from the sim date on")
 	assert.Equal(t, wantCalls, gotCalls)
 
 	boost("<")
 	pastInput, _ := daily()
-	assert.NotEqual(t, wantInput, pastInput, "raising earlier games must reach the daily input")
+	assert.NotEqual(t, wantInput.DailyPrompt.TopFreeAgents.Skaters, pastInput.DailyPrompt.TopFreeAgents.Skaters,
+		"raising earlier skater games must reach the daily input")
+	assert.NotEqual(t, wantInput.DailyPrompt.TopFreeAgents.Goalies, pastInput.DailyPrompt.TopFreeAgents.Goalies,
+		"raising earlier goalie games must reach the daily input")
+	assert.Equal(t, wantCandidates, candidates(), "the draft candidates read the replayed season's box scores")
 }

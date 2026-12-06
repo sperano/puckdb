@@ -33,7 +33,7 @@ type CreateSimAgentInput struct {
 	// 10 minutes, at most 1500 seconds so the run ends inside its 30-minute
 	// activity timeout). Omitted = use llm package default.
 	TimeoutSeconds *int `json:"timeoutSeconds,omitempty"`
-	// LLM temperature override. Omitted = provider default. Ignored by claude-code.
+	// LLM temperature override. Omitted = provider default. Ignored by claude-code and baseline.
 	Temperature *float64 `json:"temperature,omitempty"`
 	// API base URL override (used for Gemini via the OpenAI-compatible endpoint).
 	// The provider's API key is sent to it, so anthropic, openai and google accept

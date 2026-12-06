@@ -2,6 +2,7 @@ package simulation
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/sperano/puckdb/internal/llm"
@@ -107,4 +108,18 @@ func TestBaselineTurnReportsARefusedCall(t *testing.T) {
 	turn := &baselineTurn{exec: rec.exec, maxCalls: 1}
 	assert.False(t, turn.call(context.Background(), ToolAddPlayer, AddPlayerArgs{PlayerID: 1}))
 	require.NoError(t, turn.result(nil, "").err)
+}
+
+// An executor failure fails the call and the turn, the failure wrapped,
+// and the call's result is the error the transcript records.
+func TestBaselineTurnFailsOnAnExecutorError(t *testing.T) {
+	dbDown := errors.New("db down")
+	exec := func(context.Context, llm.ToolCall) (string, error) { return "", dbDown }
+	turn := &baselineTurn{exec: exec, maxCalls: 1}
+	assert.False(t, turn.call(context.Background(), ToolDropPlayer, DropPlayerArgs{PlayerID: 1}))
+	require.Len(t, turn.audit, 1)
+	assert.Equal(t, toolErrorPrefix+" db down", turn.audit[0].Result)
+	err := turn.result(nil, "").err
+	require.ErrorIs(t, err, dbDown)
+	assert.EqualError(t, err, `tool executor "drop_player": db down`)
 }

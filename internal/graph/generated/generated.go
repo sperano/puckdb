@@ -12107,7 +12107,7 @@ input CreateSimAgentInput {
   activity timeout). Omitted = use llm package default.
   """
   timeoutSeconds: Int
-  """LLM temperature override. Omitted = provider default. Ignored by claude-code."""
+  """LLM temperature override. Omitted = provider default. Ignored by claude-code and baseline."""
   temperature: Float
   """
   API base URL override (used for Gemini via the OpenAI-compatible endpoint).

@@ -31,7 +31,8 @@ import (
 //	   SkipReasonCostCapReached result the workflow stops on.
 //	3. The agent's turn loop: agentloop.Run (a multi-round LLM
 //	   tool-use conversation) for an API agent, one `claude -p` run
-//	   for a claude-code agent. Tool
+//	   for a claude-code agent, the policy's calls for a baseline
+//	   agent. Tool
 //	   executor validates each call against a working copy of the
 //	   roster + FA pool, accumulates accepted actions in memory, and
 //	   feeds string-formatted errors back to the LLM so it can

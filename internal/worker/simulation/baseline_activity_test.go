@@ -132,3 +132,49 @@ func TestBaselinePickTeamNameCommitsThePolicyName(t *testing.T) {
 	assert.Equal(t, "best-available", q.setTeamNameCalls[0].StrategySummary)
 	requireZeroSpend(t, q.poolFake)
 }
+
+// runPuntGoaliesDraft runs one punt-goalies DraftPick needing two goalies
+// and a D, with only the goalies offered and the given skaters taken.
+func runPuntGoaliesDraft(t *testing.T, taken ...int64) (*draftQueriesFake, DraftPickResult, error) {
+	t.Helper()
+	env := (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()
+	q := newDraftQueriesFake()
+	q.getDraftPickErr = pgx.ErrNoRows
+	acts := draftActivity{q: q, tx: &stubTransactor[draftPickQueries]{queries: q}, agents: &Activities{}, research: &researchQueriesFake{}}
+	env.RegisterActivity(acts.DraftPick)
+
+	in := baselineDraftFixture(map[string]int{"D": 1, "G": 2}, taken...)
+	in.PoolID, in.AgentID, in.Round, in.Pick = 1, 7, 3, 1
+	in.SimDate = pgDate(t, "2024-10-08")
+	in.PoolConfig = PoolConfig{Season: 20242025, NumTeams: 2}
+	in.AgentConfig = baselineAgentConfig(BaselinePuntGoalies)
+	in.AvailableIDs = []int64{10, 11}
+
+	future, err := env.ExecuteActivity(acts.DraftPick, in)
+	if err != nil {
+		return q, DraftPickResult{}, err
+	}
+	var got DraftPickResult
+	return q, got, future.Get(&got)
+}
+
+// The executor refuses the punter's skater pick: the activity falls back
+// to the punter's own policy, a skater, not to the goalie the remaining
+// need favours.
+func TestPuntGoaliesRefusedPickFallsBackToASkater(t *testing.T) {
+	q, got, err := runPuntGoaliesDraft(t)
+	require.NoError(t, err)
+	assert.Equal(t, DraftPickResult{PlayerID: 2, UsedFallback: true}, got)
+	require.Len(t, q.insertDraftPickCalls, 1)
+	assert.Equal(t, int64(2), q.insertDraftPickCalls[0].PlayerID.Int64)
+}
+
+// With every skater taken, the punter's turn makes no call and the
+// fallback finds no skater either: the pick fails like an empty pool
+// instead of drafting one of the goalies still offered.
+func TestPuntGoaliesWithNoSkaterLeftDraftsNoGoalie(t *testing.T) {
+	q, _, err := runPuntGoaliesDraft(t, 1, 2, 3, 4)
+	require.ErrorContains(t, err, "no draftable player available")
+	assert.Empty(t, q.insertDraftPickCalls)
+	assert.Empty(t, q.insertRosterCalls)
+}
