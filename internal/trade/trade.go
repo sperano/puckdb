@@ -1,8 +1,9 @@
 // Package trade builds read-only multi-player trade scenarios between two
 // teams of an imported Yahoo league: each team's roster before the trade and
 // after it processes, with the drops the receiving roster's capacity forces,
-// the starting slots its players' eligibility leaves unfilled, the free
-// agents that could fill the seats an uneven trade opens, and each player's
+// the starting slots its players' eligibility leaves unfilled, the
+// unrostered pool players (taken to be on waivers) that could fill the seats
+// an uneven trade opens, and each player's
 // games on each team over an evaluation horizon. League rules come from
 // internal/planner (slots, waivers, add limits) plus the league's trade
 // settings (Rules). A scenario that breaks a rule is infeasible; one that
@@ -85,7 +86,6 @@ type ProblemCode string
 const (
 	ProblemNotOnRoster   ProblemCode = "not_on_roster"
 	ProblemDropNotOnTeam ProblemCode = "drop_not_on_roster"
-	ProblemDropTraded    ProblemCode = "drop_is_traded"
 	ProblemUnneededDrop  ProblemCode = "unneeded_drop"
 	ProblemOverCapacity  ProblemCode = "over_capacity"
 	ProblemIllegalRoster ProblemCode = "illegal_roster"
@@ -149,7 +149,7 @@ var tradeAssumptions = []string{
 	"a reviewed trade processes when its review period ends (a commissioner may approve it earlier)",
 	"traded players play for their new team from the processing day and join its bench",
 	"forced drops happen on the processing day; moving a received player to a reserve slot instead is not modeled",
-	"a replacement can join no earlier than the processing day and the day the caller gives for him",
+	"a replacement can join no earlier than the processing day, the day the caller gives for him and the horizon's first day",
 }
 
 // Build constructs the scenario of a trade. It fails on a malformed request

@@ -21,6 +21,16 @@ func TestRulesForReadsTheTradeSettings(t *testing.T) {
 	assert.True(t, r.CantCutVerifiable())
 }
 
+func TestRulesForReadsACommissionerReview(t *testing.T) {
+	r := RulesFor(snapshotWith(map[string]string{
+		RuleTradeEndDate: "2027-03-03", RuleTradeRatifyType: "commish", RuleTradeRejectTime: "1", RuleCantCutList: "none",
+	}))
+
+	assert.Equal(t, ReviewCommissioner, r.Review)
+	assert.Equal(t, planner.Limit{Value: 1, Stated: true}, r.ReviewDays)
+	assert.Empty(t, r.Issues)
+}
+
 func TestRulesForSeparatesMissingFromUnsupportedSettings(t *testing.T) {
 	cases := []struct {
 		name     string

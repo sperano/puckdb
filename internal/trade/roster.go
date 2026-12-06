@@ -56,8 +56,8 @@ type TeamScenario struct {
 	UnfilledBefore, UnfilledAfter map[string]int
 	// BeforeGames are every current player's games over the whole horizon
 	// with no trade; AfterGames each player's games on the team with the
-	// trade (sent and dropped players until the processing day, received
-	// ones from it). AfterGames is nil when the processing day is unknown.
+	// trade (sent and dropped players until the processing day or the
+	// horizon's end, received ones from it). AfterGames is nil when the processing day is unknown.
 	BeforeGames, AfterGames []Stint
 	// Budget is the team's remaining adds; AddsAllowed the replacements it
 	// may add, the smaller of OpenSeats and a stated budget.
@@ -160,16 +160,14 @@ func (b *builder) checkTraded(team int, player planner.RosterPlayer) {
 	}
 }
 
-// drops returns the side's valid drops, active players on its roster that it
-// does not send, and flags the others.
+// drops returns the side's valid drops, active players on its roster, and
+// flags the others (validate already refused a drop that is also traded).
 func (b *builder) drops(side Side) []planner.RosterPlayer {
 	byID := playersByID(side.Roster)
 	var dropped []planner.RosterPlayer
 	for _, id := range side.Drops {
 		player, ok := byID[id]
 		switch {
-		case slices.Contains(side.Sends, id):
-			b.infeasible(ProblemDropTraded, side.TeamID, id, "Yahoo player %d is both traded and dropped", id)
 		case !ok:
 			b.infeasible(ProblemDropNotOnTeam, side.TeamID, id, "dropped Yahoo player %d is not on team %d's roster", id, side.TeamID)
 		case isReserve(player.Slot):
@@ -212,8 +210,8 @@ func (b *builder) unfilled(roster []planner.RosterPlayer) map[string]int {
 }
 
 // stints lists each player's games on the team: the staying ones over the
-// whole horizon, the sent and dropped ones until the processing day, the
-// received ones from it.
+// whole horizon, the sent and dropped ones until the processing day (or the
+// horizon's end, when it comes first), the received ones from it.
 func (b *builder) stints(staying, sent, dropped, received []planner.RosterPlayer) []Stint {
 	h := b.scenario.Horizon
 	process := b.scenario.ProcessDay
@@ -224,8 +222,9 @@ func (b *builder) stints(staying, sent, dropped, received []planner.RosterPlayer
 		}
 	}
 	add(staying, ChangeKept, h.From, h.To)
-	add(sent, ChangeSent, h.From, process.AddDate(0, 0, -1))
-	add(dropped, ChangeDropped, h.From, process.AddDate(0, 0, -1))
+	leaving := earlierDay(process.AddDate(0, 0, -1), h.To)
+	add(sent, ChangeSent, h.From, leaving)
+	add(dropped, ChangeDropped, h.From, leaving)
 	add(received, ChangeReceived, laterDay(h.From, process), h.To)
 	return stints
 }

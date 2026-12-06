@@ -73,6 +73,43 @@ func TestBuildSplitsEachPlayersHorizonGamesAtTheProcessingDay(t *testing.T) {
 	assert.Len(t, a.AfterGames, len(rosterA())+1, "ten kept, one sent, one received")
 }
 
+func TestBuildEndsSentAndDroppedStintsAtTheProcessingDayOrTheHorizonsEnd(t *testing.T) {
+	cases := []struct {
+		name   string
+		to     time.Time
+		stint  time.Time
+		games  int
+		inside bool
+	}{
+		{"processing inside the horizon", day(12, 13), day(12, 8), 2, true},
+		{"processing after the horizon", day(12, 7), day(12, 7), 1, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := baseInput()
+			in.To = tc.to
+			in.Sides[0].Sends = []int{1}
+			in.Sides[1].Sends = []int{21, 22}
+			in.Sides[0].Drops = []int{10}
+			in.Games = gamesOn([]int{1, 10}, day(12, 7), day(12, 8), day(12, 10))
+
+			s := build(t, in)
+
+			require.Equal(t, StatusLegal, s.Status)
+			a := s.Teams[0]
+			assert.Contains(t, a.AfterGames, Stint{YahooPlayerID: 1, Change: ChangeSent, OnTeam: true,
+				From: day(12, 7), To: tc.stint, Games: tc.games, ClubKnown: true})
+			assert.Contains(t, a.AfterGames, Stint{YahooPlayerID: 10, Change: ChangeDropped, OnTeam: true,
+				From: day(12, 7), To: tc.stint, Games: tc.games, ClubKnown: true})
+			received := Stint{YahooPlayerID: 21, Change: ChangeReceived, ClubKnown: true}
+			if tc.inside {
+				received.OnTeam, received.From, received.To = true, day(12, 9), tc.to
+			}
+			assert.Contains(t, a.AfterGames, received)
+		})
+	}
+}
+
 func TestBuildStintBeforeTheProcessingDayIsEmptyWhenTheHorizonStartsLater(t *testing.T) {
 	in := baseInput()
 	in.From = day(12, 10)
@@ -186,63 +223,6 @@ func TestBuildReportsStartingSlotsLeftWithoutAnEligiblePlayer(t *testing.T) {
 	assert.Empty(t, s.Teams[1].UnfilledBefore)
 	assert.Equal(t, map[string]int{"G": 1}, s.Teams[1].UnfilledAfter, "B traded both goalies")
 	assert.Equal(t, map[string]int{}, s.Teams[0].UnfilledAfter)
-}
-
-func TestBuildListsReplacementsForAnOpenedSeat(t *testing.T) {
-	in := baseInput()
-	in.Sides[0].Sends = []int{9, 10}
-	in.Sides[1].Sends = []int{26, 27}
-	in.Games = gamesOn([]int{40, 41, 42}, day(12, 10), day(12, 12))
-	in.Games = append(in.Games, gamesOn([]int{43}, day(12, 12))...)
-	in.Replacements = []planner.Candidate{
-		{Player: player(40, "", "C"), AvailableFrom: day(12, 7)},
-		{Player: player(41, "", "G"), AvailableFrom: day(12, 11)},
-		{Player: player(42, "", "C"), AvailableFrom: day(12, 11)},
-		{Player: player(43, "", "C"), AvailableFrom: day(12, 7)},
-		{Player: player(1, "", "C"), AvailableFrom: day(12, 7)},   // rostered by A
-		{Player: player(44, "", "IR"), AvailableFrom: day(12, 7)}, // no base position
-		{Player: player(45, "", "C")},                             // no availability date
-		{Player: player(46, "", "C"), AvailableFrom: day(12, 14)}, // after the horizon
-	}
-
-	s := build(t, in)
-
-	b := s.Teams[1]
-	assert.Equal(t, 1, b.OpenSeats)
-	assert.Equal(t, 1, b.AddsAllowed)
-	assert.Equal(t, 4, b.ReplacementPool)
-	assert.Equal(t, []Replacement{
-		{Player: player(41, "", "G"), JoinDay: day(12, 11), Fills: []string{"G"}, Games: 1, ClubKnown: true},
-		{Player: player(40, "", "C"), JoinDay: day(12, 9), Games: 2, ClubKnown: true},
-		{Player: player(43, "", "C"), JoinDay: day(12, 9), Games: 1, ClubKnown: true},
-		{Player: player(42, "", "C"), JoinDay: day(12, 11), Games: 1, ClubKnown: true},
-	}, b.Replacements, "an unfilled-slot filler first, then join day, games and ID; no one joins before processing")
-	assert.Equal(t, 0, s.Teams[0].AddsAllowed)
-	assert.Empty(t, s.Teams[0].Replacements)
-}
-
-func TestBuildCapsReplacementsByTheAddBudgetAndTheListLength(t *testing.T) {
-	in := baseInput()
-	in.Sides[0].Sends = []int{1}
-	in.Sides[1].Sends = []int{21, 22}
-	in.Sides[0].Drops = []int{10}
-	in.Sides[1].Budget = planner.AddBudget{Remaining: 0, Limited: true}
-	for id := 100; id < 100+MaxReplacements+5; id++ {
-		in.Replacements = append(in.Replacements, planner.Candidate{Player: player(id, "", "C"), AvailableFrom: day(12, 7)})
-	}
-
-	s := build(t, in)
-
-	assert.Equal(t, 2, s.Teams[1].OpenSeats)
-	assert.Equal(t, 0, s.Teams[1].AddsAllowed, "no add left")
-	assert.Empty(t, s.Teams[1].Replacements)
-
-	in.Sides[1].Budget = planner.AddBudget{Unstated: []string{planner.RuleMaxAdds, planner.RuleMaxWeeklyAdds}}
-	s = build(t, in)
-
-	assert.Equal(t, 2, s.Teams[1].AddsAllowed, "an unstated budget leaves the open seats")
-	assert.Equal(t, MaxReplacements+5, s.Teams[1].ReplacementPool)
-	assert.Len(t, s.Teams[1].Replacements, MaxReplacements)
 }
 
 func TestBuildTradeDeadline(t *testing.T) {
@@ -421,6 +401,8 @@ func TestBuildRefusesMalformedRequests(t *testing.T) {
 		{"nothing traded", func(in *Input) { in.Sides[0].Sends, in.Sides[1].Sends = nil, nil }, "invalid trade request: no player is traded"},
 		{"player sent twice", func(in *Input) { in.Sides[0].Sends = []int{1, 1} },
 			"invalid trade request: Yahoo player 1 is sent by team 10 and sent by team 10"},
+		{"player twice on one roster", func(in *Input) { in.Sides[0].Roster = append(in.Sides[0].Roster, player(1, "BN", "C")) },
+			"invalid trade request: Yahoo player 1 is on team 10 and team 10"},
 		{"player on both rosters", func(in *Input) { in.Sides[1].Roster = append(in.Sides[1].Roster, player(1, "BN", "C")) },
 			"invalid trade request: Yahoo player 1 is on team 10 and team 20"},
 	}

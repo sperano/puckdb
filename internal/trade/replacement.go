@@ -12,13 +12,15 @@ import (
 // Replacement is a player a team could add to fill a seat the trade opens.
 type Replacement struct {
 	Player planner.RosterPlayer
-	// JoinDay is the first fantasy day he can play for the team: the later
-	// of the processing day (today when unknown) and his own availability.
+	// JoinDay is the first fantasy day he can play for the team: the latest
+	// of the processing day (today when unknown), his own availability and
+	// the horizon's first day.
 	JoinDay time.Time
 	// Fills lists the starting slots left unfilled after the trade that he
 	// is eligible for.
 	Fills []string
-	// Games counts his club's games from JoinDay to the horizon's end;
+	// Games counts his club's games from JoinDay to the horizon's end,
+	// up to the imported schedule's end (0 when none is imported);
 	// meaningful only when ClubKnown.
 	Games     int
 	ClubKnown bool
