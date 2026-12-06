@@ -13,10 +13,6 @@ import (
 	"github.com/sperano/puckdb/internal/projection"
 )
 
-// nhlSeasonGames is the number of regular-season games each NHL team
-// plays, which news adjustments use to place event dates on the schedule.
-const nhlSeasonGames = 82
-
 // errNoSeasonDates means the target season's dates are not imported.
 var errNoSeasonDates = errors.New("season dates are not imported")
 
@@ -42,7 +38,7 @@ func (r *Refresher) adjust(ctx context.Context, req RefreshRequest, leagueKey st
 		return out, err
 	}
 	out.coverage = news.EvaluateCoverage(req.Sources, states, req.Season, asOf)
-	season, err := r.season(ctx, req.Season)
+	season, err := r.season(ctx, req.Season, baseline.Config.SeasonGames())
 	if errors.Is(err, errNoSeasonDates) {
 		out.unavailable = append(out.unavailable, Issue{Code: IssueNewsAdjustmentsDown, Message: err.Error()})
 		return out, nil
@@ -74,8 +70,11 @@ func (r *Refresher) adjust(ctx context.Context, req RefreshRequest, leagueKey st
 	return out, nil
 }
 
-// season reads the target season's regular-season dates.
-func (r *Refresher) season(ctx context.Context, startYear int) (newsadjust.Season, error) {
+// season reads the target season's regular-season dates. Its games are the
+// club games the baseline's season totals spread over (games), so a missed
+// game removes the same share of the season the projection counts one game
+// as.
+func (r *Refresher) season(ctx context.Context, startYear int, games float64) (newsadjust.Season, error) {
 	row, err := r.Queries.GetSeason(ctx, int32(SeasonID(startYear)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return newsadjust.Season{}, fmt.Errorf("%w: season %d is not in the seasons table; fetch the NHL season first", errNoSeasonDates, SeasonID(startYear))
@@ -89,6 +88,6 @@ func (r *Refresher) season(ctx context.Context, startYear int) (newsadjust.Seaso
 	return newsadjust.Season{
 		Start: row.StandingsStart.Time.UTC(),
 		End:   row.StandingsEnd.Time.UTC().Add(projectionAsOfPrecision),
-		Games: nhlSeasonGames,
+		Games: games,
 	}, nil
 }

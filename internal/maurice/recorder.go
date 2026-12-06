@@ -88,10 +88,11 @@ func (r *turnRecorder) completeWithInstruction(ctx context.Context, messages []l
 	return r.send(ctx, req, call)
 }
 
-// send forwards req and records its outcome on call.
+// send forwards req, with its prompt-cache breakpoints marked
+// (withCacheBreakpoints), and records its outcome on call.
 func (r *turnRecorder) send(ctx context.Context, req *llm.Request, call LLMCallRecord) (*llm.Response, error) {
 	call.StartedAt = r.now()
-	resp, err := r.client.Complete(ctx, req)
+	resp, err := r.client.Complete(ctx, withCacheBreakpoints(req))
 	call.CompletedAt = r.now()
 	completeCallRecord(&call, resp, err)
 	if len(call.ToolCalls) > 0 {

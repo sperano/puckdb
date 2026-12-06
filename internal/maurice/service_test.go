@@ -487,7 +487,7 @@ func TestLoadHistory_SkipsLeadingToolAfterTruncation(t *testing.T) {
 	first := llmMock.requests[0]
 	require.Len(t, first.Messages, 3)
 	assert.Equal(t, "system", first.Messages[0].Role)
-	assert.Equal(t, []llm.Message{{Role: "user", Content: "user-content"}, {Role: "user", Content: "follow-up"}}, first.Messages[1:])
+	assert.Equal(t, []llm.Message{{Role: "user", Content: "user-content"}, {Role: "user", Content: "follow-up", Cacheable: true}}, first.Messages[1:])
 }
 
 // --- logLLMResponse: covers all conditional branches ---
@@ -637,7 +637,7 @@ func TestLoadHistory_SkipsBlankAssistantReply(t *testing.T) {
 			require.Len(t, sent, 3)
 			assert.Equal(t, "system", sent[0].Role)
 			assert.Equal(t, llm.Message{Role: "user", Content: "q0"}, sent[1])
-			assert.Equal(t, llm.Message{Role: "user", Content: "q1"}, sent[2])
+			assert.Equal(t, llm.Message{Role: "user", Content: "q1", Cacheable: true}, sent[2])
 			inputs := db.finishedTurns()[0].Calls[0].Inputs
 			assert.Equal(t, []MessageRef{{MessageID: stored[0].ID}, {TurnIndex: 0}}, inputs)
 		})
