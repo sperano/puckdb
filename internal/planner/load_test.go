@@ -289,3 +289,22 @@ func normalizeTimes(in StartsInput) StartsInput {
 	}
 	return in
 }
+
+func TestLoadTeamWeekLoadsTheExtraClubsGames(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+
+	week, err := LoadTeamWeek(context.Background(), q, noSchedules(), TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 7), Now: day(12, 7),
+		ExtraClubs: []int64{30, 40, 10, 0},
+	})
+
+	require.NoError(t, err)
+	var ids []int64
+	for _, game := range week.Input.Games {
+		ids = append(ids, game.ID)
+	}
+	assert.Equal(t, []int64{1, 3}, ids, "game 3 involves only the extra clubs 30 and 40")
+	assert.Equal(t, []int64{10, 20, 30, 40}, week.Schedule.MissingClubs)
+}

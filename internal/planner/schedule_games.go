@@ -14,7 +14,7 @@ import (
 // ScheduleCoverage says which roster clubs' games came from a cached
 // schedule.
 type ScheduleCoverage struct {
-	// MissingClubs lists the roster's NHL clubs (ascending IDs) with no
+	// MissingClubs lists the roster's and the extra NHL clubs (ascending IDs) with no
 	// cached schedule or no season_teams row for the season: their games
 	// come from imported days only, so a window past the last imported day
 	// has none of them.

@@ -40,6 +40,9 @@ type TeamWeekRequest struct {
 	// From and To are the window's first and last fantasy days.
 	From, To time.Time
 	Now      time.Time
+	// ExtraClubs are NHL clubs whose window games are loaded besides the
+	// roster's: the clubs of the players the caller may add.
+	ExtraClubs []int64
 }
 
 // TeamWeek is what the database holds for planning one team's window.
@@ -79,7 +82,7 @@ func LoadTeamWeek(ctx context.Context, q Queries, schedules ScheduleSource, req 
 	if week.RosterDate, week.Input.Roster, err = loadRoster(ctx, q, req); err != nil {
 		return TeamWeek{}, err
 	}
-	if week.Input.Games, week.Schedule, err = loadGames(ctx, q, schedules, week.Constraints, req.Season, week.Input); err != nil {
+	if week.Input.Games, week.Schedule, err = loadGames(ctx, q, schedules, week.Constraints, req.Season, week.Input, req.ExtraClubs); err != nil {
 		return TeamWeek{}, err
 	}
 	if err := week.loadAdds(ctx, q, req); err != nil {
@@ -139,12 +142,18 @@ func rosterAvailability(row sqlcdb.YahooTeamRoster) Availability {
 	return AvailabilityFromYahoo(row.PlayerStatus.String, row.PlayerStatus.Valid || len(row.EligiblePositions) > 0)
 }
 
-func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Constraints, season int, in StartsInput) ([]Game, ScheduleCoverage, error) {
+func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Constraints, season int, in StartsInput, extra []int64) ([]Game, ScheduleCoverage, error) {
 	var teams []int64
-	for _, player := range in.Roster {
-		if player.NHLTeamID != 0 && !slices.Contains(teams, player.NHLTeamID) {
-			teams = append(teams, player.NHLTeamID)
+	addTeam := func(team int64) {
+		if team != 0 && !slices.Contains(teams, team) {
+			teams = append(teams, team)
 		}
+	}
+	for _, player := range in.Roster {
+		addTeam(player.NHLTeamID)
+	}
+	for _, team := range extra {
+		addTeam(team)
 	}
 	if len(teams) == 0 {
 		return nil, ScheduleCoverage{}, nil
