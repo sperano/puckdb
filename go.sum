@@ -342,8 +342,8 @@ github.com/sosodev/duration v1.4.0/go.mod h1:RQIBBX0+fMLc/D9+Jb/fwvVmo0eZvDDEERA
 github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8 h1:+jumHNA0Wrelhe64i8F6HNlS8pkoyMv5sreGx2Ry5Rw=
 github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8/go.mod h1:3n1Cwaq1E1/1lhQhtRK2ts/ZwZEhjcQeJQ1RuC6Q/8U=
 github.com/spaolacci/murmur3 v0.0.0-20180118202830-f09979ecbc72/go.mod h1:JwIasOWyU6f++ZhiEuf87xNszmSA2myDM2Kzu9HwQUA=
-github.com/sperano/nhl-api-go v0.0.0-20260926210731-71e3d0b803ce h1:Sx7hukbmsWblh6dBoDln+4TJfv6/rwbYlSKkn4JacuA=
-github.com/sperano/nhl-api-go v0.0.0-20260926210731-71e3d0b803ce/go.mod h1:E5DzDCoF69pHc/Qn7dM+21C0xDyMHOpQft1YJNsLUow=
+github.com/sperano/nhl-api-go v0.0.0-20261206070242-5f47a53b1639 h1:YyFx7BI35qAThQR/Jcil14/zZ0D47SmZiWCfTvDDkWE=
+github.com/sperano/nhl-api-go v0.0.0-20261206070242-5f47a53b1639/go.mod h1:E5DzDCoF69pHc/Qn7dM+21C0xDyMHOpQft1YJNsLUow=
 github.com/spf13/afero v1.15.0 h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=
 github.com/spf13/afero v1.15.0/go.mod h1:NC2ByUVxtQs4b3sIUphxK0NioZnmxgyCrfzeuq8lxMg=
 github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=

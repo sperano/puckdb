@@ -10,6 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/sperano/nhl-api-go/nhl"
+
+	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/store"
 )
 
@@ -143,4 +146,32 @@ func mustTime(t *testing.T, s string) time.Time {
 	at, err := time.Parse(time.RFC3339, s)
 	require.NoError(t, err)
 	return at
+}
+
+// TestCachedSchedulesReadsTheScheduleStateTheFetchCaches runs an NHL API
+// response through the resource the season fetch caches it with, so the
+// typed nhl.ScheduleGame must keep gameScheduleState for the planner to see
+// a postponement whose gameState is still FUT.
+func TestCachedSchedulesReadsTheScheduleStateTheFetchCaches(t *testing.T) {
+	response := `{"games": [
+		{"id": 21, "gameType": 2, "gameDate": "2026-12-08", "startTimeUTC": "2026-12-09T00:00:00Z",
+		 "awayTeam": {"id": 20, "abbrev": "MTL", "logo": ""}, "homeTeam": {"id": 10, "abbrev": "TOR", "logo": ""},
+		 "gameState": "FUT", "gameScheduleState": "OK"},
+		{"id": 22, "gameType": 2, "gameDate": "2026-12-10", "startTimeUTC": "2026-12-11T00:00:00Z",
+		 "awayTeam": {"id": 10, "abbrev": "TOR", "logo": ""}, "homeTeam": {"id": 30, "abbrev": "BOS", "logo": ""},
+		 "gameState": "FUT", "gameScheduleState": "PPD"}]}`
+	ctx := context.Background()
+	storage := store.NewMemStorage()
+	res := resource.ClubScheduleSeason{Season: nhl.NewSeason(scheduleSeason), TeamAbbrev: clubTOR}
+	parsed, err := res.Parse([]byte(response))
+	require.NoError(t, err)
+	require.NoError(t, resource.WriteParsed(ctx, storage, res, parsed))
+
+	schedule, err := CachedSchedules{Storage: storage}.ClubSchedule(ctx, scheduleSeason, clubTOR)
+
+	require.NoError(t, err)
+	assert.Equal(t, []ScheduledGame{
+		{ID: 21, HomeTeamID: 10, AwayTeamID: 20, Date: day(12, 8), Start: mustTime(t, "2026-12-09T00:00:00Z"), Playable: true},
+		{ID: 22, HomeTeamID: 30, AwayTeamID: 10, Date: day(12, 10), Start: mustTime(t, "2026-12-11T00:00:00Z")},
+	}, schedule.Games)
 }

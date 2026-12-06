@@ -58,9 +58,8 @@ type CachedSchedules struct {
 }
 
 // cachedScheduleGame is the part of a cached club schedule game the planner
-// reads. GameScheduleState is absent from the files nhl-api-go writes today
-// (its ScheduleGame drops the field), so a postponement shows only when the
-// NHL also sets gameState to PPD or SUSP; it is read when present.
+// reads. GameScheduleState is empty in a file cached before nhl-api-go's
+// ScheduleGame kept the field, until the season fetch refetches it.
 type cachedScheduleGame struct {
 	ID                int64   `json:"id"`
 	GameType          int     `json:"gameType"`
