@@ -16,7 +16,9 @@ import (
 
 var inactiveSlots = []string{draft.SlotInjuredReserve, draft.SlotInjuredPlus, draft.SlotNotActive}
 
-func (s *PGStore) loadTurningPoints(ctx context.Context, league sqlcdb.YahooLeague) (documentary.TurningPoints, error) {
+func (s *PGStore) loadTurningPoints(ctx context.Context, league sqlcdb.YahooLeague,
+	standings []sqlcdb.YahooTeamSummary,
+) (documentary.TurningPoints, error) {
 	if format, known := draft.ScoringFormatOf(league.ScoringType); !known || format != draft.FormatCategories {
 		return documentary.TurningPoints{}, fmt.Errorf("%w: scoring type %q", ErrUnsupportedRules, league.ScoringType)
 	}
@@ -28,7 +30,7 @@ func (s *PGStore) loadTurningPoints(ctx context.Context, league sqlcdb.YahooLeag
 	if err != nil {
 		return documentary.TurningPoints{}, err
 	}
-	standings, production, moves, err := s.loadTurningRows(ctx, league)
+	production, moves, err := s.loadTurningRows(ctx, league)
 	if err != nil {
 		return documentary.TurningPoints{}, err
 	}
@@ -53,25 +55,20 @@ func turningPointRules(scoringType string, rows []sqlcdb.YahooLeagueStatCategory
 }
 
 func (s *PGStore) loadTurningRows(ctx context.Context, league sqlcdb.YahooLeague) (
-	[]sqlcdb.YahooTeamSummary, []sqlcdb.ListYahooLeagueRosterDailyProductionRow,
-	[]sqlcdb.ListYahooSeasonTransactionPlayersRow, error,
+	[]sqlcdb.ListYahooLeagueRosterDailyProductionRow, []sqlcdb.ListYahooSeasonTransactionPlayersRow, error,
 ) {
-	standings, err := s.q.GetYahooTeamSummariesByLeague(ctx, league.ID)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load turning-point standings: %w", err)
-	}
 	production, err := s.q.ListYahooLeagueRosterDailyProduction(ctx, sqlcdb.ListYahooLeagueRosterDailyProductionParams{
 		LeagueID: league.ID, FromDate: dateValue(league.StartDate.Time), ToDate: dateValue(league.EndDate.Time),
 		MinimumShutoutToiSeconds: projection.DefaultGoalieShutoutMinTOI,
 	})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load turning-point production: %w", err)
+		return nil, nil, fmt.Errorf("load turning-point production: %w", err)
 	}
 	moves, err := s.q.ListYahooSeasonTransactionPlayers(ctx, league.ID)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load turning-point moves: %w", err)
+		return nil, nil, fmt.Errorf("load turning-point moves: %w", err)
 	}
-	return standings, production, moves, nil
+	return production, moves, nil
 }
 
 func turningStandings(rows []sqlcdb.YahooTeamSummary, start, end time.Time) []documentary.Standing {

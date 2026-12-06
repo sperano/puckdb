@@ -21,15 +21,17 @@
 
   function coverageRows(coverage) {
     return [
-      ["Standings", coverage.standings_captured_dates, coverage.standings_partial_dates, coverage.standings_missing_dates],
-      ["Rosters", coverage.roster_captured_dates, coverage.roster_partial_dates, coverage.roster_missing_dates],
-      ["Final NHL games", coverage.nhl_final_games, 0, coverage.nhl_unfinished_games]
+      ["Standings", [["complete", coverage.standings_captured_dates], ["partial", coverage.standings_partial_dates], ["missing", coverage.standings_missing_dates]]],
+      ["Rosters", [["complete", coverage.roster_captured_dates], ["partial", coverage.roster_partial_dates], ["missing", coverage.roster_missing_dates]]],
+      ["NHL games", [["final", coverage.nhl_final_games], ["unfinished", coverage.nhl_unfinished_games]]],
+      ["Transactions without dates", [["undated", coverage.undated_transactions]]],
+      ["Transaction ordering", [["ambiguous", coverage.ambiguous_transactions]]]
     ];
   }
 
   function renderCoverage(story, target) {
-    target.innerHTML = coverageRows(story.coverage).map(([label, complete, partial, missing]) =>
-      `<article><strong>${escapeHTML(label)}</strong><span>${complete} complete · ${partial} partial · ${missing} missing</span></article>`
+    target.innerHTML = coverageRows(story.coverage).map(([label, counts]) =>
+      `<article><strong>${escapeHTML(label)}</strong><span>${counts.map(([name, count]) => `${count} ${name}`).join(" · ")}</span></article>`
     ).join("");
   }
 
@@ -61,10 +63,14 @@
     return first + teams.map((team) => `<option value="${team.id}">${escapeHTML(team.name)}${team.linked ? " · yours" : ""}</option>`).join("");
   }
 
-  async function loadStory(leagueID) {
+  async function fetchStory(leagueID) {
     const response = await fetch(`api/story?league=${encodeURIComponent(leagueID)}`);
     if (!response.ok) throw new Error((await response.json()).error);
-    state.story = await response.json();
+    return response.json();
+  }
+
+  function applyStory(story) {
+    state.story = story;
     byId("subtitle").textContent = `${state.story.league.name} · ${state.story.from} through ${state.story.through}`;
     byId("team").innerHTML = options(state.story.teams, '<option value="">All teams</option>');
     byId("rival").innerHTML = options(state.story.teams, '<option value="">No rival</option>');
@@ -77,6 +83,26 @@
     render();
   }
 
+  function latestOnly(load, apply) {
+    let generation = 0;
+    return async (...args) => {
+      const current = ++generation;
+      try {
+        const value = await load(...args);
+        if (current === generation) apply(value);
+      } catch (error) {
+        if (current === generation) throw error;
+      }
+    };
+  }
+
+  const loadStory = latestOnly(fetchStory, applyStory);
+
+  function showError(error) {
+    byId("notice").hidden = false;
+    byId("notice").textContent = error.message;
+  }
+
   async function start() {
     try {
       const response = await fetch("api/leagues");
@@ -86,18 +112,17 @@
       if (!leagues.length) throw new Error("No linked fantasy leagues are available.");
       await loadStory(leagues[0].id);
     } catch (error) {
-      byId("notice").hidden = false;
-      byId("notice").textContent = error.message;
+      showError(error);
     }
   }
 
   function byId(id) { return document.getElementById(id); }
 
-  if (typeof module !== "undefined") module.exports = { selectedEvents, sourceLabel, coverageRows, escapeHTML };
+  if (typeof module !== "undefined") module.exports = { selectedEvents, sourceLabel, coverageRows, escapeHTML, latestOnly };
   if (root.document) {
     root.addEventListener("DOMContentLoaded", start);
     root.addEventListener("change", (event) => {
-      if (event.target.id === "league") loadStory(event.target.value).catch((error) => { byId("notice").textContent = error.message; });
+      if (event.target.id === "league") loadStory(event.target.value).catch(showError);
       if (event.target.id === "team" || event.target.id === "rival") render();
     });
   }

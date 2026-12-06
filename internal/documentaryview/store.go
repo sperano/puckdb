@@ -4,19 +4,40 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/documentary"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
 
 const seasonYearMultiplier = 10000
 
-// PGStore loads documentary evidence from PostgreSQL.
-type PGStore struct{ q *sqlcdb.Queries }
+var documentarySnapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 
-func NewPGStore(db sqlcdb.DBTX) *PGStore { return &PGStore{q: sqlcdb.New(db)} }
+// PGStore loads documentary evidence from PostgreSQL.
+type PGStore struct {
+	pool *pgxpool.Pool
+	q    *sqlcdb.Queries
+}
+
+func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 func (s *PGStore) Load(ctx context.Context, allowed League) (Story, error) {
+	var story Story
+	err := pgx.BeginTxFunc(ctx, s.pool, documentarySnapshot, func(tx pgx.Tx) error {
+		var err error
+		story, err = (&PGStore{q: sqlcdb.New(tx)}).load(ctx, allowed)
+		return err
+	})
+	if err != nil {
+		return Story{}, err
+	}
+	return story, nil
+}
+
+func (s *PGStore) load(ctx context.Context, allowed League) (Story, error) {
 	league, err := s.q.GetYahooLeague(ctx, allowed.ID)
 	if err != nil {
 		return Story{}, fmt.Errorf("load documentary league %d: %w", allowed.ID, err)
@@ -28,11 +49,15 @@ func (s *PGStore) Load(ctx context.Context, allowed League) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
-	timeline, err := s.loadTimeline(ctx, league)
+	standings, err := s.q.GetYahooTeamSummariesByLeague(ctx, league.ID)
+	if err != nil {
+		return Story{}, fmt.Errorf("load documentary standings: %w", err)
+	}
+	timeline, err := s.loadTimeline(ctx, league, standings)
 	if err != nil {
 		return Story{}, err
 	}
-	points, pointsErr := s.loadTurningPoints(ctx, league)
+	points, pointsErr := s.loadTurningPoints(ctx, league, standings)
 	if pointsErr != nil && !errors.Is(pointsErr, ErrUnsupportedRules) {
 		return Story{}, pointsErr
 	}
@@ -51,7 +76,7 @@ func (s *PGStore) loadTeams(ctx context.Context, leagueID int32, linked []int32)
 	}
 	result := make([]Team, len(rows))
 	for i, row := range rows {
-		result[i] = Team{ID: row.ID, Name: row.Name, Linked: containsID(linked, row.ID)}
+		result[i] = Team{ID: row.ID, Name: row.Name, Linked: slices.Contains(linked, row.ID)}
 	}
 	return result, nil
 }
@@ -68,11 +93,9 @@ func (s *PGStore) loadPlayerNames(ctx context.Context, leagueKey string) (map[in
 	return result, nil
 }
 
-func (s *PGStore) loadTimeline(ctx context.Context, league sqlcdb.YahooLeague) (documentary.Timeline, error) {
-	standings, err := s.q.GetYahooTeamSummariesByLeague(ctx, league.ID)
-	if err != nil {
-		return documentary.Timeline{}, fmt.Errorf("load documentary standings: %w", err)
-	}
+func (s *PGStore) loadTimeline(ctx context.Context, league sqlcdb.YahooLeague,
+	standings []sqlcdb.YahooTeamSummary,
+) (documentary.Timeline, error) {
 	rosters, err := s.q.GetYahooTeamRostersByLeague(ctx, league.ID)
 	if err != nil {
 		return documentary.Timeline{}, fmt.Errorf("load documentary rosters: %w", err)
@@ -98,13 +121,4 @@ func fullSeasonID(startYear int32) int32 {
 		return startYear
 	}
 	return startYear*seasonYearMultiplier + startYear + 1
-}
-
-func containsID(values []int32, target int32) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
 }

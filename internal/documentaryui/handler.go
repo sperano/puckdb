@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"math"
 	"net/http"
 	"strconv"
 
@@ -57,7 +56,7 @@ func StoryHandler(reader Reader) http.HandlerFunc {
 			return
 		}
 		value, err := strconv.ParseInt(r.URL.Query().Get("league"), 10, 32)
-		if err != nil || value < 1 || value > math.MaxInt32 {
+		if err != nil || value < 1 {
 			writeError(w, http.StatusBadRequest, errors.New("league must be a positive 32-bit integer"))
 			return
 		}

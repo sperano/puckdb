@@ -30,7 +30,6 @@ import (
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/cache"
 	"github.com/sperano/puckdb/internal/config"
-	"github.com/sperano/puckdb/internal/documentaryview"
 	"github.com/sperano/puckdb/internal/draftboard"
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/graph/model"
@@ -93,10 +92,7 @@ type Resolver struct {
 	// the caller's Yahoo team links; nil when there is no database.
 	ReplayFantasy ReplayFantasyReader
 	// Documentary serves league-scoped season stories for linked users.
-	Documentary interface {
-		Leagues(context.Context, string) ([]documentaryview.League, error)
-		Story(context.Context, string, int32) (documentaryview.Story, error)
-	}
+	Documentary DocumentaryReader
 }
 
 var temporalStatusToGQL = map[temporalEnums.WorkflowExecutionStatus]model.TemporalWorkflowStatus{

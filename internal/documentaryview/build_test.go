@@ -18,6 +18,8 @@ func TestBuildPreservesSparseCoverage(t *testing.T) {
 	assert.Equal(t, TurningPointsAvailable, story.TurningPointsState)
 	assert.Equal(t, 3, story.Coverage.ExpectedDates)
 	assert.Equal(t, 3, story.Coverage.StandingsMissingDates)
+	assert.Equal(t, 1, story.Coverage.RosterCapturedDates)
+	assert.Equal(t, 2, story.Coverage.RosterMissingDates)
 	assert.Empty(t, story.Events)
 }
 
@@ -45,6 +47,11 @@ func TestBuildCreatesFilterableEventsAndReplaySources(t *testing.T) {
 	assert.Equal(t, KindMove, event.Kind)
 	assert.Equal(t, "A Player after add", event.Title)
 	assert.Equal(t, int32(2), event.TeamID)
+	assert.Equal(t, "2026-11-02", event.Date)
+	assert.Equal(t, "Rivals", event.TeamName)
+	assert.Equal(t, documentary.PerspectiveHindsight, event.Perspective)
+	assert.Equal(t, "Production over 3 roster days", event.Detail)
+	assert.Equal(t, []Category{{Label: "G", Value: &value}}, event.Categories)
 	assert.Equal(t, []Source{
 		{Kind: "move", Key: "465.l.7.tr.12"},
 		{Kind: "game", Key: "game:2026020123", URL: "/replay/?game=2026020123"},

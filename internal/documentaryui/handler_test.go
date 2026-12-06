@@ -3,6 +3,7 @@ package documentaryui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -28,7 +29,7 @@ func (f *fakeReader) Leagues(_ context.Context, user string) ([]documentaryview.
 }
 
 func (f *fakeReader) Story(_ context.Context, user string, league int32) (documentaryview.Story, error) {
-	f.calls = append(f.calls, "story "+user+" 7")
+	f.calls = append(f.calls, fmt.Sprintf("story %s %d", user, league))
 	return f.story, f.err
 }
 
@@ -42,6 +43,11 @@ func TestAPIRequiresIdentityAndValidLeague(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	LeaguesHandler(reader).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/leagues", nil))
+	assert.Equal(t, http.StatusUnauthorized, response.Code)
+	assert.Empty(t, reader.calls)
+
+	response = httptest.NewRecorder()
+	StoryHandler(reader).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/story?league=7", nil))
 	assert.Equal(t, http.StatusUnauthorized, response.Code)
 	assert.Empty(t, reader.calls)
 
