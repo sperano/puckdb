@@ -73,9 +73,11 @@ type ArmOutcome struct {
 	Wins float64 `json:"wins"`
 }
 
-// Contrast is a paired difference of final roto points: Estimate is over
-// the pairs (Arm − Against), each pair from the same seeded pool (arm
-// contrast) or the same season, seed and draft rotation (ablation).
+// Contrast is a paired difference of final roto points. In an arm
+// contrast, Estimate is over the pairs (Arm − Against) of Variant, each
+// pair from the same seeded pool. In an ablation, Against is the reference
+// variant and Estimate is over the pairs (Arm under Variant − Arm under
+// Against), each pair from the same season, seed and draft rotation.
 type Contrast struct {
 	Variant  string   `json:"variant"`
 	Arm      string   `json:"arm"`

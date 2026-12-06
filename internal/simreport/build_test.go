@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sperano/puckdb/internal/worker/simulation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,10 +101,58 @@ func TestBuildToolAblationPairsOnlyCellsWithBothResults(t *testing.T) {
 	assert.True(t, a.ToolAblation)
 	assert.Equal(t, []string{"researchTools: false → true"}, a.Changes)
 	require.Len(t, a.Arms, 2)
+	assert.Equal(t, [2]string{"research", "default"}, [2]string{a.Arms[0].Variant, a.Arms[0].Against})
 	// Seed 3 has no research result: two pairs. a: 10−12, 9−14.
 	assertEstimate(t, a.Arms[0].Estimate, 2, -3.5, ptr(math.Sqrt(4.5)))
 	// b: 10−8, 11−6.
 	assertEstimate(t, a.Arms[1].Estimate, 2, 3.5, ptr(math.Sqrt(4.5)))
+}
+
+// A third variant changing only lineupMode is ablated against the first
+// variant, not the second, and is no research tool ablation.
+func TestBuildAblationWithoutResearchChange(t *testing.T) {
+	in := fixtureInput()
+	auto := in.Spec.Variants[0]
+	auto.Name, auto.LineupMode = "auto", simulation.LineupModeAutopilot
+	in.Spec.Variants = append(in.Spec.Variants, auto)
+	in.Runs = append(in.Runs, fixtureRun(6, 1, "auto", "complete", done(107, 1, 0)))
+	in.Agents = append(in.Agents,
+		Agent{PoolID: 107, AgentID: 1071, DraftPosition: 1, Provider: "baseline", Model: "best-available"},
+		Agent{PoolID: 107, AgentID: 1072, DraftPosition: 2, Provider: "anthropic", Model: fixtureLLMModel})
+	in.Standings = append(in.Standings,
+		Standing{PoolID: 107, AgentID: 1071, FirstDay: fixtureFirstDay, LastDay: fixtureLastDay, RotoPoints: 13},
+		Standing{PoolID: 107, AgentID: 1072, FirstDay: fixtureFirstDay, LastDay: fixtureLastDay, RotoPoints: 7})
+	rep, err := Build(in)
+	require.NoError(t, err)
+	require.Len(t, rep.Ablations, 2)
+	assert.True(t, rep.Ablations[0].ToolAblation)
+	a := rep.Ablations[1]
+	assert.Equal(t, [2]string{"auto", "default"}, [2]string{a.Variant, a.Against})
+	assert.False(t, a.ToolAblation)
+	assert.Equal(t, []string{"lineupMode: agent → autopilot"}, a.Changes)
+	require.Len(t, a.Arms, 2)
+	// Seed 1 only: a 13−12, b 7−8.
+	assertEstimate(t, a.Arms[0].Estimate, 1, 1, nil)
+	assertEstimate(t, a.Arms[1].Estimate, 1, -1, nil)
+}
+
+// A skipped turn and cache tokens are counted on their arm's row; a
+// skipped turn's cost is a known zero.
+func TestBuildCostsCountSkippedTurnsAndCacheTokens(t *testing.T) {
+	in := fixtureInput()
+	skipped := llmTurns(102, turnSkipped, 2, 0)
+	skipped.CacheCreationTokens, skipped.CacheReadTokens = 40, 300
+	in.Turns = append(in.Turns, skipped)
+	rep, err := Build(in)
+	require.NoError(t, err)
+	b := rep.Costs.Arms[1]
+	assert.Equal(t, [2]string{"default", "b"}, [2]string{b.Variant, b.Arm})
+	assert.Equal(t, 2, b.Skipped)
+	assert.Equal(t, 33, b.Turns)
+	assert.Equal(t, 1, b.UnknownCostTurns, "only the unpriced model's turn")
+	assert.Equal(t, int64(40), b.CacheCreationTokens)
+	assert.Equal(t, int64(300), b.CacheReadTokens)
+	assert.Equal(t, 0, rep.Costs.Arms[0].Skipped)
 }
 
 func TestBuildCostsKeepUnknownAndExcludedApart(t *testing.T) {
@@ -129,6 +178,8 @@ func TestBuildCostsKeepUnknownAndExcludedApart(t *testing.T) {
 	assertEstimate(t, b.CostPerRun, 3, 0.4, ptr(0.1))
 	assert.Equal(t, int64(3100), b.PromptTokens)
 	assert.Equal(t, int64(310), b.CompletionTokens)
+	assert.Equal(t, int64(0), b.CacheCreationTokens)
+	assert.Equal(t, int64(0), b.CacheReadTokens)
 	assert.InDelta(t, 1000, b.MeanLatencyMs, floatTolerance)
 
 	b = c.Arms[3]
@@ -265,8 +316,8 @@ func TestBuildRejectsInconsistentPools(t *testing.T) {
 	assert.EqualError(t, err, `simreport: run 0: arm "z" not in the spec`)
 }
 
-// A single variant has no ablation; a single arm no contrast.
-func TestBuildSingleVariantAndArm(t *testing.T) {
+// A single variant has no ablation.
+func TestBuildSingleVariant(t *testing.T) {
 	in := fixtureInput()
 	in.Spec.Variants = in.Spec.Variants[:1]
 	var runs []Run
@@ -279,8 +330,38 @@ func TestBuildSingleVariantAndArm(t *testing.T) {
 	rep, err := Build(in)
 	require.NoError(t, err)
 	assert.Empty(t, rep.Ablations)
+	assert.Len(t, rep.Contrasts, 1)
+}
 
-	assert.Empty(t, armContrasts(nil, []string{"default"}, []string{"a"}))
+// A single arm has no contrast, while its outcomes keep its points.
+func TestBuildSingleArm(t *testing.T) {
+	in := fixtureInput()
+	in.Spec.Arms = in.Spec.Arms[:1]
+	for i := range in.Runs {
+		in.Runs[i].ArmOrder = []string{"a"}
+	}
+	in.Agents = keepArmA(in.Agents, func(a Agent) int32 { return a.AgentID })
+	in.Standings = keepArmA(in.Standings, func(s Standing) int32 { return s.AgentID })
+	in.Turns = keepArmA(in.Turns, func(u TurnUsage) int32 { return u.AgentID })
+	in.Tools = keepArmA(in.Tools, func(u ToolUsage) int32 { return u.AgentID })
+	rep, err := Build(in)
+	require.NoError(t, err)
+	assert.Empty(t, rep.Contrasts)
+	require.Len(t, rep.Outcomes, 2)
+	assert.Equal(t, [2]string{"default", "a"}, [2]string{rep.Outcomes[0].Variant, rep.Outcomes[0].Arm})
+	assertEstimate(t, rep.Outcomes[0].Points, 3, 37.0/3, ptr(math.Sqrt(7.0/3)))
+	assert.InDelta(t, 1, rep.Outcomes[0].MeanRank, floatTolerance)
+}
+
+// keepArmA keeps the rows of arm a's agents (agent IDs ending in 1).
+func keepArmA[T any](rows []T, agent func(T) int32) []T {
+	var out []T
+	for _, r := range rows {
+		if agent(r)%10 == 1 {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func TestVariantChangesNamesEverySetting(t *testing.T) {

@@ -66,6 +66,9 @@ func seedPGBatch(t *testing.T) pgBatch {
 	day := pgDay1
 	turn := s.Turn(simfixtures.Turn{PoolID: b.complete, AgentID: b.agents[1], Phase: "draft", SimDate: &day,
 		Status: "ok", Model: fixtureLLMModel, Rounds: 2, CostUSD: "0.25", CompletedAt: pgDay1})
+	// Distinct values per column, so a column summed from another fails.
+	s.Exec(`UPDATE sim_agent_turns SET prompt_tokens = 101, completion_tokens = 23, cache_creation_tokens = 7,
+		cache_read_tokens = 59, latency_ms = 1234 WHERE id = $1`, turn)
 	s.Turn(simfixtures.Turn{PoolID: b.complete, AgentID: b.agents[1], Phase: "team_name",
 		Status: "errored", Model: fixtureLLMModel, CostUSD: "0", CompletedAt: pgDay1})
 	s.ToolCall(simfixtures.ToolCall{TurnID: turn, ToolName: "draft_player", ArgumentsRaw: "{}", Outcome: "accepted"})
@@ -106,7 +109,8 @@ func TestPGStoreLoad(t *testing.T) {
 		{PoolID: b.complete, AgentID: b.agents[1], Provider: "anthropic", Model: fixtureLLMModel, Status: "errored",
 			ZeroCost: true, Turns: 1},
 		{PoolID: b.complete, AgentID: b.agents[1], Provider: "anthropic", Model: fixtureLLMModel, Status: "ok",
-			Turns: 1, Rounds: 2, CostUSD: 0.25, FirstDay: pgDay1},
+			Turns: 1, Rounds: 2, PromptTokens: 101, CompletionTokens: 23, CacheCreationTokens: 7, CacheReadTokens: 59,
+			CostUSD: 0.25, LatencyMs: 1234, FirstDay: pgDay1},
 	}, in.Turns)
 	assert.Equal(t, []ToolUsage{
 		{PoolID: b.complete, AgentID: b.agents[1], Tool: "draft_player", Outcome: "accepted", Calls: 1},

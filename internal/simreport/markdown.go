@@ -9,7 +9,7 @@ import (
 )
 
 // notAvailable is printed for a statistic a sample cannot give (an SD or
-// interval below two observations).
+// interval below two observations; a mean, rank or win share of none).
 const notAvailable = "n/a"
 
 // RenderMarkdown writes the report as Markdown.
@@ -60,6 +60,25 @@ func optNum(f *float64) string {
 }
 
 func interval(e Estimate) string { return intervalWith(e, num) }
+
+// mean prints e's mean, n/a over no observations.
+func mean(e Estimate) string { return meanWith(e, num) }
+
+func meanWith(e Estimate, format func(float64) string) string {
+	if e.N == 0 {
+		return notAvailable
+	}
+	return format(e.Mean)
+}
+
+// sampled prints f when the sample has observations, n/a otherwise (a
+// mean rank or win share over no results).
+func sampled(e Estimate, f float64) string {
+	if e.N == 0 {
+		return notAvailable
+	}
+	return num(f)
+}
 
 func intervalWith(e Estimate, format func(float64) string) string {
 	if e.CILow == nil || e.CIHigh == nil {
@@ -124,8 +143,8 @@ func writeOutcomes(b *strings.Builder, outs []ArmOutcome) {
 	b.WriteString("## Outcomes (final roto points)\n\n")
 	header(b, "Variant", "Arm", "Runs", "Mean", "SD", "95% CI", "Mean rank", "Wins")
 	for _, o := range outs {
-		row(b, mdCell(o.Variant), mdCell(o.Arm), fmt.Sprint(o.Points.N), num(o.Points.Mean), optNum(o.Points.SD),
-			interval(o.Points), num(o.MeanRank), num(o.Wins))
+		row(b, mdCell(o.Variant), mdCell(o.Arm), fmt.Sprint(o.Points.N), mean(o.Points), optNum(o.Points.SD),
+			interval(o.Points), sampled(o.Points, o.MeanRank), sampled(o.Points, o.Wins))
 	}
 	b.WriteString("\n")
 }
@@ -137,7 +156,7 @@ func writeContrasts(b *strings.Builder, ref string, cs []Contrast) {
 	fmt.Fprintf(b, "## Arm contrasts against %q (paired within each pool)\n\n", ref)
 	header(b, "Variant", "Arm", "Pairs", "Mean difference", "SD", "95% CI")
 	for _, c := range cs {
-		row(b, mdCell(c.Variant), mdCell(c.Arm), fmt.Sprint(c.Estimate.N), num(c.Estimate.Mean), optNum(c.Estimate.SD), interval(c.Estimate))
+		row(b, mdCell(c.Variant), mdCell(c.Arm), fmt.Sprint(c.Estimate.N), mean(c.Estimate), optNum(c.Estimate.SD), interval(c.Estimate))
 	}
 	b.WriteString("\n")
 }
@@ -159,7 +178,7 @@ func writeAblations(b *strings.Builder, as []Ablation) {
 		fmt.Fprintf(b, "### %s against %s%s\n\n%s\n\n", mdCell(a.Variant), mdCell(a.Against), kind, changes)
 		header(b, "Arm", "Pairs", "Mean difference", "SD", "95% CI")
 		for _, c := range a.Arms {
-			row(b, mdCell(c.Arm), fmt.Sprint(c.Estimate.N), num(c.Estimate.Mean), optNum(c.Estimate.SD), interval(c.Estimate))
+			row(b, mdCell(c.Arm), fmt.Sprint(c.Estimate.N), mean(c.Estimate), optNum(c.Estimate.SD), interval(c.Estimate))
 		}
 		b.WriteString("\n")
 	}
@@ -176,8 +195,8 @@ func writeCosts(b *strings.Builder, c CostReport) {
 	header(b, "Variant", "Arm", "Provider/model", "Runs", "Turns", "Errored", "Skipped", "Unknown-cost turns",
 		"Known cost", "Cost per run", "95% CI", "Input/output tokens", "Mean latency (ms)")
 	for _, a := range c.Arms {
-		perRun := usd(a.CostPerRun.Mean)
-		if a.UnknownCostTurns > 0 {
+		perRun := meanWith(a.CostPerRun, usd)
+		if a.UnknownCostTurns > 0 && a.CostPerRun.N > 0 {
 			perRun = "≥ " + perRun
 		}
 		row(b, mdCell(a.Variant), mdCell(a.Arm), mdCell(a.Provider+"/"+a.Model), fmt.Sprint(a.Runs), fmt.Sprint(a.Turns),
@@ -192,7 +211,7 @@ func writeTools(b *strings.Builder, ts []ArmTools) {
 	b.WriteString("## Tool usage\n\n")
 	header(b, "Variant", "Arm", "Runs", "Calls", "Calls per run", "Accepted", "Research calls")
 	for _, t := range ts {
-		row(b, mdCell(t.Variant), mdCell(t.Arm), fmt.Sprint(t.Runs), fmt.Sprint(t.Calls), num(t.CallsPerRun.Mean),
+		row(b, mdCell(t.Variant), mdCell(t.Arm), fmt.Sprint(t.Runs), fmt.Sprint(t.Calls), mean(t.CallsPerRun),
 			fmt.Sprint(t.Accepted), fmt.Sprint(t.ResearchCalls))
 	}
 	b.WriteString("\n")

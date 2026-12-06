@@ -22,8 +22,9 @@ extend type Query {
   The report of one batch, read in one snapshot; null when the batch does
   not exist (an id outside 1 to 2147483647 never does). registeredAt
   (RFC 3339) is the time the spec was frozen, recorded outside puckdb: a
-  result is prospective only when its season window began after that day
-  (default: the batch's creation). puckdb does not verify it.
+  result is prospective only when its pool's first simulated day (draft
+  included) came after that day (default: the batch's creation). puckdb does
+  not verify it.
   """
   simExperimentReport(id: Int!, registeredAt: String): SimExperimentReport
 }

@@ -47,3 +47,23 @@ func TestRenderMarkdownEscapesAndSmallSamples(t *testing.T) {
 	assert.Contains(t, out.String(), "| 5 | 20232024 | 3 | 0 | research | 1 | failed | pool \\| failed retry |\n")
 	assert.Contains(t, out.String(), "| default | a | 1 | 3.00 | n/a | n/a | 1.00 | 3.00 |\n")
 }
+
+// An arm with no results prints n/a for its mean, mean rank, win share,
+// pair differences, cost and calls per run, never a zero result.
+func TestRenderMarkdownWithoutResultsPrintsNA(t *testing.T) {
+	in := fixtureInput()
+	in.Standings = nil
+	rep, err := Build(in)
+	require.NoError(t, err)
+	rep.Contrasts = []Contrast{{Variant: "default", Arm: "b", Against: "a"}}
+	rep.Ablations = []Ablation{{Variant: "research", Against: "default", Arms: []Contrast{{Variant: "research", Arm: "a", Against: "default"}}}}
+	var out bytes.Buffer
+	require.NoError(t, RenderMarkdown(&out, rep))
+	s := out.String()
+	assert.Contains(t, s, "| default | a | 0 | n/a | n/a | n/a | n/a | n/a |\n")
+	assert.Contains(t, s, "| default | b | 0 | n/a | n/a | n/a |\n", "arm contrast")
+	assert.Contains(t, s, "| a | 0 | n/a | n/a | n/a |\n", "ablation arm")
+	assert.Contains(t, s, "| default | a | 0 | 0 | n/a | 0 | 0 |\n", "tool usage")
+	assert.Contains(t, s, "| $0.0000 | n/a | n/a |", "cost per run")
+	assert.NotContains(t, s, "0.00 |")
+}

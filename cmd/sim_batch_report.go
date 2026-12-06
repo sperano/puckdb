@@ -31,8 +31,8 @@ historical LLM memory leakage assessment and the prospective protocol.
 
   --registered-at   RFC 3339 time the spec was frozen, recorded outside
                     puckdb (default: the batch's creation); a result is
-                    prospective only when its season window began after
-                    that day. Not verified.
+                    prospective only when its pool's first simulated day
+                    (draft included) came after that day. Not verified.
   --format          markdown (default) or json`,
 		Args:    cobra.ExactArgs(1),
 		PreRunE: bindFlagsPreRunE(simClientFlagGroups...),
