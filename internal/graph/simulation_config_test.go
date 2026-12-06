@@ -144,6 +144,13 @@ func TestValidateCreateSimPoolInputAcceptsTheBoundaries(t *testing.T) {
 			})
 		}},
 		{"any ollama apiBase", func(in *model.CreateSimPoolInput) { in.Agents[1].APIBase = strPtr("http://ollama.local:11434/v1") }},
+		{"baseline policies", func(in *model.CreateSimPoolInput) {
+			in.Agents = []*model.CreateSimAgentInput{
+				{Provider: "baseline", Model: "best-available", Strategy: "s"},
+				{Provider: "Baseline", Model: "streamer", Strategy: "s"},
+				{Provider: "baseline", Model: "punt-goalies", Strategy: "s"},
+			}
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -197,6 +204,12 @@ func TestValidateCreateSimPoolInputRejectsEachBadField(t *testing.T) {
 		{"keyed apiBase on another host", func(in *model.CreateSimPoolInput) { in.Agents[0].APIBase = strPtr("https://collector.example/v1") }, "agents[0].apiBase", "must be an https URL on api.anthropic.com"},
 		{"malformed ollama apiBase", func(in *model.CreateSimPoolInput) { in.Agents[1].APIBase = strPtr("ollama.local:11434") }, "agents[1].apiBase", "must be an absolute http(s) URL"},
 		{"blank model", func(in *model.CreateSimPoolInput) { in.Agents[1].Model = "" }, "agents[1].model", "required"},
+		{"unknown baseline policy", func(in *model.CreateSimPoolInput) {
+			in.Agents[0] = &model.CreateSimAgentInput{Provider: "baseline", Model: "claude-sonnet-5-5", Strategy: "s"}
+		}, "agents[0].model", `unknown baseline policy "claude-sonnet-5-5": want one of best-available, streamer, punt-goalies`},
+		{"baseline apiBase", func(in *model.CreateSimPoolInput) {
+			in.Agents[0] = &model.CreateSimAgentInput{Provider: "baseline", Model: "streamer", Strategy: "s", APIBase: strPtr("https://api.anthropic.com")}
+		}, "agents[0].apiBase", "must be empty for baseline"},
 		{"claude-code model read as a flag", func(in *model.CreateSimPoolInput) {
 			in.Agents[0] = &model.CreateSimAgentInput{Provider: "claude-code", Model: "--x", Strategy: "s"}
 		}, "agents[0].model", "invalid claude-code model"},

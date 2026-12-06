@@ -261,6 +261,7 @@ func (t teamNameActivity) runTeamNameTurn(ctx context.Context, in PickTeamNameIn
 			Temperature:   in.AgentConfig.Temperature,
 		},
 		agent: in.AgentConfig,
+		input: turnInput{teamName: &in},
 	})
 	completedAt := time.Now()
 

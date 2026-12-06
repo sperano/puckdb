@@ -30,7 +30,8 @@ import (
 //	   pauseForCostCap for retry semantics), return the
 //	   SkipReasonCostCapReached result the workflow stops on.
 //	3. Agent loop: the agent's turn loop (agentloop.Run for an API
-//	   agent, one `claude -p` run for a claude-code agent) with the
+//	   agent, one `claude -p` run for a claude-code agent, the policy's
+//	   calls for a baseline agent) with the
 //	   draft prompt and the
 //	   draft_player and update_notes tools, at most MaxDraftToolRounds
 //	   action rounds (plus the research rounds, in a pool with research
@@ -38,7 +39,8 @@ import (
 //	   lenient JSON); a pick outside AvailableIDs is returned to the
 //	   model as a tool error so it can pick again in the next round.
 //	4. Fallback: no accepted draft_player within the rounds (or a
-//	   provider failure) ⇒ FallbackDraftPick (deterministic).
+//	   provider failure) ⇒ FallbackDraftPick (deterministic; a baseline
+//	   agent's own policy, draftFallbackPick).
 //	5. Atomic commit (Transactor.InTx):
 //	     - InsertSimTransactionDraftPick (first: the slot's marker)
 //	     - InsertSimRoster (slot=BN, acquired_via=draft)
@@ -442,6 +444,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 		},
 		agent:  in.AgentConfig,
 		budget: budget,
+		input:  turnInput{draft: &in},
 	})
 	res, runErr := run.res, run.err
 	result.res = res
@@ -478,12 +481,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	// No accepted draft_player landed → fallback. Uses workflow-supplied
 	// ranked candidates rather than the LLM. Failed attempts already
 	// billed and were captured as tool_calls.
-	fallbackID := FallbackDraftPick(
-		in.DraftPrompt.SlotsRemaining,
-		in.RankedSkaters,
-		in.RankedGoalies,
-		setOf(in.Taken),
-	)
+	fallbackID := draftFallbackPick(in)
 	if fallbackID == 0 {
 		result.errored = true
 		result.errorKind = ErrorKindToolUseFailure
@@ -505,6 +503,19 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 	})
 	result.acceptedToolCaptureIndex = len(result.toolCaptures) - 1
 	return result, nil
+}
+
+// draftFallbackPick is the pick DraftPick makes when the turn made none:
+// a baseline agent's own policy (so a punt-goalies agent falls back to a
+// skater, never a goalie, and fails like an empty pool once no skater is
+// left), any other agent's FallbackDraftPick.
+func draftFallbackPick(in DraftPickInput) int64 {
+	if isBaselineProvider(in.AgentConfig.Provider) {
+		if policy, err := ParseBaselinePolicy(in.AgentConfig.Model); err == nil {
+			return BaselineDraftPick(policy, in)
+		}
+	}
+	return FallbackDraftPick(in.DraftPrompt.SlotsRemaining, in.RankedSkaters, in.RankedGoalies, setOf(in.Taken))
 }
 
 // fallbackRoundIndex is the round of the fallback pick's synthetic tool

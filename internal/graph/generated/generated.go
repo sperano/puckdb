@@ -12087,14 +12087,16 @@ input SimRosterPositionInput {
 input CreateSimAgentInput {
   """
   Provider string: anthropic | openai | ollama | google (alias gemini) |
-  claude-code, case-insensitive; anything else is rejected. A claude-code
-  agent's turns run the Claude Code CLI (claude -p) on the puckdb-sim-tasks
-  queue, and its cost is the CLI's reported cost.
+  claude-code | baseline, case-insensitive; anything else is rejected. A
+  claude-code agent's turns run the Claude Code CLI (claude -p) on the
+  puckdb-sim-tasks queue, and its cost is the CLI's reported cost. A baseline
+  agent's turns run a deterministic policy (no model, no cost).
   """
   provider: String!
   """
   Model identifier passed to the provider's API (e.g., 'claude-haiku-4-5'); for
-  claude-code, a CLI model alias or full ID (e.g., 'sonnet').
+  claude-code, a CLI model alias or full ID (e.g., 'sonnet'); for baseline, the
+  policy: best-available | streamer | punt-goalies.
   """
   model: String!
   """Free-form strategy descriptor; baked into the system prompt."""
@@ -12105,17 +12107,17 @@ input CreateSimAgentInput {
   activity timeout). Omitted = use llm package default.
   """
   timeoutSeconds: Int
-  """LLM temperature override. Omitted = provider default. Ignored by claude-code."""
+  """LLM temperature override. Omitted = provider default. Ignored by claude-code and baseline."""
   temperature: Float
   """
   API base URL override (used for Gemini via the OpenAI-compatible endpoint).
   The provider's API key is sent to it, so anthropic, openai and google accept
   only an https URL on their own host (api.anthropic.com, api.openai.com,
   generativelanguage.googleapis.com; google requires one); ollama accepts
-  any http(s) URL without credentials; claude-code accepts none.
+  any http(s) URL without credentials; claude-code and baseline accept none.
   """
   apiBase: String
-  """Max output tokens. Omitted = provider default. Ignored by claude-code."""
+  """Max output tokens. Omitted = provider default. Ignored by claude-code and baseline."""
   maxTokens: Int
 }
 
