@@ -149,7 +149,7 @@ func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Const
 	if len(teams) == 0 {
 		return nil, ScheduleCoverage{}, nil
 	}
-	imported, err := loadImportedGames(ctx, q, c, teams, in)
+	imported, err := loadImportedGames(ctx, q, c, teams, in.From, in.To)
 	if err != nil {
 		return nil, ScheduleCoverage{}, err
 	}
@@ -160,12 +160,35 @@ func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Const
 	return mergeGames(c, in.From, in.To, imported, scheduled), coverage, nil
 }
 
-func loadImportedGames(ctx context.Context, q Queries, c Constraints, teams []int64, in StartsInput) ([]importedGame, error) {
+// GameQueries is the database access LoadClubGames needs.
+type GameQueries interface {
+	ListPlannerTeamGames(ctx context.Context, arg sqlcdb.ListPlannerTeamGamesParams) ([]sqlcdb.ListPlannerTeamGamesRow, error)
+}
+
+// LoadClubGames reads the imported regular-season games (the games table,
+// not the cached schedules) of the listed NHL clubs whose NHL game date is
+// from from to to, each placed on its fantasy day.
+func LoadClubGames(ctx context.Context, q GameQueries, c Constraints, teams []int64, from, to time.Time) ([]Game, error) {
+	if len(teams) == 0 {
+		return nil, nil
+	}
+	imported, err := loadImportedGames(ctx, q, c, teams, from, to)
+	if err != nil {
+		return nil, err
+	}
+	games := make([]Game, 0, len(imported))
+	for _, game := range imported {
+		games = append(games, game.Game)
+	}
+	return games, nil
+}
+
+func loadImportedGames(ctx context.Context, q GameQueries, c Constraints, teams []int64, from, to time.Time) ([]importedGame, error) {
 	rows, err := q.ListPlannerTeamGames(ctx, sqlcdb.ListPlannerTeamGamesParams{
-		TeamIds: teams, FromDate: pgDate(in.From), ToDate: pgDate(in.To),
+		TeamIds: teams, FromDate: pgDate(from), ToDate: pgDate(to),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load games %s to %s: %w", in.From.Format(time.DateOnly), in.To.Format(time.DateOnly), err)
+		return nil, fmt.Errorf("load games %s to %s: %w", from.Format(time.DateOnly), to.Format(time.DateOnly), err)
 	}
 	games := make([]importedGame, 0, len(rows))
 	for _, row := range rows {
