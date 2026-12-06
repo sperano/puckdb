@@ -252,6 +252,58 @@ func TestStartExperimentAttemptRefusesAnUndecodableSpec(t *testing.T) {
 	assert.Equal(t, int32(0), f.run(t, 0).Attempts, "nothing created")
 }
 
+// An attempt past the batch's max_attempts_per_run is refused as a plan
+// conflict, creating nothing.
+func TestStartExperimentAttemptRefusesAnAttemptBeyondTheMax(t *testing.T) {
+	f := newExperimentFixture(t)
+	ctx := context.Background()
+	_, err := f.pool.Exec(ctx, `UPDATE sim_experiment_batches SET max_attempts_per_run = 1 WHERE id = $1`, f.batchID)
+	require.NoError(t, err)
+	_, err = f.start(t, 0, 1)
+	require.NoError(t, err)
+	f.finish(t, FinishExperimentAttemptInput{RunID: f.runIDs[0], Attempt: 1, ChildError: "failed"})
+
+	_, err = f.start(t, 0, 2)
+	var appErr *temporal.ApplicationError
+	require.ErrorAs(t, err, &appErr)
+	assert.True(t, appErr.NonRetryable())
+	assert.Equal(t, errTypePlanConflict, appErr.Type())
+	assert.Contains(t, err.Error(), "attempt 2 exceeds max 1")
+	assert.Equal(t, int32(1), f.run(t, 0).Attempts)
+	var attempts int
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT COUNT(*) FROM sim_experiment_attempts WHERE run_id = $1`,
+		f.runIDs[0]).Scan(&attempts))
+	assert.Equal(t, 1, attempts, "no new attempt row")
+}
+
+// A stored spec that decodes but no longer resolves the run's variant, or
+// one of its arms, is refused as an invalid spec, creating nothing.
+func TestStartExperimentAttemptRefusesAnUnresolvableVariantOrArm(t *testing.T) {
+	for _, tc := range []struct {
+		name, update, want string
+	}{
+		{"variant", `jsonb_set(spec, '{variants,0,name}', '"renamed"')`, "experiment variant"},
+		{"arm", `jsonb_set(spec, '{arms,0,name}', '"renamed"')`, "experiment arm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newExperimentFixture(t)
+			ctx := context.Background()
+			_, err := f.pool.Exec(ctx, `UPDATE sim_experiment_batches SET spec = `+tc.update+` WHERE id = $1`, f.batchID)
+			require.NoError(t, err)
+			_, err = f.start(t, 0, 1)
+			var appErr *temporal.ApplicationError
+			require.ErrorAs(t, err, &appErr)
+			assert.True(t, appErr.NonRetryable())
+			assert.Equal(t, errTypeInvalidSpec, appErr.Type())
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Equal(t, int32(0), f.run(t, 0).Attempts, "nothing created")
+			var pools int
+			require.NoError(t, f.pool.QueryRow(ctx, `SELECT COUNT(*) FROM sim_pools`).Scan(&pools))
+			assert.Zero(t, pools, "the pool insert rolled back")
+		})
+	}
+}
+
 func TestFinishExperimentAttemptRecordsThePoolOutcomeOnce(t *testing.T) {
 	f := newExperimentFixture(t)
 	poolID, err := f.start(t, 0, 1)

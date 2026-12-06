@@ -215,10 +215,15 @@ func (v *simPoolValidator) experimentBudget(b *model.SimExperimentBudgetInput) s
 }
 
 // budgetAmount checks one USD amount, given as raw and as stored
-// (rounded): finite and at least one micro-dollar once rounded.
+// (rounded): finite and at least one micro-dollar once rounded. A finite
+// amount too large to scale to micro-dollars rounds to +Inf.
 func (v *simPoolValidator) budgetAmount(field string, raw, rounded float64) bool {
-	if math.IsInf(raw, 0) || math.IsNaN(raw) || rounded <= 0 {
+	switch {
+	case math.IsInf(raw, 0) || math.IsNaN(raw) || rounded <= 0:
 		v.failf(field, "%v must be a number of at least %v", raw, 1/microDollarsPerUSD)
+		return false
+	case math.IsInf(rounded, 0):
+		v.failf(field, "%v is too large", raw)
 		return false
 	}
 	return true

@@ -312,9 +312,36 @@ func TestListSimExperimentBatchesLimitsAndReadsEachSpend(t *testing.T) {
 	require.Len(t, latest, 1)
 	assert.Equal(t, newer.ID, latest[0].ID)
 
+	upper := maxExperimentBatchListLimit
+	capped, err := e.r.listSimExperimentBatches(ctx, &upper)
+	require.NoError(t, err, "the upper bound is accepted")
+	assert.Len(t, capped, 2)
+
 	for _, bad := range []int{0, maxExperimentBatchListLimit + 1} {
 		_, err := e.r.listSimExperimentBatches(ctx, &bad)
 		assert.EqualError(t, err, fmt.Sprintf("limit %d out of range [1, %d]", bad, maxExperimentBatchListLimit))
+	}
+}
+
+// Without a limit, the latest defaultExperimentBatchListLimit batches are
+// listed, newest first.
+func TestListSimExperimentBatchesDefaultsToTheLatestFifty(t *testing.T) {
+	t.Parallel()
+	e := newExperimentResolver(t, nil)
+	ctx := context.Background()
+	var ids []int
+	for i := range defaultExperimentBatchListLimit + 1 {
+		input := validExperimentInput()
+		input.Name = fmt.Sprintf("batch %d", i)
+		b, err := e.r.createSimExperimentBatchImpl(ctx, input)
+		require.NoError(t, err)
+		ids = append(ids, b.ID)
+	}
+	got, err := e.r.listSimExperimentBatches(ctx, nil)
+	require.NoError(t, err)
+	require.Len(t, got, defaultExperimentBatchListLimit)
+	for i, b := range got {
+		assert.Equal(t, ids[len(ids)-1-i], b.ID, "position %d", i)
 	}
 }
 

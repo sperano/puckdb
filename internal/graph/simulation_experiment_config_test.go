@@ -193,6 +193,16 @@ func TestBuildExperimentSpecRejectsNonFiniteBudgets(t *testing.T) {
 	assert.Equal(t, []string{"budget.maxCostUsd", "budget.maxCostUsdPerRun"}, experimentFields(t, err))
 }
 
+// A finite amount whose micro-dollar scaling overflows rounds to +Inf: it
+// is refused under its field, not encoded into the spec.
+func TestBuildExperimentSpecRejectsBudgetsOverflowingWhenRounded(t *testing.T) {
+	input := validExperimentInput()
+	input.Budget = &model.SimExperimentBudgetInput{MaxCostUsd: math.MaxFloat64, MaxCostUsdPerRun: 1}
+	_, err := buildExperimentSpec(input)
+	assert.Equal(t, []string{"budget.maxCostUsd"}, experimentFields(t, err))
+	assert.ErrorContains(t, err, "budget.maxCostUsd: 1.7976931348623157e+308 is too large")
+}
+
 func TestBuildExperimentSpecChecksTheCadenceOfEachResolvedVariant(t *testing.T) {
 	weeklyAgentPool := validExperimentInput()
 	weeklyAgentPool.Pool.TurnCadence = strPtr("weekly")

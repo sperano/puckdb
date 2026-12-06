@@ -375,6 +375,59 @@ func (s *ExperimentWorkflowTestSuite) TestFailedAttemptRecordCancelsAndRecordsTh
 	s.Equal(ExperimentOutcomeFailed, s.batch[0].Outcome)
 }
 
+// A record that fails while aborting is left for a resume: the batch
+// still fails with the start failure, and the other pools in flight are
+// still recorded.
+func (s *ExperimentWorkflowTestSuite) TestFailedRecordWhileAbortingKeepsTheCause() {
+	var cancelled []int32
+	s.pool = func(ctx workflow.Context, in SimPoolWorkflowInput) error {
+		err := workflow.Sleep(ctx, testPoolDuration)
+		if temporal.IsCanceledError(err) {
+			cancelled = append(cancelled, in.PoolID-testPoolIDOffset)
+		}
+		return err
+	}
+	plan := testPlan(3, ExperimentBudget{MaxCostUSD: 10, MaxCostUSDPerRun: 1, MaxConcurrentRuns: 3}, 0)
+	s.env.OnActivity(activityNameLoadExperimentPlan, mock.Anything, mock.Anything).Return(plan, nil)
+	s.env.OnActivity(activityNameStartExperimentAttempt, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in StartExperimentAttemptInput) (int32, error) {
+			s.started = append(s.started, in)
+			if in.RunID == 3 {
+				return 0, temporal.NewNonRetryableApplicationError("spec broken", "test", nil)
+			}
+			return testPoolIDOffset + in.RunID, nil
+		})
+	s.env.OnActivity(activityNameFinishExperimentAttempt, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in FinishExperimentAttemptInput) (FinishExperimentAttemptResult, error) {
+			s.finished = append(s.finished, in)
+			if in.RunID == 1 {
+				return FinishExperimentAttemptResult{}, temporal.NewNonRetryableApplicationError("row lost", "test", nil)
+			}
+			return FinishExperimentAttemptResult{Status: ExperimentRunCancelled}, nil
+		})
+	s.env.OnActivity(activityNameFinishExperimentBatch, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, in FinishExperimentBatchInput) (ExperimentBatchStatus, error) {
+			s.batch = append(s.batch, in)
+			return ExperimentBatchFailed, nil
+		})
+	s.runBatch()
+
+	err := s.env.GetWorkflowError()
+	s.Require().Error(err)
+	s.Contains(err.Error(), "spec broken")
+	s.NotContains(err.Error(), "row lost")
+	s.ElementsMatch([]int32{1, 2}, cancelled)
+	finishedRuns := []int32{}
+	for _, in := range s.finished {
+		finishedRuns = append(finishedRuns, in.RunID)
+	}
+	s.ElementsMatch([]int32{1, 2}, finishedRuns, "run 2 is recorded despite run 1's failed record")
+	s.Require().Len(s.batch, 1)
+	s.Equal(ExperimentOutcomeFailed, s.batch[0].Outcome)
+	s.Contains(s.batch[0].Error, "spec broken")
+	s.NotContains(s.batch[0].Error, "row lost")
+}
+
 func (s *ExperimentWorkflowTestSuite) TestPlanLoadFailureMarksTheBatchFailed() {
 	s.env.OnActivity(activityNameLoadExperimentPlan, mock.Anything, mock.Anything).
 		Return(ExperimentPlan{}, temporal.NewNonRetryableApplicationError("batch row missing", "test", nil))
