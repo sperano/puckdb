@@ -3,6 +3,7 @@
 
   const state = { story: null };
   const CATEGORY_DECIMALS = 3;
+  const ABORT_ERROR = "AbortError";
 
   function selectedEvents(events, team, rival) {
     const ids = [team, rival].filter(Boolean).map(Number);
@@ -63,8 +64,8 @@
     return first + teams.map((team) => `<option value="${team.id}">${escapeHTML(team.name)}${team.linked ? " · yours" : ""}</option>`).join("");
   }
 
-  async function fetchStory(leagueID) {
-    const response = await fetch(`api/story?league=${encodeURIComponent(leagueID)}`);
+  async function fetchStory(leagueID, signal) {
+    const response = await fetch(`api/story?league=${encodeURIComponent(leagueID)}`, { signal });
     if (!response.ok) throw new Error((await response.json()).error);
     return response.json();
   }
@@ -85,12 +86,16 @@
 
   function latestOnly(load, apply) {
     let generation = 0;
+    let controller;
     return async (...args) => {
       const current = ++generation;
+      if (controller) controller.abort();
+      controller = new AbortController();
       try {
-        const value = await load(...args);
+        const value = await load(...args, controller.signal);
         if (current === generation) apply(value);
       } catch (error) {
+        if (error.name === ABORT_ERROR) return;
         if (current === generation) throw error;
       }
     };

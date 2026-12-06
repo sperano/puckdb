@@ -33,21 +33,26 @@ test("coverage names every evidence state distinctly", () => {
 
 test("only the latest story load can update the page or report an error", async () => {
   const pending = new Map();
+  const signals = new Map();
   const applied = [];
-  const load = latestOnly((id) => new Promise((resolve, reject) => pending.set(id, { resolve, reject })),
+  const load = latestOnly((id, signal) => new Promise((resolve, reject) => {
+    signals.set(id, signal);
+    signal.addEventListener("abort", () => reject(new DOMException("superseded", "AbortError")));
+    pending.set(id, { resolve, reject });
+  }),
     (story) => applied.push(story));
 
   const oldLoad = load("old");
   const newLoad = load("new");
+  assert.equal(signals.get("old").aborted, true);
+  assert.equal(signals.get("new").aborted, false);
   pending.get("new").resolve("new story");
   await newLoad;
-  pending.get("old").resolve("old story");
   await oldLoad;
   assert.deepEqual(applied, ["new story"]);
 
   const staleFailure = load("stale failure");
   const latest = load("latest");
-  pending.get("stale failure").reject(new Error("stale"));
   await staleFailure;
   pending.get("latest").reject(new Error("current"));
   await assert.rejects(latest, /current/);

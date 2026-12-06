@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/sperano/puckdb/internal/appuser"
@@ -15,6 +17,8 @@ import (
 )
 
 const documentaryUser = "018f7d44-5b1d-7e2f-8b5c-f74bc12fb177"
+
+const firstOverflowLeagueID = int64(math.MaxInt32) + 1
 
 type fakeReader struct {
 	leagues []documentaryview.League
@@ -53,6 +57,18 @@ func TestAPIRequiresIdentityAndValidLeague(t *testing.T) {
 
 	response = httptest.NewRecorder()
 	StoryHandler(reader).ServeHTTP(response, authenticatedRequest("/api/story?league=oops"))
+	assert.Equal(t, http.StatusBadRequest, response.Code)
+	assert.Empty(t, reader.calls)
+
+	maxLeagueID := strconv.FormatInt(math.MaxInt32, 10)
+	response = httptest.NewRecorder()
+	StoryHandler(reader).ServeHTTP(response, authenticatedRequest("/api/story?league="+maxLeagueID))
+	assert.Equal(t, http.StatusOK, response.Code)
+	assert.Equal(t, []string{"story " + documentaryUser + " " + maxLeagueID}, reader.calls)
+
+	reader.calls = nil
+	response = httptest.NewRecorder()
+	StoryHandler(reader).ServeHTTP(response, authenticatedRequest("/api/story?league="+strconv.FormatInt(firstOverflowLeagueID, 10)))
 	assert.Equal(t, http.StatusBadRequest, response.Code)
 	assert.Empty(t, reader.calls)
 }
