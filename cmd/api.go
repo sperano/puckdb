@@ -22,6 +22,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/config"
+	"github.com/sperano/puckdb/internal/documentaryui"
+	"github.com/sperano/puckdb/internal/documentaryview"
 	"github.com/sperano/puckdb/internal/draftboard"
 	"github.com/sperano/puckdb/internal/draftboardui"
 	"github.com/sperano/puckdb/internal/draftwatch"
@@ -52,6 +54,8 @@ const (
 	draftBoardPath = "/draft"
 	// replayPath is where the API mounts the embedded rink replay page.
 	replayPath = "/replay"
+	// documentaryPath is where the API mounts season stories and their data.
+	documentaryPath = "/documentary"
 	// graphQLInternalError is the message a client gets for a resolver
 	// panic, the same as gqlgen's default.
 	graphQLInternalError = "internal system error"
@@ -155,6 +159,7 @@ func cmdAPI() *cobra.Command {
 				Replay:           replay.NewPGStore(pool),
 				// The night view shares the team picker's league allowlist.
 				ReplayFantasy: replayfantasy.NewService(yahoolink.NewPGStore(pool), replayfantasy.NewPGStore(pool), yahooLeagues),
+				Documentary:   documentaryview.NewService(yahoolink.NewPGStore(pool), documentaryview.NewPGStore(pool), yahooLeagues),
 			}
 
 			// Initialize Maurice AI chat
@@ -327,6 +332,11 @@ func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, session
 	r.Get("/", homeHandler)
 	r.Mount(draftBoardPath, draftboardui.Handler(draftBoardPath))
 	r.Mount(replayPath, replayui.Handler(replayPath))
+	if resolver.Documentary != nil {
+		r.With(sessions.resolve).Get(documentaryPath+"/api/leagues", documentaryui.LeaguesHandler(resolver.Documentary))
+		r.With(sessions.resolve).Get(documentaryPath+"/api/story", documentaryui.StoryHandler(resolver.Documentary))
+	}
+	r.Mount(documentaryPath, documentaryui.Handler(documentaryPath))
 	// GraphQL
 	r.Route(graphQLPath, func(r chi.Router) {
 		r.Get("/", playgroundHandler().ServeHTTP)
@@ -386,6 +396,7 @@ const homeHTML = `<!DOCTYPE html>
         <li><a href="/yahoo/login">Yahoo Login</a></li>
         <li><a href="/draft/">Maurice live draft board</a></li>
         <li><a href="/replay/">Game replay</a></li>
+		<li><a href="/documentary/">Fantasy season documentary</a></li>
         <li><a href="/graphql">GraphQL Console</a></li>
     </ul>
 </body>

@@ -277,6 +277,20 @@ func TestAPIRouterServesReplay(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
+func TestAPIRouterServesDocumentary(t *testing.T) {
+	router := newTestAPIRouter()
+	for path, contentType := range map[string]string{
+		documentaryPath + "/":          "text/html",
+		documentaryPath + "/app.js":    "text/javascript",
+		documentaryPath + "/style.css": "text/css",
+	} {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, recorder.Code, path)
+		assert.Contains(t, recorder.Header().Get("Content-Type"), contentType, path)
+	}
+}
+
 // TestAPIRouterRedirectsReplayRoot keeps the ?game= query on the redirect.
 func TestAPIRouterRedirectsReplayRoot(t *testing.T) {
 	recorder := httptest.NewRecorder()
