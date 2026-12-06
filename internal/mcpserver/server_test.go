@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,6 +15,7 @@ import (
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/fixtures/draftfixtures"
 	"github.com/sperano/puckdb/internal/playerfeature"
+	"github.com/sperano/puckdb/internal/similarity"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/usagealert"
 	"github.com/sperano/puckdb/internal/usagechange"
@@ -99,6 +101,8 @@ var expectedNHLTools = []string{
 	// Player change radar (2)
 	playerUsageAlertsToolName,
 	teamUsageAlertsToolName,
+	// Explained player-season similarity (1)
+	playerSimilarityToolName,
 }
 
 // expectedYahooTools lists every tool the yahoo toolset registers.
@@ -170,7 +174,7 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			names := registeredToolNames(t, Options{
 				Toolsets: tt.toolsets, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}, PlayerFeatures: capturingFeatureReader{},
-				UsageAlerts: capturingAlertReader{},
+				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{},
 			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
 		})
@@ -197,9 +201,9 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{"espn"}})
 	require.ErrorContains(t, err, `unknown toolset "espn"`)
 
-	features, alerts := capturingFeatureReader{}, capturingAlertReader{}
+	features, alerts, explorer := capturingFeatureReader{}, capturingAlertReader{}, capturingSimilarityExplorer{}
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{
-		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts,
+		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer,
 	})
 	require.ErrorContains(t, err, "the yahoo toolset needs a draft ranking service")
 
@@ -213,6 +217,9 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	require.EqualError(t, err, "the nhl toolset needs a usage alert reader")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts})
+	require.EqualError(t, err, "the nhl toolset needs a similarity explorer")
+
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer})
 	require.NoError(t, err, "the nhl toolset alone needs no draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNews}})
@@ -309,6 +316,19 @@ type capturingAlertReader struct {
 	db *capturingDB
 }
 
+type capturingSimilarityExplorer struct{ db *capturingDB }
+
+func (e capturingSimilarityExplorer) Explore(_ context.Context, req similarity.Request, asOf time.Time) (similarity.Result, error) {
+	if e.db != nil {
+		seasons := make([]int64, len(req.CandidateSeasons))
+		for i, season := range req.CandidateSeasons {
+			seasons[i] = int64(season)
+		}
+		e.db.record("similarity explore", []any{req.AnchorPlayerID, int32(req.AnchorSeason), seasons, int32(req.Limit), asOf})
+	}
+	return similarity.Result{AsOf: asOf}, nil
+}
+
 func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest) (usagealert.ReadResult, error) {
 	r.db.record("usage alert read", []any{int32(req.Season), req.PlayerIDs, req.TeamID})
 	return usagealert.ReadResult{Season: req.Season, Freshness: playerfeature.FreshnessUnavailable, Today: req.Today}, nil
@@ -317,7 +337,7 @@ func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest
 // nhlTestServer registers the nhl toolset over db.
 func nhlTestServer(db *capturingDB) *server.MCPServer {
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db})
+	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db})
 	return srv
 }
 
@@ -368,6 +388,7 @@ var validNHLArgs = map[string]any{
 	playerFeaturesWindowArg: "last5",
 	usageAlertCategoryArg:   string(usagechange.CategoryUsage),
 	usageAlertExpiredArg:    true,
+	similaritySeasonsArg:    []any{float64(20232024)},
 }
 
 // nhlArgOverrides replace validNHLArgs values for tools that accept

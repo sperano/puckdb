@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/puckdb/internal/mcpserver"
 	"github.com/sperano/puckdb/internal/news"
 	"github.com/sperano/puckdb/internal/playerfeature"
+	"github.com/sperano/puckdb/internal/similarity"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/usagealert"
 
@@ -247,6 +248,7 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 	opts.WeeklyPlans = newWeeklyPlanner(queries, opts.Draft, pool, dataPathFrom(viper.GetViper()))
 	opts.PlayerFeatures = playerfeature.NewPGStore(pool)
 	opts.UsageAlerts = usagealert.NewPGStore(pool)
+	opts.Similarity = &similarity.Service{Source: similarity.NewPGSource(pool)}
 	if opts.HasToolset(mcpserver.ToolsetNews) {
 		sources, err := news.LoadSources(viper.GetString(config.FlagNewsSourcesFile))
 		if err != nil {

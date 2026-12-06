@@ -67,6 +67,8 @@ type Options struct {
 	// (usagealert.PGStore) of the nhl toolset's get_player_usage_alerts and
 	// get_team_usage_alerts; required with the nhl toolset.
 	UsageAlerts UsageAlertReader
+	// Similarity is the explained player-season explorer of the nhl toolset.
+	Similarity SimilarityExplorer
 	// NewsSources are the enabled news sources the news toolset's news
 	// coverage tool reports on; empty registers the tool with no sources,
 	// so it reports no rows.
@@ -93,6 +95,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetNHL) && o.UsageAlerts == nil {
 		return fmt.Errorf("the %s toolset needs a usage alert reader", ToolsetNHL)
+	}
+	if o.HasToolset(ToolsetNHL) && o.Similarity == nil {
+		return fmt.Errorf("the %s toolset needs a similarity explorer", ToolsetNHL)
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Draft == nil {
 		return fmt.Errorf("the %s toolset needs a draft ranking service", ToolsetYahoo)
