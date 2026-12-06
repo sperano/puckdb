@@ -39,6 +39,14 @@ func TestOptimizeRejectsUnusableInput(t *testing.T) {
 			"invalid plan input: carry games +Inf is not a non-negative number"},
 		{"negative carry games", func(in *OptimizeInput) { in.CarryGames = -1 }, ErrInvalidPlanInput,
 			"invalid plan input: carry games -1 is not a non-negative number"},
+		{"no season games", func(in *OptimizeInput) { in.SeasonGames = 0 }, ErrInvalidPlanInput,
+			"invalid plan input: season games 0 is not a positive number"},
+		{"negative season games", func(in *OptimizeInput) { in.SeasonGames = -82 }, ErrInvalidPlanInput,
+			"invalid plan input: season games -82 is not a positive number"},
+		{"NaN season games", func(in *OptimizeInput) { in.SeasonGames = math.NaN() }, ErrInvalidPlanInput,
+			"invalid plan input: season games NaN is not a positive number"},
+		{"infinite season games", func(in *OptimizeInput) { in.SeasonGames = math.Inf(1) }, ErrInvalidPlanInput,
+			"invalid plan input: season games +Inf is not a positive number"},
 		{"missing weight", func(in *OptimizeInput) { in.Weights = map[int]float64{statGoals: 1} }, ErrInvalidPlanInput,
 			"invalid plan input: no weight for category A (stat 2)"},
 		{"negative weight", func(in *OptimizeInput) { in.Weights = map[int]float64{statGoals: 1, statAssists: -1} }, ErrInvalidPlanInput,
@@ -128,7 +136,7 @@ func TestOptimizeTreatsNonFiniteMeansAsUnprojected(t *testing.T) {
 
 	weights, _, err := PoolWeights(smallConstraints(t), map[int]projection.PlayerProjection{
 		1: nan, 2: inf, 3: skaterProjection(perGame(1), perGame(1)), 4: skaterProjection(perGame(3), perGame(1)),
-	})
+	}, testSeasonGames)
 	require.NoError(t, err)
 	assert.InDelta(t, 1.0, weights[statGoals], valueEpsilon, "goals 1 and 3 a game: the non-finite lines are left out")
 }
@@ -187,7 +195,9 @@ func TestOptimizeExplainsItsAssumptions(t *testing.T) {
 	in := streamingWeek()
 	got, err := Optimize(smallConstraints(t), in)
 	require.NoError(t, err)
-	assert.Equal(t, append(append([]string(nil), optimizeAssumptions...),
+	assert.Equal(t, append(append([]string{
+		"a player's expected line for one game of his club is his projected season total divided by the 84 club games the projection spreads it over, so projected missed games and a goalie's start share lower it",
+	}, optimizeAssumptions...),
 		"the roster at the window's end is credited 0 more club games of each player's per-game value",
 		"the league states no add limit (max_adds, max_weekly_adds): only the search bound of 2 adds applies",
 		"the league's minimum of 3 goalie games is not enforced: compare GoalieStarts",

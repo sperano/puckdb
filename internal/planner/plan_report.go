@@ -140,7 +140,6 @@ func deltas(baseline, plan []CategoryTotal) []CategoryDelta {
 
 // Assumptions every OptimizeResult carries.
 var optimizeAssumptions = []string{
-	fmt.Sprintf("a player's expected line for one game of his club is his projected season total divided by %d, so projected missed games and a goalie's start share lower it", NHLRegularSeasonGames),
 	"a start counts the full per-game line whatever the player's status: day-to-day and unknown statuses are not discounted",
 	"each day's lineup maximizes the weighted value; a player whose line is worth nothing or less stays on the bench",
 	"an added player joins the bench on his move day and can start that day only if his game has not started; a player whose game started today cannot be dropped today",
@@ -149,7 +148,8 @@ var optimizeAssumptions = []string{
 }
 
 func (s *search) assumptions() []string {
-	out := append([]string(nil), optimizeAssumptions...)
+	out := []string{fmt.Sprintf("a player's expected line for one game of his club is his projected season total divided by the %g club games the projection spreads it over, so projected missed games and a goalie's start share lower it", s.in.SeasonGames)}
+	out = append(out, optimizeAssumptions...)
 	out = append(out, s.ratioAssumptions()...)
 	out = append(out, fmt.Sprintf("the roster at the window's end is credited %g more club games of each player's per-game value", s.in.CarryGames))
 	switch {

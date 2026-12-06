@@ -62,7 +62,7 @@ type search struct {
 func newSearch(c Constraints, in OptimizeInput, days []time.Time, stats []scoringStat) (*search, error) {
 	s := &search{
 		c: c, in: in, days: days, today: c.FantasyDay(in.Starts.Now), stats: stats,
-		refs: referencesOf(usableLines(stats, in.Projections)), memo: make([]map[uint64]float64, len(days)),
+		refs: referencesOf(usableLines(stats, in.Projections, in.SeasonGames)), memo: make([]map[uint64]float64, len(days)),
 		index: make(map[int]int),
 	}
 	for i, day := range days {
@@ -116,7 +116,7 @@ func (s *search) addPlayer(player RosterPlayer, avail int) bool {
 	usable := false
 	if projection, ok := s.in.Projections[player.YahooPlayerID]; ok {
 		var err error
-		line, err = lineFor(s.stats, projection)
+		line, err = lineFor(s.stats, projection, s.in.SeasonGames)
 		usable = err == nil
 	}
 	value := 0.0

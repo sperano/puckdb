@@ -18,6 +18,8 @@ import (
 	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/fixtures/draftfixtures"
+	"github.com/sperano/puckdb/internal/newsadjust"
+	"github.com/sperano/puckdb/internal/projection"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -170,6 +172,8 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	assert.Equal(t, outcome.SnapshotID, page.Snapshot.ID)
 	assert.Equal(t, draftrank.Scenarios, page.Snapshot.Scenarios, "season dates enable the news scenarios")
 	assert.Equal(t, 5, page.Total, "C/LW players listed once each")
+	require.NotNil(t, page.Snapshot.Adjustment, "season dates enable the news adjustment")
+	assertRunSeasonGamesFollowBaseline(t, pool, page.Snapshot.Adjustment.RunID, page.Snapshot.Projection.SnapshotID)
 
 	_, err = pool.Exec(context.Background(), `DELETE FROM yahoo_league_players`)
 	require.NoError(t, err)
@@ -185,6 +189,18 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, draftrank.StatusReady, after.Status)
 	assert.Contains(t, issueCodes(after.Issues), draftrank.IssueRefreshFailed)
+}
+
+// assertRunSeasonGamesFollowBaseline checks that the news adjustment counted
+// the season in the club games the baseline projection's totals spread over.
+func assertRunSeasonGamesFollowBaseline(t *testing.T, pool *pgxpool.Pool, runID, baselineID uuid.UUID) {
+	t.Helper()
+	run, err := newsadjust.NewPGStore(pool).LoadRun(context.Background(), runID)
+	require.NoError(t, err)
+	baseline, err := projection.NewPGStore(pool).LoadSnapshot(context.Background(), baselineID)
+	require.NoError(t, err)
+	assert.Equal(t, baselineID, run.BaselineSnapshotID)
+	assert.Equal(t, baseline.Config.SeasonGames(), run.Result.Season.Games)
 }
 
 func TestRefresher_WithoutSeasonDatesRanksBaselineOnly(t *testing.T) {

@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func TestOptimizeValuesALeaguesOnlyRatioCategory(t *testing.T) {
 func TestPoolWeightsWeighALeaguesOnlyRatioCategory(t *testing.T) {
 	projections := goalieWeek().Projections
 
-	weights, notes, err := PoolWeights(oneRatioConstraints(t, statGAA), projections)
+	weights, notes, err := PoolWeights(oneRatioConstraints(t, statGAA), projections, testSeasonGames)
 	require.NoError(t, err)
 
 	assert.InDelta(t, 1/0.75, weights[statGAA], valueEpsilon, "the goalies are 0.75 goals a game either side of the reference")
@@ -166,7 +167,7 @@ func TestPoolWeightsEqualizeCategorySpreads(t *testing.T) {
 		3: skaterProjection(perGame(3), perGame(1)), 4: unusable,
 	}
 
-	weights, notes, err := PoolWeights(smallConstraints(t), projections)
+	weights, notes, err := PoolWeights(smallConstraints(t), projections, testSeasonGames)
 	require.NoError(t, err)
 
 	assert.InDelta(t, 1/math.Sqrt(2.0/3), weights[statGoals], valueEpsilon, "goals 1, 2, 3 a game; the unusable line is left out")
@@ -174,10 +175,47 @@ func TestPoolWeightsEqualizeCategorySpreads(t *testing.T) {
 	assert.Equal(t, []string{"category A (stat 2) does not vary over the pool: weight 0"}, notes)
 }
 
+func TestOptimizeDividesSeasonTotalsByTheProjectionsSeasonGames(t *testing.T) {
+	in := streamingWeek()
+	got, err := Optimize(smallConstraints(t), in)
+	require.NoError(t, err)
+
+	in.SeasonGames = testSeasonGames / 2
+	halved, err := Optimize(smallConstraints(t), in)
+	require.NoError(t, err)
+
+	require.NotZero(t, got.Baseline.Value)
+	assert.InDelta(t, 2*got.Baseline.Value, halved.Baseline.Value, valueEpsilon,
+		"the same season totals over half the games are worth twice as much a game")
+	assert.InDelta(t, 2*totalOf(t, got.Baseline.Totals, statGoals).Value,
+		totalOf(t, halved.Baseline.Totals, statGoals).Value, valueEpsilon)
+}
+
+func TestPoolWeightsDivideSeasonTotalsByTheProjectionsSeasonGames(t *testing.T) {
+	projections := map[int]projection.PlayerProjection{
+		1: skaterProjection(perGame(1), perGame(1)), 2: skaterProjection(perGame(3), perGame(1)),
+	}
+	weights, _, err := PoolWeights(smallConstraints(t), projections, testSeasonGames)
+	require.NoError(t, err)
+	assert.InDelta(t, 1.0, weights[statGoals], valueEpsilon, "goals 1 and 3 a game: spread 1")
+
+	weights, _, err = PoolWeights(smallConstraints(t), projections, 2*testSeasonGames)
+	require.NoError(t, err)
+	assert.InDelta(t, 2.0, weights[statGoals], valueEpsilon, "goals 0.5 and 1.5 a game: spread 0.5")
+}
+
+func TestPoolWeightsRefuseUnusableSeasonGames(t *testing.T) {
+	for _, games := range []float64{0, -1, math.NaN(), math.Inf(1)} {
+		_, _, err := PoolWeights(smallConstraints(t), nil, games)
+		require.ErrorIs(t, err, ErrInvalidPlanInput, "season games %v", games)
+		assert.EqualError(t, err, fmt.Sprintf("invalid plan input: season games %v is not a positive number", games))
+	}
+}
+
 func TestPoolWeightsRefusesBlockedLeagues(t *testing.T) {
 	snapshot := testSnapshot()
 	snapshot.Source = draft.SourceTemporaryStandIn
-	_, _, err := PoolWeights(ConstraintsFor(snapshot), nil)
+	_, _, err := PoolWeights(ConstraintsFor(snapshot), nil, testSeasonGames)
 	require.ErrorIs(t, err, ErrUnsupportedLeague)
 }
 
