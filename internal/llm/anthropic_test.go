@@ -368,7 +368,7 @@ func TestAnthropicTranslateRequest_OneBreakpointPerSection(t *testing.T) {
 	require.Len(t, wire.System, 1)
 	assert.Equal(t, ephemeralCacheControl, wire.System[0].CacheControl, "system breakpoint")
 	require.Len(t, wire.Messages, 3)
-	assert.Nil(t, wire.Messages[0].Content[0].CacheControl, "earlier cacheable message is coalesced into the last")
+	assert.Nil(t, wire.Messages[0].Content[0].CacheControl, "only the last cacheable message gets the messages breakpoint")
 	assert.Nil(t, wire.Messages[1].Content[0].CacheControl)
 	assert.Equal(t, ephemeralCacheControl, wire.Messages[2].Content[0].CacheControl, "messages breakpoint")
 }

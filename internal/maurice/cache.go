@@ -2,14 +2,15 @@ package maurice
 
 import "github.com/sperano/puckdb/internal/llm"
 
-// withCacheBreakpoints returns a copy of req marking three prompt-cache
-// breakpoints (llm.Message.Cacheable, honoured by the Anthropic client,
-// ignored by the others), in the order Anthropic builds the cached prefix:
+// withCacheBreakpoints returns a copy of req marking up to three
+// prompt-cache breakpoints, each only when its part exists
+// (llm.Message.Cacheable, honoured by the Anthropic client, ignored by the
+// others), in the order Anthropic builds the cached prefix:
 //   - the last tool: the tool definitions, the bulk of every request's
 //     prefix, are shared by every user and conversation of the process;
 //   - the system prompt (a leading system message): it names the date and
 //     the user's teams, so it is cached per user and day after the tools;
-//   - the last message: the next round of the turn (and the next turn of
+//   - the last message, unless it is the system prompt: the next round of the turn (and the next turn of
 //     the conversation) starts with this whole request as its prefix.
 //
 // req and its slices are left untouched: the tool slice is the turn's
