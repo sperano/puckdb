@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/sperano/puckdb/internal/chemistry"
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/database"
 	"github.com/sperano/puckdb/internal/mcpserver"
@@ -249,6 +250,7 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 	opts.PlayerFeatures = playerfeature.NewPGStore(pool)
 	opts.UsageAlerts = usagealert.NewPGStore(pool)
 	opts.Similarity = &similarity.Service{Source: similarity.NewPGSource(pool)}
+	opts.Chemistry = &chemistry.Service{Source: chemistry.NewPGSource(pool)}
 	if opts.HasToolset(mcpserver.ToolsetNews) {
 		sources, err := news.LoadSources(viper.GetString(config.FlagNewsSourcesFile))
 		if err != nil {
