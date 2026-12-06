@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/store"
 )
 
 const (
@@ -99,7 +100,7 @@ VALUES ($1, $2, 200, 'add', $3, $4, $5)`, loadLeagueID, tx.key, tx.source, tx.de
 }
 
 func openLoadDB(t *testing.T) (*pgxpool.Pool, *sqlcdb.Queries) {
-	pool := pgtest.Open(t, "yahoo_league_rule_snapshots", "yahoo_leagues", "games", "players")
+	pool := pgtest.Open(t, "yahoo_league_rule_snapshots", "yahoo_leagues", "games", "players", "season_teams")
 	return pool, sqlcdb.New(pool)
 }
 
@@ -109,7 +110,7 @@ func TestLoadTeamWeekReadsTheTeamsWindow(t *testing.T) {
 	seedTeamWeek(t, pool)
 	now := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
 
-	week, err := LoadTeamWeek(context.Background(), q, TeamWeekRequest{
+	week, err := LoadTeamWeek(context.Background(), q, noSchedules(), TeamWeekRequest{
 		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: now,
 	})
 
@@ -147,7 +148,7 @@ func TestLoadTeamWeekNeedsARosterByTheFirstDay(t *testing.T) {
 	seedRules(t, q)
 	seedTeamWeek(t, pool)
 
-	_, err := LoadTeamWeek(context.Background(), q, TeamWeekRequest{
+	_, err := LoadTeamWeek(context.Background(), q, noSchedules(), TeamWeekRequest{
 		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 4), To: day(12, 6), Now: day(12, 4),
 	})
 
@@ -159,11 +160,92 @@ func TestLoadTeamWeekNeedsImportedRules(t *testing.T) {
 	pool, q := openLoadDB(t)
 	seedTeamWeek(t, pool)
 
-	_, err := LoadTeamWeek(context.Background(), q, TeamWeekRequest{
+	_, err := LoadTeamWeek(context.Background(), q, noSchedules(), TeamWeekRequest{
 		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: day(12, 7),
 	})
 
 	require.ErrorIs(t, err, draft.ErrNoRules)
+}
+
+// seedSeasonTeams gives club 10 (TOR) and club 20 (MTL) their abbreviations;
+// club 40 has no season_teams row. Both rows are deleted at cleanup: other
+// packages delete seasons, which season_teams rows would block.
+func seedSeasonTeams(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	t.Cleanup(func() {
+		exec(t, pool, `DELETE FROM season_teams WHERE season = 20262027`)
+		exec(t, pool, `DELETE FROM seasons WHERE id = 20262027`)
+	})
+	exec(t, pool, `INSERT INTO seasons (id, standings_start, standings_end) VALUES (20262027, '2026-10-07', '2027-04-15')
+		ON CONFLICT (id) DO NOTHING`)
+	exec(t, pool, `INSERT INTO season_teams (season, team_id, full_name, abbrev, division_name, division_abbrev) VALUES
+		(20262027, 10, 'Toronto', 'TOR', 'Atlantic', 'A'), (20262027, 20, 'Montreal', 'MTL', 'Atlantic', 'A')`)
+}
+
+func TestLoadTeamWeekReadsScheduledGamesPastTheLastImportedDay(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+	seedSeasonTeams(t, pool)
+	fetchedAt := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	storage := store.NewMemStorage()
+	completed := regularGame(7, "2026-12-10", "2026-12-11T00:00:00Z", 40, 10)
+	completed.GameState = "OFF"
+	postponed := regularGame(21, "2026-12-13", "2026-12-14T00:00:00Z", 10, 40)
+	postponed.GameScheduleState = "PPD"
+	writeSchedule(t, storage, clubTOR, fetchedAt,
+		regularGame(1, "2026-12-07", "2026-12-08T03:00:00Z", 10, 30),
+		regularGame(4, "2026-12-15", "2026-12-16T00:00:00Z", 10, 40),
+		completed,
+		regularGame(20, "2026-12-12", "2026-12-13T00:00:00Z", 30, 10),
+		postponed)
+	now := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
+
+	week, err := LoadTeamWeek(context.Background(), q, CachedSchedules{Storage: storage}, TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: now,
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []Game{
+		{ID: 1, HomeTeamID: 10, AwayTeamID: 30, Day: day(12, 7), Start: time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC), Playable: true},
+		{ID: 2, HomeTeamID: 40, AwayTeamID: 20, Day: day(12, 8)},
+		{ID: 6, HomeTeamID: 20, AwayTeamID: 30, Day: day(12, 9), Start: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), Playable: true},
+		{ID: 7, HomeTeamID: 40, AwayTeamID: 10, Day: day(12, 10), Start: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), Playable: true},
+		{ID: 20, HomeTeamID: 30, AwayTeamID: 10, Day: day(12, 12), Start: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), Playable: true},
+		{ID: 21, HomeTeamID: 10, AwayTeamID: 40, Day: day(12, 13), Start: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)},
+	}, normalizeTimes(week.Input).Games)
+	assert.Equal(t, []int64{20}, week.Schedule.MissingClubs, "MTL has no cached schedule")
+	assert.Equal(t, fetchedAt, week.Schedule.FetchedAt.UTC())
+}
+
+func TestLoadTeamWeekReportsClubsWithoutASeasonTeam(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+
+	week, err := LoadTeamWeek(context.Background(), q, noSchedules(), TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: day(12, 7),
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, ScheduleCoverage{MissingClubs: []int64{10, 20}}, week.Schedule)
+}
+
+func TestLoadTeamWeekFailsOnAnUnreadableSchedule(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+	seedSeasonTeams(t, pool)
+	storage := store.NewMemStorage()
+	storage.SetFile(schedulePath(scheduleSeason, clubTOR), []byte("{"))
+
+	_, err := LoadTeamWeek(context.Background(), q, CachedSchedules{Storage: storage}, TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: day(12, 7),
+	})
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrNoSchedule)
+	assert.Equal(t, "parse club schedule TOR 2026: unexpected end of JSON input", err.Error())
 }
 
 // normalizeTimes puts the loaded instants in UTC so they compare with ==.
