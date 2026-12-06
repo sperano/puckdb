@@ -44,6 +44,8 @@ type yahooQueries interface {
 	ListYahooLeaguePlayersWithNHL(ctx context.Context, leagueKey string) ([]sqlcdb.ListYahooLeaguePlayersWithNHLRow, error)
 	ListYahooTransactionMoves(ctx context.Context, arg sqlcdb.ListYahooTransactionMovesParams) ([]sqlcdb.ListYahooTransactionMovesRow, error)
 	GetYahooTransactionsByLeague(ctx context.Context, leagueID int32) ([]sqlcdb.YahooTransaction, error)
+	ListYahooSeasonTransactionPlayers(ctx context.Context, leagueID int32) ([]sqlcdb.ListYahooSeasonTransactionPlayersRow, error)
+	ListYahooLeagueRosterDailyProduction(ctx context.Context, arg sqlcdb.ListYahooLeagueRosterDailyProductionParams) ([]sqlcdb.ListYahooLeagueRosterDailyProductionRow, error)
 	GetGamesBySeason(ctx context.Context, season int32) ([]sqlcdb.GetGamesBySeasonRow, error)
 	GetYahooTeam(ctx context.Context, arg sqlcdb.GetYahooTeamParams) (sqlcdb.YahooTeam, error)
 	ListYahooLeaguePlayerWindowTotals(ctx context.Context, arg sqlcdb.ListYahooLeaguePlayerWindowTotalsParams) ([]sqlcdb.ListYahooLeaguePlayerWindowTotalsRow, error)
@@ -94,6 +96,7 @@ func yahooTools(q yahooQueries, guard leagueGuard, draft draftToolSource, plans 
 		yahooLeaguePlayersTool(q, guard),
 		yahooTransactionsTool(q, guard),
 		yahooSeasonTimelineTool(q, guard),
+		yahooSeasonTurningPointsTool(q, guard),
 		draftLeaguesTool(draft, guard),
 		draftRankingsTool(draft, guard),
 		draftPlayerDetailTool(draft, guard),

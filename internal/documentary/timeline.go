@@ -1,6 +1,7 @@
-// Package documentary reconstructs evidence-backed fantasy season timelines.
-// It reports what the database captured and leaves gaps explicit; it never
-// carries a roster or standings snapshot across dates.
+// Package documentary reconstructs evidence-backed fantasy season narratives.
+// Its timelines and descriptive turning points report what the database
+// captured and leave gaps explicit; they never carry a roster or standings
+// snapshot across dates.
 package documentary
 
 import (

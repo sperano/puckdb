@@ -126,6 +126,7 @@ var expectedYahooTools = []string{
 	"get_yahoo_league_players",
 	transactionsToolName,
 	yahooSeasonTimelineToolName,
+	yahooSeasonTurningPointsToolName,
 	"get_draft_leagues",
 	draftRankingsToolName,
 	draftPlayerDetailToolName,
