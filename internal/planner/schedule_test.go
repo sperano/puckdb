@@ -16,6 +16,7 @@ import (
 const (
 	scheduleSeason = 2026
 	clubTOR        = "TOR"
+	clubMTL        = "MTL"
 )
 
 // scheduleGame is one game of a test club schedule file, in the NHL API's
@@ -72,9 +73,13 @@ func TestCachedSchedulesReadsRegularSeasonGamesAndPostponements(t *testing.T) {
 	final := regularGame(7, "2026-12-01", "2026-12-02T00:00:00Z", 10, 70)
 	final.GameState, final.GameScheduleState = "OFF", "OK"
 	noStart := regularGame(8, "2026-12-14", "", 80, 10)
+	suspendedSchedule := regularGame(9, "2026-12-15", "2026-12-16T00:00:00Z", 10, 90)
+	suspendedSchedule.GameScheduleState = "SUSP"
+	dontPlay := regularGame(11, "2026-12-16", "2026-12-17T00:00:00Z", 100, 10)
+	dontPlay.GameScheduleState = "DONT_PLAY"
 	writeSchedule(t, storage, clubTOR, fetchedAt, preseason,
 		regularGame(2, "2026-12-08", "2026-12-09T00:00:00Z", 10, 20),
-		postponedState, suspended, postponedSchedule, cancelled, final, noStart)
+		postponedState, suspended, postponedSchedule, cancelled, final, noStart, suspendedSchedule, dontPlay)
 
 	schedule, err := CachedSchedules{Storage: storage}.ClubSchedule(context.Background(), scheduleSeason, clubTOR)
 
@@ -89,6 +94,8 @@ func TestCachedSchedulesReadsRegularSeasonGamesAndPostponements(t *testing.T) {
 		{ID: 6, HomeTeamID: 10, AwayTeamID: 60, Date: day(12, 12), Start: at("2026-12-13T00:00:00Z")},
 		{ID: 7, HomeTeamID: 10, AwayTeamID: 70, Date: day(12, 1), Start: at("2026-12-02T00:00:00Z"), Playable: true},
 		{ID: 8, HomeTeamID: 80, AwayTeamID: 10, Date: day(12, 14), Playable: true},
+		{ID: 9, HomeTeamID: 10, AwayTeamID: 90, Date: day(12, 15), Start: at("2026-12-16T00:00:00Z")},
+		{ID: 11, HomeTeamID: 100, AwayTeamID: 10, Date: day(12, 16), Start: at("2026-12-17T00:00:00Z")},
 	}, schedule.Games)
 }
 
@@ -101,6 +108,7 @@ func TestCachedSchedulesReportsAMissingSchedule(t *testing.T) {
 
 func TestCachedSchedulesRefusesUnreadableFiles(t *testing.T) {
 	noDate := regularGame(9, "", "2026-12-09T00:00:00Z", 10, 20)
+	badDate := regularGame(9, "2026/12/08", "2026-12-09T00:00:00Z", 10, 20)
 	badStart := regularGame(9, "2026-12-08", "7 pm", 10, 20)
 	tests := []struct {
 		name    string
@@ -111,6 +119,8 @@ func TestCachedSchedulesRefusesUnreadableFiles(t *testing.T) {
 			"parse club schedule TOR 2026: unexpected end of JSON input"},
 		{"no game date", func(s *store.MemStorage) { writeSchedule(t, s, clubTOR, time.Now(), noDate) },
 			"club schedule TOR 2026 game 9: no game date"},
+		{"unreadable game date", func(s *store.MemStorage) { writeSchedule(t, s, clubTOR, time.Now(), badDate) },
+			`club schedule TOR 2026 game 9: game date: parsing time "2026/12/08" as "2006-01-02": cannot parse "/12/08" as "-"`},
 		{"unreadable start", func(s *store.MemStorage) { writeSchedule(t, s, clubTOR, time.Now(), badStart) },
 			`club schedule TOR 2026 game 9: start time: parsing time "7 pm" as "2006-01-02T15:04:05Z07:00": cannot parse "7 pm" as "2006"`},
 	}

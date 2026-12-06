@@ -218,6 +218,37 @@ func TestLoadTeamWeekReadsScheduledGamesPastTheLastImportedDay(t *testing.T) {
 	assert.Equal(t, fetchedAt, week.Schedule.FetchedAt.UTC())
 }
 
+func TestLoadTeamWeekReportsTheOldestScheduleFetchTime(t *testing.T) {
+	older := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	newer := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name                   string
+		torFetched, mtlFetched time.Time
+	}{
+		{"first club older", older, newer},
+		{"second club older", newer, older},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, q := openLoadDB(t)
+			seedRules(t, q)
+			seedTeamWeek(t, pool)
+			seedSeasonTeams(t, pool)
+			storage := store.NewMemStorage()
+			writeSchedule(t, storage, clubTOR, tt.torFetched, regularGame(1, "2026-12-07", "2026-12-08T03:00:00Z", 10, 30))
+			writeSchedule(t, storage, clubMTL, tt.mtlFetched, regularGame(6, "2026-12-09", "2026-12-10T00:00:00Z", 20, 30))
+
+			week, err := LoadTeamWeek(context.Background(), q, CachedSchedules{Storage: storage}, TeamWeekRequest{
+				Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: day(12, 7),
+			})
+
+			require.NoError(t, err)
+			assert.Empty(t, week.Schedule.MissingClubs)
+			assert.Equal(t, older, week.Schedule.FetchedAt.UTC())
+		})
+	}
+}
+
 func TestLoadTeamWeekReportsClubsWithoutASeasonTeam(t *testing.T) {
 	pool, q := openLoadDB(t)
 	seedRules(t, q)
