@@ -20,6 +20,7 @@ const (
 	similarityAsOfArg        = "as_of"
 	similarityFloatDecimals  = 4
 	similarityFloatBits      = 64
+	similarityEndOfDayOffset = -time.Nanosecond
 )
 
 var similarityLimitParam = intArg{name: "limit", min: 1, max: similarity.MaxLimit}
@@ -81,10 +82,11 @@ func similarityRequest(req mcp.CallToolRequest) (similarity.Request, time.Time, 
 	if len(seasons) == 0 || len(seasons) > similarity.MaxCandidateSeasons {
 		return result, time.Time{}, mcp.NewToolResultError(fmt.Sprintf("%s: %d distinct seasons, want 1 to %d", similaritySeasonsArg, len(seasons), similarity.MaxCandidateSeasons))
 	}
-	asOf, errResult := requiredDate(req, similarityAsOfArg)
+	asOfDate, errResult := requireNamedDate(req, similarityAsOfArg)
 	if errResult != nil {
 		return result, time.Time{}, errResult
 	}
+	asOf := asOfDate.Time.AddDate(0, 0, 1).Add(similarityEndOfDayOffset)
 	limit, given, errResult := optionalInt[int32](req, similarityLimitParam)
 	if errResult != nil {
 		return result, time.Time{}, errResult
@@ -97,21 +99,6 @@ func similarityRequest(req mcp.CallToolRequest) (similarity.Request, time.Time, 
 		result.CandidateSeasons = append(result.CandidateSeasons, int(candidate))
 	}
 	return result, asOf, nil
-}
-
-func requiredDate(req mcp.CallToolRequest, name string) (time.Time, *mcp.CallToolResult) {
-	value, errResult := optionalString(req, name)
-	if errResult != nil {
-		return time.Time{}, errResult
-	}
-	if value == "" {
-		return time.Time{}, mcp.NewToolResultError(name + " is required")
-	}
-	parsed, err := time.Parse(time.DateOnly, value)
-	if err != nil {
-		return time.Time{}, mcp.NewToolResultError("invalid " + name + ": want YYYY-MM-DD")
-	}
-	return parsed.AddDate(0, 0, 1).Add(-time.Nanosecond), nil
 }
 
 func similarityPlayerIDs(result similarity.Result) []int64 {

@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -27,6 +28,39 @@ func TestSimilarityRequestBoundsAndCanonicalizes(t *testing.T) {
 	_, _, errResult = similarityRequest(req)
 	require.True(t, errResult.IsError)
 	require.Contains(t, resultText(t, errResult), "want 1 to 5")
+
+	req = requestWith(map[string]any{playerIDArg: float64(7), seasonParam.name: float64(20242025),
+		similaritySeasonsArg: []any{float64(20232024)}, similarityAsOfArg: "2026-01-02",
+		similarityLimitParam.name: float64(7)})
+	got, _, errResult = similarityRequest(req)
+	require.Nil(t, errResult)
+	require.Equal(t, 7, got.Limit)
+}
+
+func TestSimilarityRequestRequiresValidAsOf(t *testing.T) {
+	args := map[string]any{playerIDArg: float64(7), seasonParam.name: float64(20242025),
+		similaritySeasonsArg: []any{float64(20232024)}}
+	_, _, errResult := similarityRequest(requestWith(args))
+	require.Equal(t, "as_of is required", resultText(t, errResult))
+
+	args[similarityAsOfArg] = "2026-02-30"
+	_, _, errResult = similarityRequest(requestWith(args))
+	require.Equal(t, `invalid as_of "2026-02-30": want a date as YYYY-MM-DD`, resultText(t, errResult))
+}
+
+func TestSimilarityToolReportsDependencyErrors(t *testing.T) {
+	args := map[string]any{playerIDArg: float64(7), seasonParam.name: float64(20242025),
+		similaritySeasonsArg: []any{float64(20232024)}, similarityAsOfArg: "2026-01-02"}
+
+	tool := playerSimilarityTool(failingSimilarityExplorer{err: errors.New("explore failed")}, fakePlayerNames{})
+	result := callTool(t, tool.Handler, args)
+	require.True(t, result.IsError)
+	require.Equal(t, "explore failed", resultText(t, result))
+
+	tool = playerSimilarityTool(unusedSimilarityExplorer{}, fakePlayerNames{err: errors.New("names failed")})
+	result = callTool(t, tool.Handler, args)
+	require.True(t, result.IsError)
+	require.Equal(t, "player names: names failed", resultText(t, result))
 }
 
 func TestSimilarityTextExposesEvidenceAndBias(t *testing.T) {
@@ -46,6 +80,9 @@ func TestSimilarityTextExposesEvidenceAndBias(t *testing.T) {
 	require.Contains(t, text, "Known Neighbor")
 	require.Contains(t, text, "anchor_sample_games,candidate_sample_games")
 	require.Contains(t, text, "horizon_seasons,observed,censored,unavailable")
+	require.Contains(t, text, "1,2,Known Neighbor,20232024,C,0.2500,80,59000,3")
+	require.Contains(t, text, "1,2,points_per_60,0.1000,0.2000,0.1000,0.0100,82,80,82,79,100,98")
+	require.Contains(t, text, "3,1,2,0,0,0,0,0,0,0,0,0,0,0")
 	require.Contains(t, text, "selection note")
 	require.Contains(t, text, "survivorship note")
 	require.Contains(t, text, "uncertainty note")
@@ -55,6 +92,12 @@ type unusedSimilarityExplorer struct{}
 
 func (unusedSimilarityExplorer) Explore(context.Context, similarity.Request, time.Time) (similarity.Result, error) {
 	return similarity.Result{}, nil
+}
+
+type failingSimilarityExplorer struct{ err error }
+
+func (e failingSimilarityExplorer) Explore(context.Context, similarity.Request, time.Time) (similarity.Result, error) {
+	return similarity.Result{}, e.err
 }
 
 var _ SimilarityExplorer = unusedSimilarityExplorer{}

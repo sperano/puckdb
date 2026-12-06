@@ -2,6 +2,7 @@ package similarity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/sperano/puckdb/internal/playerfeature"
 	"github.com/sperano/puckdb/internal/similarityfeature"
@@ -16,17 +18,28 @@ import (
 	"github.com/sperano/puckdb/internal/usagefeature"
 )
 
+const maxConcurrentFeatureLoads int64 = 1
+
 type PGSource struct {
-	pool       *pgxpool.Pool
-	production *playerfeature.PGStore
-	usage      *usagefeature.PGStore
+	pool         *pgxpool.Pool
+	production   *playerfeature.PGStore
+	usage        *usagefeature.PGStore
+	featureLoads *semaphore.Weighted
 }
 
 func NewPGSource(pool *pgxpool.Pool) *PGSource {
-	return &PGSource{pool: pool, production: playerfeature.NewPGStore(pool), usage: usagefeature.NewPGStore(pool)}
+	return &PGSource{
+		pool: pool, production: playerfeature.NewPGStore(pool), usage: usagefeature.NewPGStore(pool),
+		featureLoads: semaphore.NewWeighted(maxConcurrentFeatureLoads),
+	}
 }
 
 func (s *PGSource) FeatureSet(ctx context.Context, seasons []int, asOf time.Time) (similarityfeature.Set, error) {
+	if err := s.featureLoads.Acquire(ctx, 1); err != nil {
+		return similarityfeature.Set{}, fmt.Errorf("wait to load similarity features: %w", err)
+	}
+	defer s.featureLoads.Release(1)
+
 	input := similarityfeature.Input{AsOf: asOf}
 	for _, season := range seasons {
 		built, err := s.loadSeason(ctx, season, asOf)
@@ -40,6 +53,9 @@ func (s *PGSource) FeatureSet(ctx context.Context, seasons []int, asOf time.Time
 
 func (s *PGSource) loadSeason(ctx context.Context, season int, asOf time.Time) (similarityfeature.Season, error) {
 	metadata, err := sqlcdb.New(s.pool).GetSeason(ctx, int32(season))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return similarityfeature.Season{}, fmt.Errorf("similarity season %d is not in the seasons table", season)
+	}
 	if err != nil {
 		return similarityfeature.Season{}, fmt.Errorf("similarity season %d: %w", season, err)
 	}
