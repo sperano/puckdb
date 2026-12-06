@@ -34,7 +34,7 @@ func cmdSimBatch() *cobra.Command {
 (agents) in one pool per season x seed x draft rotation x variant, the
 variants of one season, seed and rotation sharing seed and draft order.`,
 	}
-	cmd.AddCommand(cmdSimBatchCreate(), cmdSimBatchStatus(), cmdSimBatchCancel(), cmdSimBatchResume())
+	cmd.AddCommand(cmdSimBatchCreate(), cmdSimBatchStatus(), cmdSimBatchCancel(), cmdSimBatchResume(), cmdSimBatchReport())
 	return cmd
 }
 

@@ -1,0 +1,29 @@
+# Strategy lab batch report (internal/simreport, wiki
+# puckdb/simulation-experiments.md > "Report"): outcomes and their
+# variability per arm and variant, paired arm contrasts and variant
+# ablations (research tool ablations named), inference cost with unknown
+# costs counted apart, tool usage, failed and incomplete runs, historical
+# LLM memory leakage and the prospective evaluation protocol.
+
+type SimExperimentReport {
+  batchId: Int!
+  """Version of the report's contents and statistics."""
+  version: Int!
+  """True when an LLM arm has a result over a season that began on or before the reference day: its outcomes may reflect remembered seasons and support no causal claim."""
+  retrospective: Boolean!
+  """The report as Markdown."""
+  markdown: String!
+  """The same report as JSON (simreport.Report)."""
+  json: String!
+}
+
+extend type Query {
+  """
+  The report of one batch, read in one snapshot; null when the batch does
+  not exist (an id outside 1 to 2147483647 never does). registeredAt
+  (RFC 3339) is the time the spec was frozen, recorded outside puckdb: a
+  result is prospective only when its season window began after that day
+  (default: the batch's creation). puckdb does not verify it.
+  """
+  simExperimentReport(id: Int!, registeredAt: String): SimExperimentReport
+}

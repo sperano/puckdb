@@ -1690,6 +1690,18 @@ type SimExperimentPoolInput struct {
 	ResearchTools   *bool                     `json:"researchTools,omitempty"`
 }
 
+type SimExperimentReport struct {
+	BatchID int `json:"batchId"`
+	// Version of the report's contents and statistics.
+	Version int `json:"version"`
+	// True when an LLM arm has a result over a season that began on or before the reference day: its outcomes may reflect remembered seasons and support no causal claim.
+	Retrospective bool `json:"retrospective"`
+	// The report as Markdown.
+	Markdown string `json:"markdown"`
+	// The same report as JSON (simreport.Report).
+	JSON string `json:"json"`
+}
+
 type SimExperimentRun struct {
 	ID            int    `json:"id"`
 	RunIndex      int    `json:"runIndex"`
