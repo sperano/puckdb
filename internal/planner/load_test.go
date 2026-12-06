@@ -289,3 +289,48 @@ func normalizeTimes(in StartsInput) StartsInput {
 	}
 	return in
 }
+
+func TestLoadTeamWeekLoadsTheExtraClubsGames(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+
+	week, err := LoadTeamWeek(context.Background(), q, noSchedules(), TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 7), Now: day(12, 7),
+		ExtraClubs: []int64{30, 40, 10, 0},
+	})
+
+	require.NoError(t, err)
+	var ids []int64
+	for _, game := range week.Input.Games {
+		ids = append(ids, game.ID)
+	}
+	assert.Equal(t, []int64{1, 3}, ids, "game 3 involves only the extra clubs 30 and 40")
+	assert.Equal(t, []int64{10, 20, 30, 40}, week.Schedule.MissingClubs)
+}
+
+func TestLoadTeamWeekReadsAnExtraClubsCachedSchedule(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+	seedSeasonTeams(t, pool)
+	exec(t, pool, `INSERT INTO season_teams (season, team_id, full_name, abbrev, division_name, division_abbrev) VALUES
+		(20262027, 30, 'Boston', 'BOS', 'Atlantic', 'A')`)
+	fetchedAt := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	storage := store.NewMemStorage()
+	writeSchedule(t, storage, "BOS", fetchedAt, regularGame(50, "2026-12-07", "2026-12-08T01:00:00Z", 30, 40))
+
+	week, err := LoadTeamWeek(context.Background(), q, CachedSchedules{Storage: storage}, TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 7), Now: day(12, 7),
+		ExtraClubs: []int64{30},
+	})
+
+	require.NoError(t, err)
+	var ids []int64
+	for _, game := range week.Input.Games {
+		ids = append(ids, game.ID)
+	}
+	assert.Equal(t, []int64{1, 3, 50}, ids, "game 50 of the extra club 30 is only in its cached schedule")
+	assert.Equal(t, []int64{10, 20}, week.Schedule.MissingClubs, "the extra club 30 has its schedule")
+	assert.Equal(t, fetchedAt, week.Schedule.FetchedAt.UTC())
+}
