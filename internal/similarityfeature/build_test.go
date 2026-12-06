@@ -1,6 +1,7 @@
 package similarityfeature
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -28,9 +29,15 @@ func TestBuildNormalizesWithinSeasonAndPosition(t *testing.T) {
 
 	center := findRow(t, set, 2)
 	defense := findRow(t, set, 5)
+	lowCenter := findFeature(t, findRow(t, set, 1), FeaturePointsPer60)
+	highCenter := findFeature(t, findRow(t, set, 3), FeaturePointsPer60)
 	assert.Equal(t, PositionCenter, center.PositionGroup)
 	assert.Equal(t, PositionDefense, defense.PositionGroup)
 	assert.Equal(t, StatusAvailable, findFeature(t, center, FeaturePointsPer60).Status)
+	assert.InDelta(t, -1.224744871391589, *lowCenter.Normalized, 1e-12)
+	assert.InDelta(t, 1.224744871391589, *highCenter.Normalized, 1e-12)
+	assert.Equal(t, testGames, lowCenter.CoveredGames)
+	assert.Equal(t, testGames, lowCenter.SampleGames)
 	assert.InDelta(t, 0, *findFeature(t, center, FeaturePointsPer60).Normalized, 1e-12)
 	assert.InDelta(t, 0, *findFeature(t, defense, FeaturePointsPer60).Normalized, 1e-12)
 	assert.Equal(t, 3, findFeature(t, center, FeaturePointsPer60).CohortSize)
@@ -169,6 +176,10 @@ func TestBuildRejectsMismatchedInputs(t *testing.T) {
 			input: testInput(Season{}),
 			want:  "similarity features: season 0 and cutoff are required",
 		},
+		"missing cutoff": {
+			input: func() Input { changed := valid; changed.Cutoff = time.Time{}; return testInput(changed) }(),
+			want:  "similarity features: season 20242025 and cutoff are required",
+		},
 		"production mismatch": {
 			input: func() Input { changed := valid; changed.Production.Season = 20232024; return testInput(changed) }(),
 			want:  "similarity features season 20242025: production snapshot does not match its season and cutoff",
@@ -210,16 +221,20 @@ func TestBuildReportsUnknownPositionsAndConstantCohorts(t *testing.T) {
 	assert.False(t, unknown.Eligible)
 	assert.Equal(t, []string{"unknown skater position"}, unknown.Exclusions)
 	assert.Equal(t, StatusInsufficientCohort, findFeature(t, findRow(t, set, 1), FeaturePointsPer60).Status)
+	assert.Equal(t, StatusInsufficientCohort, findFeature(t, findRow(t, set, 1), FeatureShortHandedShare).Status)
 }
 
 func TestBuildDropsInvalidEdgePercentiles(t *testing.T) {
 	season := testSeason(20242025, []testSkater{
 		{id: 1, position: "C", points: 10}, {id: 2, position: "C", points: 20}, {id: 3, position: "C", points: 30},
 	})
-	season.SkaterEdge = []SkaterEdge{{
-		PlayerID: 1, ImportedAt: testAsOf.Add(-time.Hour), RegularSeasonComplete: true,
-		TopSpeedPercentile: pointer(101), TopShotSpeedPercentile: pointer(-1), OffensiveZonePercentile: pointer(0),
-	}}
+	nan := math.NaN()
+	season.SkaterEdge = []SkaterEdge{
+		{PlayerID: 1, ImportedAt: testAsOf.Add(-time.Hour), RegularSeasonComplete: true,
+			TopSpeedPercentile: pointer(101), TopShotSpeedPercentile: pointer(-1), OffensiveZonePercentile: pointer(0)},
+		{PlayerID: 2, ImportedAt: testAsOf.Add(-time.Hour), RegularSeasonComplete: true,
+			TopSpeedPercentile: pointer(100), TopShotSpeedPercentile: &nan},
+	}
 
 	set, err := Build(testInput(season))
 	require.NoError(t, err)
@@ -228,6 +243,9 @@ func TestBuildDropsInvalidEdgePercentiles(t *testing.T) {
 	assert.Equal(t, StatusMissing, findFeature(t, row, FeatureTopShotSpeedPercentile).Status)
 	assert.Equal(t, StatusAvailable, findFeature(t, row, FeatureOffensiveZonePercentile).Status)
 	assert.InDelta(t, -2, *findFeature(t, row, FeatureOffensiveZonePercentile).Normalized, 1e-12)
+	boundary := findRow(t, set, 2)
+	assert.InDelta(t, 2, *findFeature(t, boundary, FeatureTopSpeedPercentile).Normalized, 1e-12)
+	assert.Equal(t, StatusMissing, findFeature(t, boundary, FeatureTopShotSpeedPercentile).Status)
 }
 
 const testGames = 30

@@ -108,7 +108,7 @@ func rateFeature(name Name, source Source, value float64, ok bool, games int) ra
 	if !ok {
 		return rawFeature{name: name, source: source, sampleGames: games}
 	}
-	return rawFeature{name: name, source: source, value: floatPointer(value), sampleGames: games}
+	return rawFeature{name: name, source: source, value: floatPointer(value), coveredGames: games, sampleGames: games}
 }
 
 func metricFeature(name Name, metric usagefeature.Metric) rawFeature {

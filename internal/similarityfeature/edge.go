@@ -1,6 +1,9 @@
 package similarityfeature
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 func safeSkaterEdge(asOf time.Time, rows []SkaterEdge) map[int64]SkaterEdge {
 	result := map[int64]SkaterEdge{}
@@ -42,7 +45,7 @@ func sanitizedGoalieEdge(row GoalieEdge) GoalieEdge {
 }
 
 func validPercentile(value *float64) *float64 {
-	if value == nil || *value < 0 || *value > 100 {
+	if value == nil || math.IsNaN(*value) || *value < 0 || *value > 100 {
 		return nil
 	}
 	return value

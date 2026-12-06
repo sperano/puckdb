@@ -55,10 +55,15 @@ func buildCohorts(rows []rawRow) map[cohortKey]cohort {
 
 func summarize(values []float64) cohort {
 	var sum float64
+	constant := true
 	for _, value := range values {
 		sum += value
+		constant = constant && value == values[0]
 	}
 	mean := sum / float64(len(values))
+	if constant {
+		return cohort{mean: mean, count: len(values)}
+	}
 	var squared float64
 	for _, value := range values {
 		delta := value - mean
