@@ -60,7 +60,7 @@ RUN set -eu; \
 # on those builders too. CA certificates come from the build stage (the
 # golang alpine image ships the bundle at the path Debian uses); time zones
 # are embedded in the binary (time/tzdata).
-FROM debian:12-slim
+FROM debian:13-slim
 ARG SIM_UID
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /src/puckdb /puckdb
