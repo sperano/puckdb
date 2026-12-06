@@ -5,7 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const F = require("./fixture_test.js");
-const { createPage, respond, settle, tick } = require("./harness_test.js");
+const { createPage, respond, respondTo, requestsFor, settle, tick } = require("./harness_test.js");
 
 const SEARCH = `?game=${F.GAME_ID}`;
 // TICK_GAME_SECONDS is the game time one timer tick advances at the page's
@@ -30,7 +30,7 @@ const markerClasses = (page) => page.el("markers").children.map((c) => c.getAttr
 
 test("loads the ?game= game and renders the opening faceoff", async () => {
   const page = await loadedPage();
-  assert.equal(page.requests.length, 1);
+  assert.equal(requestsFor(page, "replayTimeline").length, 1);
   assert.equal(page.requests[0].url, "/graphql/query");
   assert.deepEqual(page.requests[0].body.variables, { gameId: F.GAME_ID });
   assert.equal(page.el("replay").hidden, false);
@@ -219,7 +219,7 @@ test("play pressed while another game loads stops when that load fails", async (
   page.el("game-form").dispatch("submit");
   page.el("play").dispatch("click");
   assert.equal(page.timers.size, 1);
-  respond(page, 1, {}, 500);
+  respondTo(page, "replayTimeline", 1, {}, 500);
   await settle();
   assert.equal(page.timers.size, 0);
   assert.equal(page.el("play").textContent, "Play");
@@ -231,7 +231,7 @@ test("play pressed while another game loads stops when it is not found or loads"
   page.el("game-id").value = "2024020034";
   page.el("game-form").dispatch("submit");
   page.el("play").dispatch("click");
-  respond(page, 1, { data: { replayTimeline: null, boxscore: null } });
+  respondTo(page, "replayTimeline", 1, { data: { replayTimeline: null, boxscore: null } });
   await settle();
   assert.equal(page.timers.size, 0);
   assert.equal(page.el("status").textContent, "Game 2024020034 not found.");
@@ -239,7 +239,7 @@ test("play pressed while another game loads stops when it is not found or loads"
   page.el("game-id").value = String(F.GAME_ID);
   page.el("game-form").dispatch("submit");
   page.el("play").dispatch("click");
-  respond(page, 2, { data: { replayTimeline: F.timeline(), boxscore: F.boxscore() } });
+  respondTo(page, "replayTimeline", 2, { data: { replayTimeline: F.timeline(), boxscore: F.boxscore() } });
   await settle();
   assert.equal(page.timers.size, 0);
   assert.equal(page.el("play").textContent, "Play");

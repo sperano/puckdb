@@ -1,6 +1,7 @@
 // Package replayui serves the dependency-free rink replay page: one game's
-// replayTimeline played back with scrub, play/pause, score, event filters,
-// recorded event markers and the shift-derived players on ice.
+// replayTimeline played back with scrub, play/pause, score, event and player
+// filters, recorded event markers, the shift-derived players on ice, a
+// condensed recap, a spoiler-free mode and the caller's fantasy-team night.
 package replayui
 
 import (
@@ -14,7 +15,7 @@ import (
 // The assets are listed one by one so the client's Node tests (web/*_test.js)
 // are not served.
 //
-//go:embed web/index.html web/model.js web/app.js web/style.css
+//go:embed web/index.html web/model.js web/recap.js web/panels.js web/app.js web/style.css
 var assets embed.FS
 
 // Handler returns the embedded replay page mounted at prefix (such as

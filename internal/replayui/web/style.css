@@ -34,3 +34,11 @@ section h2 { font-size: 1.05rem; margin: 0.25rem 0; }
 .seek { font-variant-numeric: tabular-nums; }
 .tag { color: var(--muted); font-style: italic; }
 #data-panel ul { margin: 0.25rem 0; }
+.spoiler-toggle { margin-left: 0.75rem; }
+#recaps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+@media (max-width: 900px) { #recaps { grid-template-columns: 1fr; } }
+#recap, #fantasy-players { list-style: none; padding: 0; margin: 0.25rem 0; }
+.recap-item, .fantasy-player { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.recap-item.goal { font-weight: 600; }
+.recap-item.period-end, .recap-item.shootout { color: var(--muted); }
+#on-ice .fantasy::after { content: " ★"; color: #b8860b; }
