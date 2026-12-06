@@ -47,15 +47,19 @@ type Refresher struct {
 	Projections *projection.PGStore
 	Adjustments *newsadjust.PGStore
 	Store       *PGStore
-	Now         func() time.Time
-	Heartbeat   func(step string)
+	// Projection is the config the baseline projection is built with;
+	// NewRefresher sets projection.DefaultConfig.
+	Projection projection.Config
+	Now        func() time.Time
+	Heartbeat  func(step string)
 }
 
 // NewRefresher returns a Refresher over the pool.
 func NewRefresher(pool *pgxpool.Pool) *Refresher {
 	return &Refresher{
 		Queries: sqlcdb.New(pool), Projections: projection.NewPGStore(pool),
-		Adjustments: newsadjust.NewPGStore(pool), Store: NewPGStore(pool), Now: time.Now,
+		Adjustments: newsadjust.NewPGStore(pool), Store: NewPGStore(pool),
+		Projection: projection.DefaultConfig(), Now: time.Now,
 	}
 }
 
@@ -151,7 +155,7 @@ func missingPoolError(rules draft.RulesSnapshot, leagueKey string, poolNotes []s
 // projection snapshot of the pool.
 func (r *Refresher) baseline(ctx context.Context, season int, rules draft.RulesSnapshot, pool []draft.PoolPlayer, asOf time.Time) (uuid.UUID, projection.Snapshot, error) {
 	request := projection.BuildRequest{PlayerPool: projectionPool(pool), Categories: projectionCategories(rules.Rules)}
-	id, snapshot, err := r.Projections.BuildSnapshot(ctx, projection.DefaultConfig(), SeasonID(season), asOf.UTC().Truncate(projectionAsOfPrecision), request)
+	id, snapshot, err := r.Projections.BuildSnapshot(ctx, r.Projection, SeasonID(season), asOf.UTC().Truncate(projectionAsOfPrecision), request)
 	var coverage *projection.CoverageError
 	if errors.As(err, &coverage) {
 		return uuid.Nil, projection.Snapshot{}, refreshError(IssueMissingProjections, err)

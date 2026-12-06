@@ -144,7 +144,15 @@ func refreshFixture(t *testing.T, pool *pgxpool.Pool, runID string) (draftrank.R
 
 func refreshFixtureAt(t *testing.T, pool *pgxpool.Pool, runID string, at time.Time) (draftrank.Refresh, error) {
 	t.Helper()
+	return refreshFixtureWith(t, pool, runID, at, projection.DefaultConfig())
+}
+
+// refreshFixtureWith refreshes the fixture league with the baseline built
+// from cfg.
+func refreshFixtureWith(t *testing.T, pool *pgxpool.Pool, runID string, at time.Time, cfg projection.Config) (draftrank.Refresh, error) {
+	t.Helper()
 	refresher := draftrank.NewRefresher(pool)
+	refresher.Projection = cfg
 	refresher.Now = func() time.Time { return at }
 	return refresher.Refresh(context.Background(), draftrank.RefreshRequest{
 		RunID: runID, Season: draftfixtures.Season, LeagueID: draftfixtures.LeagueID,
@@ -158,7 +166,9 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	t.Cleanup(func() { resetHistory(t, pool) })
 	seedLeague(t, pool, seed{rules: true, pool: true, history: true, seasonDates: true})
 
-	outcome, err := refreshFixture(t, pool, refreshRunID)
+	cfg := projection.DefaultConfig()
+	cfg.MaxGames = baselineSeasonGames
+	outcome, err := refreshFixtureWith(t, pool, refreshRunID, draftfixtures.AsOf, cfg)
 	require.NoError(t, err)
 	require.Equal(t, draftrank.RefreshSucceeded, outcome.State, outcome.Error)
 	require.NotEqual(t, uuid.Nil, outcome.SnapshotID)
@@ -191,6 +201,11 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	assert.Contains(t, issueCodes(after.Issues), draftrank.IssueRefreshFailed)
 }
 
+// baselineSeasonGames is the test baseline's season length: not the 82 a
+// hard-coded season length would give, so the news adjustment must take it
+// from the baseline snapshot.
+const baselineSeasonGames = 84
+
 // assertRunSeasonGamesFollowBaseline checks that the news adjustment counted
 // the season in the club games the baseline projection's totals spread over.
 func assertRunSeasonGamesFollowBaseline(t *testing.T, pool *pgxpool.Pool, runID, baselineID uuid.UUID) {
@@ -200,7 +215,8 @@ func assertRunSeasonGamesFollowBaseline(t *testing.T, pool *pgxpool.Pool, runID,
 	baseline, err := projection.NewPGStore(pool).LoadSnapshot(context.Background(), baselineID)
 	require.NoError(t, err)
 	assert.Equal(t, baselineID, run.BaselineSnapshotID)
-	assert.Equal(t, baseline.Config.SeasonGames(), run.Result.Season.Games)
+	assert.Equal(t, float64(baselineSeasonGames), baseline.Config.SeasonGames())
+	assert.Equal(t, float64(baselineSeasonGames), run.Result.Season.Games)
 }
 
 func TestRefresher_WithoutSeasonDatesRanksBaselineOnly(t *testing.T) {
