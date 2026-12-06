@@ -1,0 +1,150 @@
+# Strategy lab experiment batches (wiki puckdb/simulation-experiments.md).
+#
+# A batch runs the same arms (agents) in a grid of paired pools: every
+# season x seed x draft rotation x variant. The variants of one season,
+# seed and rotation share the seed and the draft order. Pools run as
+# children of one SimExperimentBatchWorkflow (workflow ID sim-batch-<id>),
+# at most maxConcurrentRuns at once, and only while the budget can reserve
+# maxCostUsdPerRun for every run in flight.
+
+type SimExperimentBatch {
+  id: Int!
+  """Unique; creating a batch under an existing name with the same spec returns it."""
+  name: String!
+  """pending | running | complete | incomplete | budget_exhausted | cancelled | failed."""
+  status: String!
+  workflowId: String!
+  """The normalized spec as JSON, immutable."""
+  spec: String!
+  specVersion: Int!
+  """Canonical hash of the spec (version-prefixed SHA-256)."""
+  specHash: String!
+  """Build of the API that created the batch; each attempt records its worker's build."""
+  buildVersion: String!
+  maxCostUsd: Float!
+  maxCostUsdPerRun: Float!
+  maxConcurrentRuns: Int!
+  maxAttemptsPerRun: Int!
+  """What every pool of the batch has spent so far, failed and running attempts included."""
+  spentUsd: Float!
+  """Why the last execution failed or was cancelled; empty otherwise."""
+  error: String!
+  createdAt: String!
+  startedAt: String
+  finishedAt: String
+  """Every run in index order, with its attempts."""
+  runs: [SimExperimentRun!]! @goField(forceResolver: true)
+}
+
+type SimExperimentRun {
+  id: Int!
+  runIndex: Int!
+  season: Int!
+  seed: Int!
+  draftRotation: Int!
+  variant: String!
+  """Arm names by draft position."""
+  armOrder: [String!]!
+  """pending | running | complete | paused (its pool reached maxCostUsdPerRun) | failed | cancelled | skipped_budget."""
+  status: String!
+  attempts: Int!
+  lastError: String!
+  """The latest attempt's pool, null before the first."""
+  poolId: Int
+  attemptHistory: [SimExperimentAttempt!]!
+}
+
+type SimExperimentAttempt {
+  attempt: Int!
+  poolId: Int!
+  """running | complete | paused | failed | cancelled."""
+  status: String!
+  error: String!
+  """The pool's live spend."""
+  costUsd: Float!
+  """Build of the worker that created the pool."""
+  buildVersion: String!
+  startedAt: String!
+  finishedAt: String
+}
+
+input CreateSimExperimentBatchInput {
+  name: String!
+  """NHL season IDs, each once."""
+  seasons: [Int!]!
+  """Seeds of the daily processing order, each once (>= 0)."""
+  seeds: [Int!]!
+  """
+  Draft rotations, 1 to the number of arms; omitted = the number of arms,
+  so every arm drafts from every position.
+  """
+  draftRotations: Int
+  budget: SimExperimentBudgetInput!
+  pool: SimExperimentPoolInput!
+  """The teams of every pool, at most 12, names unique."""
+  arms: [SimExperimentArmInput!]!
+  """Pool-level configurations compared over the grid, at most 8; omitted = one variant, 'default', with the pool's settings."""
+  variants: [SimExperimentVariantInput!]
+}
+
+input SimExperimentBudgetInput {
+  """Total spend cap of the batch in USD (at least 0.000001, stored rounded to six decimals), over every execution."""
+  maxCostUsd: Float!
+  """Each pool's cost cap in USD (at least 0.000001, at most maxCostUsd, stored rounded to six decimals); a run reaching it ends paused."""
+  maxCostUsdPerRun: Float!
+  """Pools run at once, 1 to 4; omitted = 1."""
+  maxConcurrentRuns: Int
+  """Pools one run may start over every execution (resumes retry failed and cancelled runs), 1 to 5; omitted = 2."""
+  maxAttemptsPerRun: Int
+}
+
+"""The pool settings of createSimPool that every run shares; each run uses its season's window (the season's bounds), capped by maxSeasonDays when set."""
+input SimExperimentPoolInput {
+  categories: [String!]!
+  rosterPositions: [SimRosterPositionInput!]!
+  waiverDays: Int!
+  draftRounds: Int!
+  stopAfter: String
+  maxSeasonDays: Int
+  lineupMode: String
+  turnCadence: String
+  researchTools: Boolean
+}
+
+input SimExperimentArmInput {
+  name: String!
+  agent: CreateSimAgentInput!
+}
+
+"""A variant overrides the pool's lineupMode, turnCadence and researchTools; omitted fields keep the pool's."""
+input SimExperimentVariantInput {
+  name: String!
+  lineupMode: String
+  turnCadence: String
+  researchTools: Boolean
+}
+
+extend type Query {
+  """One batch, null when it does not exist (an id outside 1 to 2147483647 never does)."""
+  simExperimentBatch(id: Int!): SimExperimentBatch
+  """The latest batches, newest first (runs only when selected); limit defaults to 50, 1 to 200."""
+  simExperimentBatches(limit: Int): [SimExperimentBatch!]!
+}
+
+extend type Mutation {
+  """
+  Create a batch and start its workflow. The name is stored trimmed. A
+  batch of the same name and spec is returned as is (started if it never
+  was, and returned too when that start finds it already running); another
+  spec under that name is refused.
+  """
+  createSimExperimentBatch(input: CreateSimExperimentBatchInput!): SimExperimentBatch!
+  """Cancel the running batch: its running pools are cancelled, unstarted runs stay pending."""
+  cancelSimExperimentBatch(id: Int!): SimExperimentBatch!
+  """
+  Start a new execution of a batch that is not complete: runs that failed,
+  were cancelled or were skipped for the budget are retried while they have
+  attempts left. Refused while the batch runs.
+  """
+  resumeSimExperimentBatch(id: Int!): SimExperimentBatch!
+}

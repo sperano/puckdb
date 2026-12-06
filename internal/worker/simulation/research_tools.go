@@ -239,8 +239,9 @@ func withResearchTools(tools []llm.Tool, withFreeAgents bool) []llm.Tool {
 	return markCacheBoundary(append(out, researchTools(withFreeAgents)...))
 }
 
-// isResearchTool reports whether name is a research tool's.
-func isResearchTool(name string) bool {
+// IsResearchTool reports whether name is a research tool's (also read
+// by the strategy lab report, internal/simreport).
+func IsResearchTool(name string) bool {
 	switch name {
 	case ToolSearchPlayer, ToolPlayerGameLog, ToolPlayerStatsToDate, ToolTeamSchedule,
 		ToolStandingsAsOf, ToolFreeAgents, ToolPriorSeasonStats:

@@ -38,6 +38,7 @@ func cmdSim() *cobra.Command {
 		cmdSimStatus(),
 		cmdSimTail(),
 		cmdSimDraft(),
+		cmdSimBatch(),
 	)
 	return cmd
 }

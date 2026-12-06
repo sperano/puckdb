@@ -69,6 +69,8 @@ type Options struct {
 	UsageAlerts UsageAlertReader
 	// Similarity is the explained player-season explorer of the nhl toolset.
 	Similarity SimilarityExplorer
+	// Chemistry is the descriptive teammate-network explorer of the nhl toolset.
+	Chemistry ChemistryExplorer
 	// NewsSources are the enabled news sources the news toolset's news
 	// coverage tool reports on; empty registers the tool with no sources,
 	// so it reports no rows.
@@ -98,6 +100,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetNHL) && o.Similarity == nil {
 		return fmt.Errorf("the %s toolset needs a similarity explorer", ToolsetNHL)
+	}
+	if o.HasToolset(ToolsetNHL) && o.Chemistry == nil {
+		return fmt.Errorf("the %s toolset needs a chemistry explorer", ToolsetNHL)
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Draft == nil {
 		return fmt.Errorf("the %s toolset needs a draft ranking service", ToolsetYahoo)

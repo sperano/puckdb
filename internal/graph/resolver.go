@@ -93,6 +93,9 @@ type Resolver struct {
 	ReplayFantasy ReplayFantasyReader
 	// Documentary serves league-scoped season stories for linked users.
 	Documentary DocumentaryReader
+	// SimReports builds strategy lab batch reports; nil when there is no
+	// database.
+	SimReports SimExperimentReporter
 }
 
 var temporalStatusToGQL = map[temporalEnums.WorkflowExecutionStatus]model.TemporalWorkflowStatus{
