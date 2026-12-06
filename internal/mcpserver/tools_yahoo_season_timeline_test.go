@@ -123,6 +123,7 @@ func TestYahooSeasonTimelineToolRejectsInvalidRanges(t *testing.T) {
 		want string
 	}{
 		{map[string]any{timelineFromArg: "not-a-date"}, "invalid from \"not-a-date\": want a date as YYYY-MM-DD"},
+		{map[string]any{timelineThroughArg: "not-a-date"}, "invalid through \"not-a-date\": want a date as YYYY-MM-DD"},
 		{map[string]any{timelineFromArg: "2026-09-30"},
 			"invalid timeline range 2026-09-30 through 2026-10-02: league range is 2026-10-01 through 2026-10-02"},
 		{map[string]any{timelineThroughArg: "2026-10-03"},
