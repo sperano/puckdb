@@ -12117,7 +12117,7 @@ input CreateSimAgentInput {
   any http(s) URL without credentials; claude-code and baseline accept none.
   """
   apiBase: String
-  """Max output tokens. Omitted = provider default. Ignored by claude-code."""
+  """Max output tokens. Omitted = provider default. Ignored by claude-code and baseline."""
   maxTokens: Int
 }
 

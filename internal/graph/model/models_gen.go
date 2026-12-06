@@ -41,7 +41,7 @@ type CreateSimAgentInput struct {
 	// generativelanguage.googleapis.com; google requires one); ollama accepts
 	// any http(s) URL without credentials; claude-code and baseline accept none.
 	APIBase *string `json:"apiBase,omitempty"`
-	// Max output tokens. Omitted = provider default. Ignored by claude-code.
+	// Max output tokens. Omitted = provider default. Ignored by claude-code and baseline.
 	MaxTokens *int `json:"maxTokens,omitempty"`
 }
 
