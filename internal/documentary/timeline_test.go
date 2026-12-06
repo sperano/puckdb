@@ -19,6 +19,8 @@ func TestBuildReportsMissingPartialAndRevisedCaptures(t *testing.T) {
 			{Date: date("2026-10-02"), TeamID: 1, CreatedAt: created, UpdatedAt: created},
 		},
 		Rosters: []Capture{
+			{Date: date("2026-10-01"), TeamID: 1},
+			{Date: date("2026-10-01"), TeamID: 2},
 			{Date: date("2026-10-02"), TeamID: 1},
 		},
 	})
@@ -26,12 +28,13 @@ func TestBuildReportsMissingPartialAndRevisedCaptures(t *testing.T) {
 
 	assert.Equal(t, Coverage{
 		ExpectedDates: 3, StandingsCapturedDates: 1, StandingsPartialDates: 1, StandingsMissingDates: 1,
-		RosterPartialDates: 1, RosterMissingDates: 2,
+		RosterCapturedDates: 1, RosterPartialDates: 1, RosterMissingDates: 1,
 	}, timeline.Coverage)
 	assert.Equal(t, Event{
 		Date: "2026-10-01", Source: SourceRef{Kind: SourceStandings, Key: "league:7/date:2026-10-01"},
 		State: StateCaptured, Revised: true, Rows: 2, Teams: 2,
 	}, findEvent(t, timeline.Events, SourceStandings, "2026-10-01"))
+	assert.Equal(t, StateCaptured, findEvent(t, timeline.Events, SourceRoster, "2026-10-01").State)
 	assert.Equal(t, StatePartial, findEvent(t, timeline.Events, SourceStandings, "2026-10-02").State)
 	assert.Equal(t, StateMissing, findEvent(t, timeline.Events, SourceRoster, "2026-10-03").State)
 }
