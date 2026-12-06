@@ -22,6 +22,8 @@ type yahooQueries interface {
 	GetLatestYahooStandingsSnapshotDate(ctx context.Context, leagueID int32) (pgtype.Date, error)
 	GetYahooTeamSummarySnapshot(ctx context.Context, arg sqlcdb.GetYahooTeamSummarySnapshotParams) ([]sqlcdb.YahooTeamSummary, error)
 	GetYahooTeamSummaryStatsSnapshot(ctx context.Context, arg sqlcdb.GetYahooTeamSummaryStatsSnapshotParams) ([]sqlcdb.GetYahooTeamSummaryStatsSnapshotRow, error)
+	GetYahooTeamSummariesByLeague(ctx context.Context, leagueID int32) ([]sqlcdb.YahooTeamSummary, error)
+	GetYahooTeamRostersByLeague(ctx context.Context, leagueID int32) ([]sqlcdb.YahooTeamRoster, error)
 	GetYahooRosterWithPlayers(ctx context.Context, arg sqlcdb.GetYahooRosterWithPlayersParams) ([]sqlcdb.YahooRosterPlayer, error)
 	GetYahooLeagueRostersWithPlayers(ctx context.Context, arg sqlcdb.GetYahooLeagueRostersWithPlayersParams) ([]sqlcdb.GetYahooLeagueRostersWithPlayersRow, error)
 	GetLatestYahooLeagueRosterDate(ctx context.Context, leagueID int32) (pgtype.Date, error)
@@ -41,6 +43,8 @@ type yahooQueries interface {
 	GetLatestYahooLeagueRuleSnapshot(ctx context.Context, arg sqlcdb.GetLatestYahooLeagueRuleSnapshotParams) (sqlcdb.YahooLeagueRuleSnapshot, error)
 	ListYahooLeaguePlayersWithNHL(ctx context.Context, leagueKey string) ([]sqlcdb.ListYahooLeaguePlayersWithNHLRow, error)
 	ListYahooTransactionMoves(ctx context.Context, arg sqlcdb.ListYahooTransactionMovesParams) ([]sqlcdb.ListYahooTransactionMovesRow, error)
+	GetYahooTransactionsByLeague(ctx context.Context, leagueID int32) ([]sqlcdb.YahooTransaction, error)
+	GetGamesBySeason(ctx context.Context, season int32) ([]sqlcdb.GetGamesBySeasonRow, error)
 	GetYahooTeam(ctx context.Context, arg sqlcdb.GetYahooTeamParams) (sqlcdb.YahooTeam, error)
 	ListYahooLeaguePlayerWindowTotals(ctx context.Context, arg sqlcdb.ListYahooLeaguePlayerWindowTotalsParams) ([]sqlcdb.ListYahooLeaguePlayerWindowTotalsRow, error)
 	ListProjectionValuesByNHLPlayers(ctx context.Context, arg sqlcdb.ListProjectionValuesByNHLPlayersParams) ([]sqlcdb.ListProjectionValuesByNHLPlayersRow, error)
@@ -89,6 +93,7 @@ func yahooTools(q yahooQueries, guard leagueGuard, draft draftToolSource, plans 
 		yahooLeagueSettingsTool(q, guard),
 		yahooLeaguePlayersTool(q, guard),
 		yahooTransactionsTool(q, guard),
+		yahooSeasonTimelineTool(q, guard),
 		draftLeaguesTool(draft, guard),
 		draftRankingsTool(draft, guard),
 		draftPlayerDetailTool(draft, guard),

@@ -185,7 +185,8 @@ var ErrUnpricedModel = errors.New("simulation: model has no known pricing")
 //
 // A claude-code model needs no entry either: each turn's cost is the
 // total_cost_usd the CLI reports (claudeCodeLoop), so only the model
-// name's shape is checked (ValidateClaudeCodeModel).
+// name's shape is checked (ValidateClaudeCodeModel). A baseline agent's
+// model must name a policy (ParseBaselinePolicy); its turns cost nothing.
 func ValidateModelPricing(provider, model string) error {
 	key := pricingLookupKey(provider, model)
 	switch key.provider {
@@ -196,6 +197,11 @@ func ValidateModelPricing(provider, model string) error {
 		// cost cap reads instead of this table; only the model name's
 		// shape is checked.
 		return ValidateClaudeCodeModel(model)
+	case ProviderBaseline:
+		// A baseline policy calls no model, so it costs nothing; the
+		// model names the policy.
+		_, err := ParseBaselinePolicy(model)
+		return err
 	}
 	if _, ok := pricingTable[key]; !ok {
 		return fmt.Errorf("%w: provider %q model %q", ErrUnpricedModel, provider, model)

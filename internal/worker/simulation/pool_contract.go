@@ -131,7 +131,7 @@ func formatRoster(positions map[RosterSlot]int) string {
 // ValidateProvider reports whether an agent of this provider can be
 // built (the same check NewAgent makes when the workflow first runs it).
 func ValidateProvider(provider string) error {
-	if isClaudeCodeProvider(provider) {
+	if isClaudeCodeProvider(provider) || isBaselineProvider(provider) {
 		return nil
 	}
 	_, err := resolveProvider(provider)
@@ -184,6 +184,9 @@ func ValidateAPIBase(provider, apiBase string) error {
 	canonical := canonicalProviderName(provider)
 	if canonical == ProviderClaudeCode && apiBase != "" {
 		return errors.New("must be empty for claude-code: the CLI chooses its endpoint")
+	}
+	if canonical == ProviderBaseline && apiBase != "" {
+		return errors.New("must be empty for baseline: a baseline policy calls no model")
 	}
 	if apiBase == "" {
 		if canonical == PricingProviderGoogle {
