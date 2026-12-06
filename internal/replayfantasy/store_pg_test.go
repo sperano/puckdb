@@ -31,7 +31,8 @@ func pgExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 // season 2024 with the user's linked team and another team, the linked
 // team's roster on nightDate only (a dressed skater and goalie, a scratch,
 // a player in the other game, an idle player and a Yahoo player with no NHL
-// match named by the league pool), and returns the user's ID.
+// match named by the league pool; the dressed skater's pool name differs
+// from his NHL name, which wins), and returns the user's ID.
 func seedNight(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	game := `INSERT INTO games (id, season, game_type, game_date, home_team_id, away_team_id)
@@ -48,6 +49,12 @@ VALUES ($1, $2, $3, true, 9, 'C'), ($4, $5, $6, true, 4, 'D')`, nightGame, dress
 	pgExec(t, pool, `INSERT INTO game_goalie_stats (game_id, player_id, team_id, is_home, sweater_number)
 VALUES ($1, $2, $3, false, 31)`, nightGame, pgGoalie, awayClub)
 	pgExec(t, pool, `INSERT INTO game_scratches (game_id, team_id, player_id) VALUES ($1, $2, $3)`, nightGame, awayClub, scratched)
+	// The idle player's rows in other games (a scratch in the other game of
+	// the date, a box-score row the next day) exist too, so a query that
+	// ignored the game or the date would show.
+	pgExec(t, pool, `INSERT INTO game_scratches (game_id, team_id, player_id) VALUES ($1, $2, $3)`, otherGame, otherClub, idle)
+	pgExec(t, pool, `INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position)
+VALUES ($1, $2, $3, true, 5, 'D')`, pgEmptyDayGame, idle, homeClub)
 	seedLeague(t, pool)
 	var user pgtype.UUID
 	require.NoError(t, pool.QueryRow(context.Background(),
@@ -64,7 +71,8 @@ func seedLeague(t *testing.T, pool *pgxpool.Pool) {
 	pgExec(t, pool, `INSERT INTO yahoo_teams (league_id, id, team_key, name) VALUES ($1, $2, '453.l.29249.t.7', 'Mine'), ($1, $3, '453.l.29249.t.8', 'Theirs')`,
 		nightLeag, nightTeam, pgUnlinkedTeam)
 	pgExec(t, pool, `INSERT INTO yahoo_league_players (league_key, season, league_id, game_key, player_id, player_key, full_name, eligible_positions, fetched_at)
-VALUES ('453.l.29249', 2024, $1, 453, $2, '453.p.1', 'Pool Name', '{C}', now())`, nightLeag, pgUnmatchedID)
+VALUES ('453.l.29249', 2024, $1, 453, $2, '453.p.1', 'Pool Name', '{C}', now()),
+       ('453.l.29249', 2024, $1, 453, $3, '453.p.2', 'Pool Dressed', '{C}', now())`, nightLeag, pgUnmatchedID, yahooFirst)
 	roster := `INSERT INTO yahoo_team_rosters (league_id, team_id, date, player_id, selected_position) VALUES ($1, $2, $3, $4, $5)`
 	positions := []string{"C", "LW", "D", "BN", "G"}
 	for i, pos := range positions {

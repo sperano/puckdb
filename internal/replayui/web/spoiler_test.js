@@ -67,7 +67,7 @@ test("a spoiler-free page shows nothing past the furthest second watched", async
   assert.equal(page.el("reveal").hidden, false);
   assert.equal(page.el("scrub").max, String(REGULATION), "the bar does not tell the game went to overtime");
   assert.deepEqual(texts(page, "gaps"), []);
-  assert.deepEqual(texts(page, "coverage"), ["Coverage counts are hidden until the result is revealed: they would tell the game's length and goals."]);
+  assert.deepEqual(texts(page, "coverage"), ["Coverage counts are hidden until the result is revealed or watched to the end: they would tell the game's length and goals."]);
   assert.deepEqual(texts(page, "recap"), []);
   for (const t of [0, 330, F.PERIOD + 100]) {
     scrubTo(page, t);
@@ -87,6 +87,17 @@ test("what was watched stays revealed after scrubbing back, and overtime appears
   scrubTo(page, REGULATION);
   assert.equal(page.el("scrub").max, String(REGULATION + F.OVERTIME));
   assert.deepEqual(texts(page, "gaps"), ["No shift chart: P2 00:00–20:00", "AWY off the ice in the shift chart: OT 00:00–05:00"]);
+});
+
+test("a recap item seeks to its event, and a period end to that period's end", async () => {
+  const page = await loadedPage(`?game=${F.GAME_ID}`);
+  const seekButton = (n) => page.el("recap").children[n].children[0];
+  seekButton(1).dispatch("click");
+  assert.equal(page.el("scrub").value, String(F.PERIOD));
+  assert.equal(page.el("clock").textContent, "P2 00:00");
+  seekButton(0).dispatch("click");
+  assert.equal(page.el("scrub").value, "300");
+  assert.equal(page.el("clock").textContent, "P1 05:00");
 });
 
 test("reveal shows the result, the coverage and the whole recap", async () => {
@@ -223,6 +234,14 @@ test("choosing another team drops the earlier team's late answer", async () => {
   assert.match(page.el("fantasy-note").textContent, /^Other \(Keeper\)/);
 });
 
+// switchGame submits another game and loads its timeline.
+async function switchGame(page) {
+  page.el("game-id").value = "2024020034";
+  page.el("game-form").dispatch("submit");
+  respondTo(page, "replayTimeline", 1, { data: { replayTimeline: F.timeline(), boxscore: F.boxscore() } });
+  await settle();
+}
+
 test("a fantasy answer for an earlier game is dropped", async () => {
   const page = await loadedPage();
   page.el("game-id").value = "2024020034";
@@ -230,4 +249,58 @@ test("a fantasy answer for an earlier game is dropped", async () => {
   respondTo(page, "replayFantasyTeams", 0, { data: { replayFantasyTeams: [TEAM] } });
   await settle();
   assert.equal(requestsFor(page, "replayFantasyNight").length, 0);
+});
+
+test("a night answer for an earlier game is dropped", async () => {
+  const page = await loadedPage(`?game=${F.GAME_ID}`);
+  respondTo(page, "replayFantasyTeams", 0, { data: { replayFantasyTeams: [TEAM] } });
+  await settle();
+  await switchGame(page);
+  respondTo(page, "replayFantasyNight", 0, { data: { replayFantasyNight: night() } });
+  await settle();
+  assert.deepEqual(texts(page, "fantasy-players"), []);
+  assert.equal(page.el("fantasy-note").textContent, "");
+  assert.equal(page.el("player-filter").children.map((o) => o.value).includes("fantasy"), false);
+});
+
+test("a failed team list for the next game empties the earlier game's team choice", async () => {
+  const page = await loadedPage();
+  respondTo(page, "replayFantasyTeams", 0, { data: { replayFantasyTeams: [TEAM, SECOND_TEAM] } });
+  await settle();
+  assert.equal(page.el("fantasy-team").children.length, 2);
+  await switchGame(page);
+  respondTo(page, "replayFantasyTeams", 1, { data: { replayFantasyTeams: null }, errors: [{ message: "authentication required" }] });
+  await settle();
+  assert.deepEqual(page.el("fantasy-team").children, []);
+  assert.equal(page.el("fantasy-team").hidden, true);
+});
+
+test("switching teams keeps the fantasy filter while the night loads", async () => {
+  const page = await loadedPage(`?game=${F.GAME_ID}`);
+  respondTo(page, "replayFantasyTeams", 0, { data: { replayFantasyTeams: [TEAM, SECOND_TEAM] } });
+  await settle();
+  respondTo(page, "replayFantasyNight", 0, { data: { replayFantasyNight: night() } });
+  await settle();
+  page.el("player-filter").dispatch("change", { target: { value: "fantasy" } });
+  page.el("fantasy-team").dispatch("change", { target: { value: "1" } });
+  assert.equal(page.el("player-filter").value, "fantasy", "kept while loading");
+  respondTo(page, "replayFantasyNight", 1, { data: { replayFantasyNight: night({ team: SECOND_TEAM }) } });
+  await settle();
+  assert.equal(page.el("player-filter").value, "fantasy");
+  scrubTo(page, 330);
+  assert.deepEqual(page.el("events").children.map((c) => c.children[1].textContent),
+    ["goal · HOM · #11 Hal Home (scorer)", "faceoff · HOM · #11 Hal Home (winner), #21 Al Away (loser)"]);
+});
+
+test("the fantasy filter falls back to all players when the next team has no dressed player", async () => {
+  const page = await loadedPage(`?game=${F.GAME_ID}`);
+  respondTo(page, "replayFantasyTeams", 0, { data: { replayFantasyTeams: [TEAM, SECOND_TEAM] } });
+  await settle();
+  respondTo(page, "replayFantasyNight", 0, { data: { replayFantasyNight: night() } });
+  await settle();
+  page.el("player-filter").dispatch("change", { target: { value: "fantasy" } });
+  page.el("fantasy-team").dispatch("change", { target: { value: "1" } });
+  respondTo(page, "replayFantasyNight", 1, { data: { replayFantasyNight: night({ team: SECOND_TEAM, roster: "unavailable", players: [] }) } });
+  await settle();
+  assert.equal(page.el("player-filter").value, "");
 });

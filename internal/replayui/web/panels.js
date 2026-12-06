@@ -1,8 +1,8 @@
 "use strict";
 // The replay page's recap and fantasy-team panels. app.js owns the state
-// and calls create(ctx) once; render(limit, players) draws both panels up to
-// the horizon (ReplayRecap), so neither ever shows past what a spoiler-free
-// viewer has watched. The fantasy panel loads the caller's teams of the
+// and calls create(ctx) once; render(limit, players) draws the recap,
+// fantasy and data panels up to the horizon (ReplayRecap), so none ever
+// shows past what a spoiler-free viewer has watched. The fantasy panel loads the caller's teams of the
 // game's season and one team's night (GraphQL replayFantasyTeams /
 // replayFantasyNight), which carry no statistics: a player's line is
 // counted here from the timeline's events.
@@ -21,7 +21,7 @@
   const NO_PLAY_BY_PLAY = "no_play_by_play";
   const NO_SHIFT_CHART = "no_shift_chart";
   const CLUB_OFF_ICE = "club_off_ice";
-  const COVERAGE_HIDDEN = "Coverage counts are hidden until the result is revealed: they would tell the game's length and goals.";
+  const COVERAGE_HIDDEN = "Coverage counts are hidden until the result is revealed or watched to the end: they would tell the game's length and goals.";
   const ROSTER_UNAVAILABLE = "unavailable";
   const NO_TEAMS = "None of your linked fantasy teams is in this game's season.";
   const LINE_NOTE = "Lines are counted from the play by play up to what you have watched; the official box score may differ.";
@@ -34,7 +34,8 @@
   function create(ctx) {
     const R = globalThis.ReplayRecap;
     const M = globalThis.ReplayModel;
-    const panel = { teams: [], night: null, note: "", request: 0 };
+    // pending is true while the current team's night is loading.
+    const panel = { teams: [], night: null, note: "", request: 0, pending: false };
 
     // load asks for the caller's teams of the game; generation is the
     // page's load generation, so an answer for an earlier game is dropped.
@@ -42,6 +43,8 @@
       panel.teams = [];
       panel.night = null;
       panel.note = "";
+      panel.pending = false;
+      renderTeamChoices();
       const request = ++panel.request;
       const result = await query(FANTASY_TEAMS_QUERY, { gameId }, generation, request);
       if (!result) return;
@@ -64,12 +67,14 @@
     async function loadNight(gameId, index, generation) {
       const team = panel.teams[index];
       panel.night = null;
+      panel.pending = true;
       panel.note = `Loading ${team.teamName}…`;
       ctx.onChange();
       const request = ++panel.request;
       const variables = { gameId, leagueId: team.leagueId, teamId: team.teamId };
       const result = await query(FANTASY_NIGHT_QUERY, variables, generation, request);
       if (!result) return;
+      panel.pending = false;
       panel.night = result.data?.replayFantasyNight ?? null;
       panel.note = panel.night ? "" : `Fantasy team unavailable: ${result.errors?.[0]?.message ?? "not found"}`;
       ctx.onChange();
@@ -83,6 +88,7 @@
         result = await ctx.graphql(text, variables);
       } catch (error) {
         if (current(generation, request)) {
+          panel.pending = false;
           panel.note = `Fantasy teams unavailable: ${error.message}`;
           ctx.onChange();
         }
@@ -242,7 +248,11 @@
       return `G ${line.goals} · A ${line.assists} · SOG ${line.shots} · HIT ${line.hits} · BLK ${line.blocks} · PIM ${line.pim}`;
     }
 
-    return { load, chooseTeam, fantasyPlayerIds, render };
+    // nightPending tells whether the chosen team's night is still loading,
+    // so the page keeps a chosen fantasy filter across a team switch.
+    const nightPending = () => panel.pending;
+
+    return { load, chooseTeam, fantasyPlayerIds, nightPending, render };
   }
 
   const panels = { create, FANTASY_TEAMS_QUERY, FANTASY_NIGHT_QUERY };

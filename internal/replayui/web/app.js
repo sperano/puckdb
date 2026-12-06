@@ -423,7 +423,9 @@ function reveal() {
 }
 
 // renderPlayerFilter lists every player, plus the fantasy team's when a
-// night is loaded; a choice no longer listed falls back to all players.
+// loaded night has a player dressed in the game, or while a team's night is
+// loading (so a team switch keeps that choice); a choice no longer listed
+// falls back to all players.
 function renderPlayerFilter() {
   const select = byId("player-filter");
   const option = (value, text) => {
@@ -432,7 +434,7 @@ function renderPlayerFilter() {
     return o;
   };
   const options = [option(ALL_PLAYERS, "All players")];
-  if (panels.fantasyPlayerIds()?.size) options.push(option(FANTASY_PLAYERS, "My fantasy team"));
+  if (panels.fantasyPlayerIds()?.size || panels.nightPending()) options.push(option(FANTASY_PLAYERS, "My fantasy team"));
   for (const p of state.roster ?? []) {
     options.push(option(String(p.playerId), `${teamName(R.playerClub(state.timeline, p.playerId))} ${playerName(p.playerId)}`.trim()));
   }

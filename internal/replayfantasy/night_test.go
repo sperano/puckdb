@@ -76,6 +76,18 @@ func TestClassifyPrefersThisGamesBoxScore(t *testing.T) {
 	assert.Nil(t, night.Players[0].OtherGameID)
 }
 
+// A scratch from this game wins over a box-score row in another game of the
+// date for the same player.
+func TestClassifyPrefersThisGamesScratchOverAnotherGame(t *testing.T) {
+	roster := []RosterEntry{{YahooPlayerID: yahooFirst, NHLPlayerID: ptr(int64(scratched))}}
+	night := Classify(testGame, testTeam, roster,
+		[]Appearance{{GameID: otherGame, PlayerID: scratched, TeamID: otherClub}},
+		[]Scratch{{PlayerID: scratched, TeamID: awayClub}})
+	assert.Equal(t, StatusScratched, night.Players[0].Status)
+	assert.Equal(t, ptr(int64(awayClub)), night.Players[0].TeamID)
+	assert.Nil(t, night.Players[0].OtherGameID)
+}
+
 // No roster row for the date is an unavailable snapshot with no players,
 // never an empty roster.
 func TestClassifyWithoutRosterIsUnavailable(t *testing.T) {
