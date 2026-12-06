@@ -99,3 +99,10 @@ models:
     model: github.com/sperano/puckdb/internal/replay.Issue
   ReplayCoverage:
     model: github.com/sperano/puckdb/internal/replay.Coverage
+  # Fantasy-team night view (replay_fantasy.graphqls).
+  ReplayFantasyTeam:
+    model: github.com/sperano/puckdb/internal/replayfantasy.Team
+  ReplayFantasyNight:
+    model: github.com/sperano/puckdb/internal/replayfantasy.Night
+  ReplayFantasyPlayer:
+    model: github.com/sperano/puckdb/internal/replayfantasy.Player

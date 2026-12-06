@@ -1,0 +1,45 @@
+# The rink replay's fantasy-team night view (internal/replayfantasy): one of
+# the caller's linked Yahoo teams against one game. No statistics and no
+# score, so the page stays spoiler-free; see wiki puckdb/replay-timeline.md.
+
+"""One of the caller's Yahoo fantasy teams; season is Yahoo's start year."""
+type ReplayFantasyTeam {
+	leagueId: Int!
+	leagueName: String!
+	teamId: Int!
+	teamName: String!
+	season: Int!
+}
+
+"""One team's roster snapshot of the game's date, each player placed against the game."""
+type ReplayFantasyNight {
+	team: ReplayFantasyTeam!
+	gameId: Int64!
+	"""YYYY-MM-DD: the game's date, the fantasy day whose roster is read."""
+	date: String!
+	"""available, or unavailable when no roster snapshot of that exact date was imported (players is then empty; another day's roster is never used)."""
+	roster: String!
+	players: [ReplayFantasyPlayer!]!
+}
+
+type ReplayFantasyPlayer {
+	yahooPlayerId: Int!
+	"""Null when the Yahoo player has no NHL match."""
+	nhlPlayerId: Int64
+	"""Empty when neither the NHL player nor the league's player pool names the player."""
+	name: String!
+	selectedPosition: String!
+	"""unmatched (no NHL match), in_game (box-score row in this game), scratched (from this game), other_game (box-score row in another game that date), no_game (in no imported box score that date)."""
+	status: String!
+	"""The NHL club of the in_game, scratched or other_game row."""
+	teamId: Int64
+	"""The other game, for other_game."""
+	otherGameId: Int64
+}
+
+extend type Query {
+	"""The caller's linked Yahoo teams of the game's season, within the instance's league allowlist; null for an unknown game. Requires a login identity."""
+	replayFantasyTeams(gameId: Int64!): [ReplayFantasyTeam!]
+	"""One of the caller's teams against the game; null for an unknown game. A team outside replayFantasyTeams fails with extensions.code TEAM_NOT_LINKED. Requires a login identity."""
+	replayFantasyNight(gameId: Int64!, leagueId: Int!, teamId: Int!): ReplayFantasyNight
+}

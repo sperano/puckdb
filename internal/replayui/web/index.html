@@ -13,6 +13,7 @@
       <label for="game-id">NHL game ID</label>
       <input id="game-id" name="game" inputmode="numeric" autocomplete="off" placeholder="2024020033">
       <button type="submit">Load</button>
+      <label class="spoiler-toggle"><input id="spoiler-free" type="checkbox"> Spoiler-free</label>
     </form>
     <p id="status" role="status"></p>
   </header>
@@ -37,6 +38,9 @@
         <option value="30">30×</option>
       </select>
       <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Game time">
+      <button id="reveal" type="button" hidden>Reveal the result</button>
+      <label for="player-filter">Player</label>
+      <select id="player-filter"></select>
     </section>
 
     <div id="layout">
@@ -80,6 +84,21 @@
       </section>
     </div>
 
+    <div id="recaps">
+      <section id="recap-panel" aria-label="Recap">
+        <h2>Recap</h2>
+        <p id="recap-note" class="note"></p>
+        <ol id="recap"></ol>
+      </section>
+
+      <section id="fantasy-panel" aria-label="Fantasy team">
+        <h2>Fantasy team</h2>
+        <select id="fantasy-team" aria-label="Fantasy team" hidden></select>
+        <p id="fantasy-note" class="note"></p>
+        <ul id="fantasy-players"></ul>
+      </section>
+    </div>
+
     <section id="data-panel" aria-label="Data coverage">
       <h2>Data</h2>
       <ul id="coverage"></ul>
@@ -88,6 +107,8 @@
   </main>
 
   <script src="model.js"></script>
+  <script src="recap.js"></script>
+  <script src="panels.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

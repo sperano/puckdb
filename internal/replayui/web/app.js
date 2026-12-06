@@ -1,10 +1,18 @@
 "use strict";
 // The rink replay page: loads one game's replayTimeline (and its box score
 // for names) from GraphQL and plays it back. The time logic lives in
-// model.js (ReplayModel); this file only reads the DOM and renders.
+// model.js (ReplayModel) and the spoiler-free horizon and recap logic in
+// recap.js (ReplayRecap); the recap and fantasy panels render in panels.js.
+// This file owns the state, reads the DOM and renders the rest.
 
 const GRAPHQL_URL = "/graphql/query";
 const GAME_PARAM = "game";
+// SPOILER_PARAM=SPOILERS_HIDDEN in the URL opens the page spoiler-free.
+const SPOILER_PARAM = "spoilers";
+const SPOILERS_HIDDEN = "hidden";
+// Player filter values besides a player ID.
+const ALL_PLAYERS = "";
+const FANTASY_PLAYERS = "fantasy";
 const GAME_PATTERN = /^[1-9][0-9]*$/;
 const INVALID_GAME_ID = "Enter a positive NHL game ID, such as 2024020033.";
 // TICK_MS is the playback timer's period; each tick advances speed × TICK_MS
@@ -22,7 +30,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const REPLAY_FIELD = "replayTimeline";
 const NO_SHIFT_CHART = "no_shift_chart";
 const CLUB_OFF_ICE = "club_off_ice";
-const NO_PLAY_BY_PLAY = "no_play_by_play";
 const SHOOTOUT_ON_ICE = "Shootout: the shift chart has no on-ice players.";
 // UNLOCATED_CATEGORIES are the filters whose events carry no coordinate, so
 // a missing one is not worth flagging.
@@ -34,7 +41,7 @@ const REPLAY_QUERY = `query Replay($gameId: Int64!) {
     periods { number type start end length shiftChart }
     duration
     events { seq eventId period periodType clock gameSecond type teamId location { x y zone }
-      players { playerId role } score { home away } shotType reason highlight highlightUrl segment }
+      players { playerId role } score { home away } shotType penalty { descKey minutes } reason highlight highlightUrl segment }
     segments { period start end home { skaters goalies } away { skaters goalies } }
     shootout { sequence playerId teamId shotType goal gameWinner }
     final { derived { home away } recorded { home away } shootout { home away } matches }
@@ -50,6 +57,7 @@ const REPLAY_QUERY = `query Replay($gameId: Int64!) {
 }`;
 
 const M = globalThis.ReplayModel;
+const R = globalThis.ReplayRecap;
 
 const state = {
   timeline: null,
@@ -60,6 +68,14 @@ const state = {
   // generation drops a response that arrives after another game was asked for.
   generation: 0,
   enabled: new Set(M.CATEGORIES.map((c) => c.key)),
+  goalies: new Set(),
+  // Spoiler-free: nothing past the furthest second seen is shown until
+  // revealed (see recap.js).
+  spoilerFree: false,
+  revealed: false,
+  seen: 0,
+  // player is the player filter: ALL_PLAYERS, FANTASY_PLAYERS or an ID.
+  player: ALL_PLAYERS,
 };
 
 const byId = (id) => document.getElementById(id);
@@ -121,15 +137,25 @@ async function loadGame(gameId) {
   setStatus(result.data.boxscore ? "" : "Player names unavailable: showing player IDs.");
   state.timeline = timeline;
   state.t = 0;
+  state.seen = 0;
+  state.revealed = false;
+  state.player = ALL_PLAYERS;
+  // load resets the previous game's panels before its first await.
+  const fantasy = panels.load(Number(gameId), generation);
   renderStatic();
   render();
   showReplay(true);
+  await fantasy;
 }
 
 function applyBoxscore(boxscore) {
   state.names = new Map();
   state.teams = { home: "Home", away: "Away" };
+  state.goalies = new Set();
+  state.roster = [];
   if (!boxscore) return;
+  state.goalies = new Set(boxscore.goalies.map((p) => p.playerId));
+  state.roster = [...boxscore.skaters, ...boxscore.goalies];
   state.teams = { home: boxscore.game.homeTeamAbbrev, away: boxscore.game.awayTeamAbbrev };
   for (const p of [...boxscore.skaters, ...boxscore.goalies]) {
     state.names.set(p.playerId, `#${p.sweaterNumber} ${p.firstName} ${p.lastName}`);
@@ -151,8 +177,24 @@ const scoreText = (score) => `${state.teams.away} ${score.away} – ${score.home
 
 function seek(t) {
   state.t = M.clampTime(state.timeline, t);
+  state.seen = Math.max(state.seen, state.t);
   render();
 }
+
+// limit is the horizon: how far the page may show (recap.js).
+const limit = () => R.horizon(state.timeline, state.spoilerFree, state.revealed, state.seen);
+const spoilersHidden = () => state.spoilerFree && !state.revealed;
+
+// playerSet is the player filter as a Set of player IDs, or null for all.
+function playerSet() {
+  if (state.player === ALL_PLAYERS) return null;
+  if (state.player === FANTASY_PLAYERS) return panels.fantasyPlayerIds() ?? new Set();
+  return new Set([Number(state.player)]);
+}
+
+// filteredEvents are the events of the enabled categories and players up
+// to t.
+const filteredEvents = (t) => M.visibleEvents(state.timeline, t, state.enabled).filter((e) => R.involves(e, playerSet()));
 
 function stopPlayback() {
   if (state.timer !== null) clearInterval(state.timer);
@@ -179,8 +221,10 @@ function togglePlayback() {
 
 function stepEvent(direction) {
   if (!state.timeline) return;
-  const events = M.visibleEvents(state.timeline, state.timeline.duration, state.enabled);
-  const second = M.adjacentEvent(events, state.t, direction);
+  // A spoiler-free step forward ignores the filters (recap.js nextEvent).
+  const second = direction > 0 && spoilersHidden()
+    ? R.nextEvent(state.timeline, state.t)
+    : M.adjacentEvent(filteredEvents(state.timeline.duration), state.t, direction);
   if (second !== null) seek(second);
 }
 
@@ -192,22 +236,23 @@ function renderStatic() {
   byId("game-meta").textContent = `${game.date} · ${game.state}`;
   byId("away-label").textContent = state.teams.away;
   byId("home-label").textContent = state.teams.home;
-  const scrub = byId("scrub");
-  scrub.max = String(duration);
-  scrub.disabled = duration === 0;
-  renderCoverage();
-  renderGaps();
+  byId("scrub").disabled = duration === 0;
+  renderPlayerFilter();
 }
 
 function render() {
   const { t, timeline } = state;
-  byId("scrub").value = String(Math.floor(t));
+  const scrub = byId("scrub");
+  scrub.max = String(R.scrubLimit(timeline, state.spoilerFree, state.revealed, state.seen));
+  scrub.value = String(Math.floor(t));
   renderScoreboard();
-  const events = M.visibleEvents(timeline, t, state.enabled);
+  const events = filteredEvents(t);
   renderMarkers(M.markersAt(events, t, MARKER_WINDOW_SECONDS));
   renderOnIce();
   renderEvents(events);
   renderShootout();
+  panels.render(limit(), playerSet());
+  byId("reveal").hidden = !spoilersHidden();
 }
 
 function renderScoreboard() {
@@ -255,9 +300,11 @@ function renderOnIce() {
 
 function onIceItems(club) {
   if (!club) return [];
+  const fantasy = panels.fantasyPlayerIds() ?? new Set();
+  const mark = (id, className) => [className, fantasy.has(id) ? "fantasy" : ""].filter(Boolean).join(" ");
   return [
-    ...club.goalies.map((id) => node("li", "goalie", `${playerName(id)} (G)`)),
-    ...club.skaters.map((id) => node("li", "", playerName(id))),
+    ...club.goalies.map((id) => node("li", mark(id, "goalie"), `${playerName(id)} (G)`)),
+    ...club.skaters.map((id) => node("li", mark(id, ""), playerName(id))),
   ];
 }
 
@@ -321,34 +368,6 @@ function renderShootout() {
   }));
 }
 
-function renderCoverage() {
-  const { coverage, final, issues } = state.timeline;
-  const lines = [
-    `${coverage.events} events, ${coverage.locatedEvents} of ${coverage.locatableEvents} locatable events with a recorded location`,
-    `${coverage.goalHighlights} of ${coverage.goals} goals with a highlight clip`,
-    `${coverage.onIceSeconds} of ${coverage.timedSeconds} seconds with both clubs in the shift chart`,
-  ];
-  if (final.derived && !final.matches) {
-    lines.push(`Derived final ${scoreText(final.derived)} differs from the recorded ${scoreText(final.recorded)}`);
-  }
-  if (issues.length) lines.push(`${issues.length} data issues worked around`);
-  byId("coverage").replaceChildren(...lines.map((line) => node("li", "", line)));
-}
-
-function renderGaps() {
-  const items = state.timeline.gaps.map((gap) => node("li", "gap", gapText(gap)));
-  byId("gaps").replaceChildren(...items);
-}
-
-function gapText(gap) {
-  const period = state.timeline.periods.find((p) => p.number === gap.period);
-  const where = `${period ? M.periodLabel(period) : `P${gap.period}`} ${M.formatClock(gap.start)}–${M.formatClock(gap.end)}`;
-  if (gap.kind === NO_PLAY_BY_PLAY) return `No play by play: ${where}`;
-  if (gap.kind === NO_SHIFT_CHART) return `No shift chart: ${where}`;
-  if (gap.kind === CLUB_OFF_ICE) return `${teamName(gap.teamId)} off the ice in the shift chart: ${where}`;
-  return `${gap.kind}: ${where}`;
-}
-
 // --- Wiring ---------------------------------------------------------------
 
 function renderFilters() {
@@ -378,14 +397,87 @@ function submitGame(event) {
     setStatus(INVALID_GAME_ID);
     return;
   }
-  history.replaceState(null, "", `?${GAME_PARAM}=${gameId}`);
+  history.replaceState(null, "", gameLink(gameId));
   loadGame(gameId);
 }
+
+// gameLink is the page's URL for a game, keeping spoiler-free mode.
+function gameLink(gameId) {
+  return `?${GAME_PARAM}=${gameId}${state.spoilerFree ? `&${SPOILER_PARAM}=${SPOILERS_HIDDEN}` : ""}`;
+}
+
+// setSpoilerFree turns spoiler-free mode on (the horizon starts at the
+// playhead) or off (everything shows).
+function setSpoilerFree(on) {
+  state.spoilerFree = on;
+  state.revealed = false;
+  state.seen = state.t;
+  const gameId = byId("game-id").value.trim();
+  if (validGameId(gameId)) history.replaceState(null, "", gameLink(gameId));
+  if (state.timeline) render();
+}
+
+function reveal() {
+  state.revealed = true;
+  if (state.timeline) render();
+}
+
+// renderPlayerFilter lists every player, plus the fantasy team's when a
+// loaded night has a player dressed in the game, or while a team's night is
+// loading (so a team switch keeps that choice); a choice no longer listed
+// falls back to all players.
+function renderPlayerFilter() {
+  const select = byId("player-filter");
+  const option = (value, text) => {
+    const o = node("option", "", text);
+    o.value = value;
+    return o;
+  };
+  const options = [option(ALL_PLAYERS, "All players")];
+  if (panels.fantasyPlayerIds()?.size || panels.nightPending()) options.push(option(FANTASY_PLAYERS, "My fantasy team"));
+  for (const p of state.roster ?? []) {
+    options.push(option(String(p.playerId), `${teamName(R.playerClub(state.timeline, p.playerId))} ${playerName(p.playerId)}`.trim()));
+  }
+  select.replaceChildren(...options);
+  if (!options.some((o) => o.value === state.player)) state.player = ALL_PLAYERS;
+  select.value = state.player;
+}
+
+function choosePlayer(value) {
+  state.player = value;
+  if (state.timeline) render();
+}
+
+function timeText(t) {
+  const at = M.periodAt(state.timeline, t);
+  return at ? `${M.periodLabel(at.period)} ${M.formatClock(at.clock)}` : "";
+}
+
+const panels = globalThis.ReplayPanels.create({
+  byId, node, graphql, playerName, teamName, scoreText, eventTime, seek, gameLink, timeText,
+  timeline: () => state.timeline,
+  generation: () => state.generation,
+  isGoalie: (id) => state.goalies.has(id),
+  onChange: () => {
+    if (!state.timeline) return;
+    renderPlayerFilter();
+    render();
+  },
+});
 
 const validGameId = (value) => GAME_PATTERN.test(value) && Number.isSafeInteger(Number(value));
 
 function start() {
   renderFilters();
+  const params = new URLSearchParams(location.search);
+  state.spoilerFree = params.get(SPOILER_PARAM) === SPOILERS_HIDDEN;
+  byId("spoiler-free").checked = state.spoilerFree;
+  byId("spoiler-free").addEventListener("change", (event) => setSpoilerFree(event.target.checked));
+  byId("reveal").addEventListener("click", reveal);
+  byId("player-filter").addEventListener("change", (event) => choosePlayer(event.target.value));
+  byId("fantasy-team").addEventListener("change", (event) => {
+    if (state.timeline) panels.chooseTeam(state.timeline.game.id, Number(event.target.value));
+  });
   byId("game-form").addEventListener("submit", submitGame);
   byId("play").addEventListener("click", togglePlayback);
   byId("previous-event").addEventListener("click", () => stepEvent(-1));
@@ -393,7 +485,7 @@ function start() {
   byId("scrub").addEventListener("input", (event) => {
     if (state.timeline) seek(Number(event.target.value));
   });
-  const gameId = new URLSearchParams(location.search).get(GAME_PARAM);
+  const gameId = params.get(GAME_PARAM);
   if (!gameId) return;
   byId("game-id").value = gameId;
   if (validGameId(gameId)) loadGame(gameId);

@@ -33,6 +33,7 @@ import (
 	"github.com/sperano/puckdb/internal/mauricereport"
 	"github.com/sperano/puckdb/internal/metrics"
 	"github.com/sperano/puckdb/internal/replay"
+	"github.com/sperano/puckdb/internal/replayfantasy"
 	"github.com/sperano/puckdb/internal/replayui"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/yahoolink"
@@ -152,6 +153,8 @@ func cmdAPI() *cobra.Command {
 				// Gated per field by @mauriceReporting.
 				MauriceReporting: mauricereport.NewPGStore(pool),
 				Replay:           replay.NewPGStore(pool),
+				// The night view shares the team picker's league allowlist.
+				ReplayFantasy: replayfantasy.NewService(yahoolink.NewPGStore(pool), replayfantasy.NewPGStore(pool), yahooLeagues),
 			}
 
 			// Initialize Maurice AI chat

@@ -1,5 +1,5 @@
 "use strict";
-// Test harness for app.js: runs the real model.js and app.js in a Node VM
+// Test harness for app.js: runs the real page scripts in a Node VM
 // against a small fake DOM, a fetch whose responses each test resolves by
 // hand, and a playback timer each test fires by hand. Only rendering, network
 // and the timer are faked; every handler under test is the shipped code.
@@ -9,8 +9,9 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const read = (name) => fs.readFileSync(path.join(__dirname, name), "utf8");
-const MODEL_SOURCE = read("model.js");
-const APP_SOURCE = read("app.js");
+// SCRIPTS are index.html's scripts in load order, so the fake page runs
+// exactly the shipped page's code.
+const SCRIPTS = [...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 // ELEMENT_IDS are the ids of index.html, so the fake page has exactly the
 // shipped page's elements.
 const ELEMENT_IDS = [...read("index.html").matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
@@ -92,8 +93,7 @@ function createPage(search = "") {
     clearInterval: (id) => timers.delete(id),
   };
   vm.createContext(context);
-  vm.runInContext(MODEL_SOURCE, context, { filename: "model.js" });
-  vm.runInContext(APP_SOURCE, context, { filename: "app.js" });
+  for (const name of SCRIPTS) vm.runInContext(read(name), context, { filename: name });
   return page;
 }
 
@@ -103,6 +103,16 @@ function respond(page, index, body, status = 200) {
   page.requests[index].resolve({ ok: status === 200, status, json: async () => body });
 }
 
+// requestsFor lists the requests whose query asks for field (such as
+// "replayTimeline" or "replayFantasyNight"), in order.
+const requestsFor = (page, field) => page.requests.filter((r) => r.body.query.includes(`${field}(`));
+
+// respondTo answers the n-th request asking for field, as respond does.
+function respondTo(page, field, n, body, status = 200) {
+  const request = requestsFor(page, field)[n];
+  request.resolve({ ok: status === 200, status, json: async () => body });
+}
+
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 // tick fires every registered playback timer once.
@@ -110,4 +120,4 @@ function tick(page) {
   for (const timer of [...page.timers.values()]) timer.fn();
 }
 
-module.exports = { createPage, respond, settle, tick };
+module.exports = { createPage, respond, respondTo, requestsFor, settle, tick };

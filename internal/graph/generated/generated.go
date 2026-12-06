@@ -16,6 +16,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/introspection"
 	"github.com/sperano/puckdb/internal/graph/model"
 	"github.com/sperano/puckdb/internal/replay"
+	"github.com/sperano/puckdb/internal/replayfantasy"
 	gqlparser "github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -1242,6 +1243,8 @@ type ComplexityRoot struct {
 		RefreshDraftRankingsResult     func(childComplexity int) int
 		RefreshNewsProgress            func(childComplexity int) int
 		RefreshNewsResult              func(childComplexity int) int
+		ReplayFantasyNight             func(childComplexity int, gameID int64, leagueID int, teamID int) int
+		ReplayFantasyTeams             func(childComplexity int, gameID int64) int
 		ReplayTimeline                 func(childComplexity int, gameID int64) int
 		SearchPlayers                  func(childComplexity int, query string) int
 		Season                         func(childComplexity int, id int) int
@@ -1295,6 +1298,32 @@ type ComplexityRoot struct {
 	ReplayEventPlayer struct {
 		PlayerID func(childComplexity int) int
 		Role     func(childComplexity int) int
+	}
+
+	ReplayFantasyNight struct {
+		Date    func(childComplexity int) int
+		GameID  func(childComplexity int) int
+		Players func(childComplexity int) int
+		Roster  func(childComplexity int) int
+		Team    func(childComplexity int) int
+	}
+
+	ReplayFantasyPlayer struct {
+		NHLPlayerID      func(childComplexity int) int
+		Name             func(childComplexity int) int
+		OtherGameID      func(childComplexity int) int
+		SelectedPosition func(childComplexity int) int
+		Status           func(childComplexity int) int
+		TeamID           func(childComplexity int) int
+		YahooPlayerID    func(childComplexity int) int
+	}
+
+	ReplayFantasyTeam struct {
+		LeagueID   func(childComplexity int) int
+		LeagueName func(childComplexity int) int
+		Season     func(childComplexity int) int
+		TeamID     func(childComplexity int) int
+		TeamName   func(childComplexity int) int
 	}
 
 	ReplayFinalScore struct {
@@ -1728,6 +1757,8 @@ type QueryResolver interface {
 	MauriceReportingUserActivity(ctx context.Context, filter model.MauriceReportingConversationFilter, limit *int, cursor *string) (*model.MauriceReportingUserActivityPage, error)
 	MauriceTeamChoices(ctx context.Context) (*model.MauriceTeamChoices, error)
 	ReplayTimeline(ctx context.Context, gameID int64) (*replay.Timeline, error)
+	ReplayFantasyTeams(ctx context.Context, gameID int64) ([]*replayfantasy.Team, error)
+	ReplayFantasyNight(ctx context.Context, gameID int64, leagueID int, teamID int) (*replayfantasy.Night, error)
 	SimPool(ctx context.Context, id int) (*model.SimPool, error)
 	SimPools(ctx context.Context) ([]*model.SimPool, error)
 	SimTransactions(ctx context.Context, poolID int, agentID *int, date *string, limit *int) ([]*model.SimTransaction, error)
@@ -7566,6 +7597,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.RefreshNewsResult(childComplexity), true
+	case "Query.replayFantasyNight":
+		if e.ComplexityRoot.Query.ReplayFantasyNight == nil {
+			break
+		}
+
+		args, err := ec.field_Query_replayFantasyNight_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ReplayFantasyNight(childComplexity, args["gameId"].(int64), args["leagueId"].(int), args["teamId"].(int)), true
+	case "Query.replayFantasyTeams":
+		if e.ComplexityRoot.Query.ReplayFantasyTeams == nil {
+			break
+		}
+
+		args, err := ec.field_Query_replayFantasyTeams_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ReplayFantasyTeams(childComplexity, args["gameId"].(int64)), true
 	case "Query.replayTimeline":
 		if e.ComplexityRoot.Query.ReplayTimeline == nil {
 			break
@@ -7898,6 +7951,111 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ReplayEventPlayer.Role(childComplexity), true
+
+	case "ReplayFantasyNight.date":
+		if e.ComplexityRoot.ReplayFantasyNight.Date == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyNight.Date(childComplexity), true
+	case "ReplayFantasyNight.gameId":
+		if e.ComplexityRoot.ReplayFantasyNight.GameID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyNight.GameID(childComplexity), true
+	case "ReplayFantasyNight.players":
+		if e.ComplexityRoot.ReplayFantasyNight.Players == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyNight.Players(childComplexity), true
+	case "ReplayFantasyNight.roster":
+		if e.ComplexityRoot.ReplayFantasyNight.Roster == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyNight.Roster(childComplexity), true
+	case "ReplayFantasyNight.team":
+		if e.ComplexityRoot.ReplayFantasyNight.Team == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyNight.Team(childComplexity), true
+
+	case "ReplayFantasyPlayer.nhlPlayerId":
+		if e.ComplexityRoot.ReplayFantasyPlayer.NHLPlayerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.NHLPlayerID(childComplexity), true
+	case "ReplayFantasyPlayer.name":
+		if e.ComplexityRoot.ReplayFantasyPlayer.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.Name(childComplexity), true
+	case "ReplayFantasyPlayer.otherGameId":
+		if e.ComplexityRoot.ReplayFantasyPlayer.OtherGameID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.OtherGameID(childComplexity), true
+	case "ReplayFantasyPlayer.selectedPosition":
+		if e.ComplexityRoot.ReplayFantasyPlayer.SelectedPosition == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.SelectedPosition(childComplexity), true
+	case "ReplayFantasyPlayer.status":
+		if e.ComplexityRoot.ReplayFantasyPlayer.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.Status(childComplexity), true
+	case "ReplayFantasyPlayer.teamId":
+		if e.ComplexityRoot.ReplayFantasyPlayer.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.TeamID(childComplexity), true
+	case "ReplayFantasyPlayer.yahooPlayerId":
+		if e.ComplexityRoot.ReplayFantasyPlayer.YahooPlayerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyPlayer.YahooPlayerID(childComplexity), true
+
+	case "ReplayFantasyTeam.leagueId":
+		if e.ComplexityRoot.ReplayFantasyTeam.LeagueID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyTeam.LeagueID(childComplexity), true
+	case "ReplayFantasyTeam.leagueName":
+		if e.ComplexityRoot.ReplayFantasyTeam.LeagueName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyTeam.LeagueName(childComplexity), true
+	case "ReplayFantasyTeam.season":
+		if e.ComplexityRoot.ReplayFantasyTeam.Season == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyTeam.Season(childComplexity), true
+	case "ReplayFantasyTeam.teamId":
+		if e.ComplexityRoot.ReplayFantasyTeam.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyTeam.TeamID(childComplexity), true
+	case "ReplayFantasyTeam.teamName":
+		if e.ComplexityRoot.ReplayFantasyTeam.TeamName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFantasyTeam.TeamName(childComplexity), true
 
 	case "ReplayFinalScore.derived":
 		if e.ComplexityRoot.ReplayFinalScore.Derived == nil {
@@ -11314,6 +11472,52 @@ extend type Query {
 	replayTimeline(gameId: Int64!): ReplayTimeline
 }
 `, BuiltIn: false},
+	{Name: "../replay_fantasy.graphqls", Input: `# The rink replay's fantasy-team night view (internal/replayfantasy): one of
+# the caller's linked Yahoo teams against one game. No statistics and no
+# score, so the page stays spoiler-free; see wiki puckdb/replay-timeline.md.
+
+"""One of the caller's Yahoo fantasy teams; season is Yahoo's start year."""
+type ReplayFantasyTeam {
+	leagueId: Int!
+	leagueName: String!
+	teamId: Int!
+	teamName: String!
+	season: Int!
+}
+
+"""One team's roster snapshot of the game's date, each player placed against the game."""
+type ReplayFantasyNight {
+	team: ReplayFantasyTeam!
+	gameId: Int64!
+	"""YYYY-MM-DD: the game's date, the fantasy day whose roster is read."""
+	date: String!
+	"""available, or unavailable when no roster snapshot of that exact date was imported (players is then empty; another day's roster is never used)."""
+	roster: String!
+	players: [ReplayFantasyPlayer!]!
+}
+
+type ReplayFantasyPlayer {
+	yahooPlayerId: Int!
+	"""Null when the Yahoo player has no NHL match."""
+	nhlPlayerId: Int64
+	"""Empty when neither the NHL player nor the league's player pool names the player."""
+	name: String!
+	selectedPosition: String!
+	"""unmatched (no NHL match), in_game (box-score row in this game), scratched (from this game), other_game (box-score row in another game that date), no_game (in no imported box score that date)."""
+	status: String!
+	"""The NHL club of the in_game, scratched or other_game row."""
+	teamId: Int64
+	"""The other game, for other_game."""
+	otherGameId: Int64
+}
+
+extend type Query {
+	"""The caller's linked Yahoo teams of the game's season, within the instance's league allowlist; null for an unknown game. Requires a login identity."""
+	replayFantasyTeams(gameId: Int64!): [ReplayFantasyTeam!]
+	"""One of the caller's teams against the game; null for an unknown game. A team outside replayFantasyTeams fails with extensions.code TEAM_NOT_LINKED. Requires a login identity."""
+	replayFantasyNight(gameId: Int64!, leagueId: Int!, teamId: Int!): ReplayFantasyNight
+}
+`, BuiltIn: false},
 	{Name: "../schema.graphqls", Input: `# GraphQL schema example
 #
 # https://gqlgen.com/getting-started/
@@ -14204,6 +14408,58 @@ func (ec *executionContext) childFields_ReplayEventPlayer(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type ReplayEventPlayer", field.Name)
 }
 
+func (ec *executionContext) childFields_ReplayFantasyNight(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "team":
+		return ec.fieldContext_ReplayFantasyNight_team(ctx, field)
+	case "gameId":
+		return ec.fieldContext_ReplayFantasyNight_gameId(ctx, field)
+	case "date":
+		return ec.fieldContext_ReplayFantasyNight_date(ctx, field)
+	case "roster":
+		return ec.fieldContext_ReplayFantasyNight_roster(ctx, field)
+	case "players":
+		return ec.fieldContext_ReplayFantasyNight_players(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayFantasyNight", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayFantasyPlayer(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "yahooPlayerId":
+		return ec.fieldContext_ReplayFantasyPlayer_yahooPlayerId(ctx, field)
+	case "nhlPlayerId":
+		return ec.fieldContext_ReplayFantasyPlayer_nhlPlayerId(ctx, field)
+	case "name":
+		return ec.fieldContext_ReplayFantasyPlayer_name(ctx, field)
+	case "selectedPosition":
+		return ec.fieldContext_ReplayFantasyPlayer_selectedPosition(ctx, field)
+	case "status":
+		return ec.fieldContext_ReplayFantasyPlayer_status(ctx, field)
+	case "teamId":
+		return ec.fieldContext_ReplayFantasyPlayer_teamId(ctx, field)
+	case "otherGameId":
+		return ec.fieldContext_ReplayFantasyPlayer_otherGameId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayFantasyPlayer", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayFantasyTeam(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "leagueId":
+		return ec.fieldContext_ReplayFantasyTeam_leagueId(ctx, field)
+	case "leagueName":
+		return ec.fieldContext_ReplayFantasyTeam_leagueName(ctx, field)
+	case "teamId":
+		return ec.fieldContext_ReplayFantasyTeam_teamId(ctx, field)
+	case "teamName":
+		return ec.fieldContext_ReplayFantasyTeam_teamName(ctx, field)
+	case "season":
+		return ec.fieldContext_ReplayFantasyTeam_season(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayFantasyTeam", field.Name)
+}
+
 func (ec *executionContext) childFields_ReplayFinalScore(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "derived":
@@ -16181,6 +16437,50 @@ func (ec *executionContext) field_Query_players_args(ctx context.Context, rawArg
 		return nil, err
 	}
 	args["filter"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_replayFantasyNight_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "gameId",
+		func(ctx context.Context, v any) (int64, error) {
+			return ec.unmarshalNInt642int64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "leagueId",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["leagueId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "teamId",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["teamId"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_replayFantasyTeams_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "gameId",
+		func(ctx context.Context, v any) (int64, error) {
+			return ec.unmarshalNInt642int64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameId"] = arg0
 	return args, nil
 }
 
@@ -40371,6 +40671,94 @@ func (ec *executionContext) fieldContext_Query_replayTimeline(ctx context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_replayFantasyTeams(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_replayFantasyTeams(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ReplayFantasyTeams(ctx, fc.Args["gameId"].(int64))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*replayfantasy.Team) graphql.Marshaler {
+			return ec.marshalOReplayFantasyTeam2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐTeamᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_replayFantasyTeams(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayFantasyTeam(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_replayFantasyTeams_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_replayFantasyNight(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_replayFantasyNight(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ReplayFantasyNight(ctx, fc.Args["gameId"].(int64), fc.Args["leagueId"].(int), fc.Args["teamId"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *replayfantasy.Night) graphql.Marshaler {
+			return ec.marshalOReplayFantasyNight2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐNight(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_replayFantasyNight(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayFantasyNight(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_replayFantasyNight_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_simPool(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41430,6 +41818,415 @@ func (ec *executionContext) _ReplayEventPlayer_role(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_ReplayEventPlayer_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ReplayEventPlayer", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyNight_team(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Night) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyNight_team(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Team, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replayfantasy.Team) graphql.Marshaler {
+			return ec.marshalNReplayFantasyTeam2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐTeam(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyNight_team(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayFantasyNight",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayFantasyTeam(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayFantasyNight_gameId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Night) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyNight_gameId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyNight_gameId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyNight", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayFantasyNight_date(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Night) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyNight_date(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Date, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyNight_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyNight", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyNight_roster(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Night) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyNight_roster(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Roster, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyNight_roster(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyNight", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyNight_players(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Night) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyNight_players(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Players, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replayfantasy.Player) graphql.Marshaler {
+			return ec.marshalNReplayFantasyPlayer2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐPlayerᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyNight_players(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayFantasyNight",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayFantasyPlayer(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_yahooPlayerId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_yahooPlayerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.YahooPlayerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_yahooPlayerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_nhlPlayerId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_nhlPlayerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NHLPlayerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_nhlPlayerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_name(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_selectedPosition(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_selectedPosition(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SelectedPosition, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_selectedPosition(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_status(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_teamId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayFantasyPlayer_otherGameId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyPlayer_otherGameId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OtherGameID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyPlayer_otherGameId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyPlayer", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayFantasyTeam_leagueId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Team) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyTeam_leagueId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LeagueID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyTeam_leagueId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyTeam", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayFantasyTeam_leagueName(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Team) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyTeam_leagueName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LeagueName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyTeam_leagueName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyTeam", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyTeam_teamId(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Team) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyTeam_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyTeam_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyTeam", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayFantasyTeam_teamName(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Team) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyTeam_teamName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyTeam_teamName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyTeam", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFantasyTeam_season(ctx context.Context, field graphql.CollectedField, obj *replayfantasy.Team) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFantasyTeam_season(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Season, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFantasyTeam_season(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFantasyTeam", field, false, false, "Int")
 }
 
 func (ec *executionContext) _ReplayFinalScore_derived(ctx context.Context, field graphql.CollectedField, obj *replay.FinalScore) (ret graphql.Marshaler) {
@@ -56705,6 +57502,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_replayTimeline(ctx, field)
 				})
+		case "replayFantasyTeams":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_replayFantasyTeams(ctx, field)
+				})
+		case "replayFantasyNight":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_replayFantasyNight(ctx, field)
+				})
 		case "simPool":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, false,
@@ -56984,6 +57793,175 @@ func (ec *executionContext) _ReplayEventPlayer(ctx context.Context, sel ast.Sele
 			}
 		case "role":
 			out.Values[i] = ec._ReplayEventPlayer_role(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayFantasyNightImplementors = []string{"ReplayFantasyNight"}
+
+func (ec *executionContext) _ReplayFantasyNight(ctx context.Context, sel ast.SelectionSet, obj *replayfantasy.Night) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayFantasyNightImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayFantasyNight")
+		case "team":
+			out.Values[i] = ec._ReplayFantasyNight_team(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameId":
+			out.Values[i] = ec._ReplayFantasyNight_gameId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "date":
+			out.Values[i] = ec._ReplayFantasyNight_date(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "roster":
+			out.Values[i] = ec._ReplayFantasyNight_roster(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "players":
+			out.Values[i] = ec._ReplayFantasyNight_players(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayFantasyPlayerImplementors = []string{"ReplayFantasyPlayer"}
+
+func (ec *executionContext) _ReplayFantasyPlayer(ctx context.Context, sel ast.SelectionSet, obj *replayfantasy.Player) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayFantasyPlayerImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayFantasyPlayer")
+		case "yahooPlayerId":
+			out.Values[i] = ec._ReplayFantasyPlayer_yahooPlayerId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nhlPlayerId":
+			out.Values[i] = ec._ReplayFantasyPlayer_nhlPlayerId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._ReplayFantasyPlayer_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "selectedPosition":
+			out.Values[i] = ec._ReplayFantasyPlayer_selectedPosition(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._ReplayFantasyPlayer_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._ReplayFantasyPlayer_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "otherGameId":
+			out.Values[i] = ec._ReplayFantasyPlayer_otherGameId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayFantasyTeamImplementors = []string{"ReplayFantasyTeam"}
+
+func (ec *executionContext) _ReplayFantasyTeam(ctx context.Context, sel ast.SelectionSet, obj *replayfantasy.Team) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayFantasyTeamImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayFantasyTeam")
+		case "leagueId":
+			out.Values[i] = ec._ReplayFantasyTeam_leagueId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "leagueName":
+			out.Values[i] = ec._ReplayFantasyTeam_leagueName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._ReplayFantasyTeam_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamName":
+			out.Values[i] = ec._ReplayFantasyTeam_teamName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "season":
+			out.Values[i] = ec._ReplayFantasyTeam_season(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -61126,6 +62104,38 @@ func (ec *executionContext) marshalNReplayEventPlayer2ᚕgithubᚗcomᚋsperano�
 	return ret
 }
 
+func (ec *executionContext) marshalNReplayFantasyPlayer2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐPlayer(ctx context.Context, sel ast.SelectionSet, v replayfantasy.Player) graphql.Marshaler {
+	return ec._ReplayFantasyPlayer(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayFantasyPlayer2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐPlayerᚄ(ctx context.Context, sel ast.SelectionSet, v []replayfantasy.Player) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayFantasyPlayer2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐPlayer(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayFantasyTeam2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐTeam(ctx context.Context, sel ast.SelectionSet, v replayfantasy.Team) graphql.Marshaler {
+	return ec._ReplayFantasyTeam(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayFantasyTeam2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐTeam(ctx context.Context, sel ast.SelectionSet, v *replayfantasy.Team) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ReplayFantasyTeam!")
+		return graphql.Null
+	}
+	return ec._ReplayFantasyTeam(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNReplayFinalScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐFinalScore(ctx context.Context, sel ast.SelectionSet, v replay.FinalScore) graphql.Marshaler {
 	return ec._ReplayFinalScore(ctx, sel, &v)
 }
@@ -62383,6 +63393,32 @@ func (ec *executionContext) unmarshalORefreshNewsInput2ᚖgithubᚗcomᚋsperano
 	}
 	res, err := ec.unmarshalInputRefreshNewsInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOReplayFantasyNight2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐNight(ctx context.Context, sel ast.SelectionSet, v *replayfantasy.Night) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ReplayFantasyNight(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOReplayFantasyTeam2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐTeamᚄ(ctx context.Context, sel ast.SelectionSet, v []*replayfantasy.Team) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayFantasyTeam2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayfantasyᚐTeam(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalOReplayLocation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐLocation(ctx context.Context, sel ast.SelectionSet, v *replay.Location) graphql.Marshaler {

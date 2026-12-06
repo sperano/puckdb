@@ -88,6 +88,9 @@ type Resolver struct {
 	// Replay builds the replayTimeline field's timelines; nil when there is
 	// no database.
 	Replay ReplayTimelineReader
+	// ReplayFantasy serves the replay's fantasy-team night view, scoped by
+	// the caller's Yahoo team links; nil when there is no database.
+	ReplayFantasy ReplayFantasyReader
 }
 
 var temporalStatusToGQL = map[temporalEnums.WorkflowExecutionStatus]model.TemporalWorkflowStatus{
