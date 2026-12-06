@@ -140,14 +140,25 @@ func loadGames(ctx context.Context, q Queries, c Constraints, in StartsInput) ([
 			teams = append(teams, player.NHLTeamID)
 		}
 	}
+	return LoadClubGames(ctx, q, c, teams, in.From, in.To)
+}
+
+// GameQueries is the database access LoadClubGames needs.
+type GameQueries interface {
+	ListPlannerTeamGames(ctx context.Context, arg sqlcdb.ListPlannerTeamGamesParams) ([]sqlcdb.ListPlannerTeamGamesRow, error)
+}
+
+// LoadClubGames reads the regular-season games of the listed NHL clubs whose
+// NHL game date is from from to to, each placed on its fantasy day.
+func LoadClubGames(ctx context.Context, q GameQueries, c Constraints, teams []int64, from, to time.Time) ([]Game, error) {
 	if len(teams) == 0 {
 		return nil, nil
 	}
 	rows, err := q.ListPlannerTeamGames(ctx, sqlcdb.ListPlannerTeamGamesParams{
-		TeamIds: teams, FromDate: pgDate(in.From), ToDate: pgDate(in.To),
+		TeamIds: teams, FromDate: pgDate(from), ToDate: pgDate(to),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load games %s to %s: %w", in.From.Format(time.DateOnly), in.To.Format(time.DateOnly), err)
+		return nil, fmt.Errorf("load games %s to %s: %w", from.Format(time.DateOnly), to.Format(time.DateOnly), err)
 	}
 	games := make([]Game, 0, len(rows))
 	for _, row := range rows {
