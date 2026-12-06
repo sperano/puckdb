@@ -103,15 +103,17 @@
     return events.filter((e) => e.location && e.gameSecond <= t && e.gameSecond >= t - window);
   }
 
-  // adjacentEvent is the game second of the first event after t (direction 1)
-  // or the last before t (direction -1), or null.
+  // adjacentEvent is the game second of the first event after the second
+  // the playhead shows (floor(t), direction 1) or of the last event before t
+  // (direction -1), or null. A fractional playhead (playback) shows the
+  // events of its floored second, so going back from 330.4 reaches 330.
   function adjacentEvent(events, t, direction) {
-    const second = Math.floor(t);
     if (direction > 0) {
+      const second = Math.floor(t);
       const next = events.find((e) => e.gameSecond > second);
       return next ? next.gameSecond : null;
     }
-    const before = events.filter((e) => e.gameSecond < second);
+    const before = events.filter((e) => e.gameSecond < t);
     return before.length ? before[before.length - 1].gameSecond : null;
   }
 

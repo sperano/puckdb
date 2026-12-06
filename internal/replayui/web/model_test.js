@@ -57,6 +57,8 @@ test("segmentAt is -1 where the shift chart is missing or covers nothing", () =>
   assert.equal(M.segmentAt(timeline, F.PERIOD + 500), -1);
   const holed = { ...timeline, segments: [{ ...timeline.segments[0], end: 100 }] };
   assert.equal(M.segmentAt(holed, 200), -1);
+  // [0, 100) ends at 100, which is not the period's end: no segment there.
+  assert.equal(M.segmentAt(holed, 100), -1);
   assert.equal(M.segmentAt({ ...timeline, periods: [] }, 0), -1);
 });
 
@@ -97,6 +99,8 @@ test("adjacentEvent steps to the next and previous event second", () => {
   assert.equal(M.adjacentEvent(events, 0, 1), 300);
   assert.equal(M.adjacentEvent(events, 300.5, 1), 330);
   assert.equal(M.adjacentEvent(events, 330, -1), 300);
+  assert.equal(M.adjacentEvent(events, 330.5, -1), 330);
+  assert.equal(M.adjacentEvent(events, 330.5, 1), F.PERIOD);
   assert.equal(M.adjacentEvent(events, 0, -1), null);
   assert.equal(M.adjacentEvent(events, F.DURATION, 1), null);
 });
@@ -106,6 +110,7 @@ test("highlightOf links only available http(s) clips of goals", () => {
   assert.deepEqual(M.highlightOf(faceoff), { kind: "none" });
   assert.deepEqual(M.highlightOf(linked), { kind: "available", url: F.HIGHLIGHT_URL });
   assert.deepEqual(M.highlightOf(unavailable), { kind: "unavailable" });
+  assert.deepEqual(M.highlightOf({ ...linked, highlight: "unavailable" }), { kind: "unavailable" });
   assert.deepEqual(M.highlightOf(script), { kind: "unavailable" });
   assert.deepEqual(M.highlightOf({ ...linked, highlightUrl: "not a url" }), { kind: "unavailable" });
   assert.deepEqual(M.highlightOf({ ...linked, highlightUrl: "" }), { kind: "unavailable" });

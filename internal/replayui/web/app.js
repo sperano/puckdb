@@ -102,11 +102,14 @@ async function loadGame(gameId) {
     result = await graphql(REPLAY_QUERY, { gameId: Number(gameId) });
   } catch (error) {
     if (generation !== state.generation) return;
+    stopPlayback();
     showReplay(false);
     setStatus(`Could not load game ${gameId}: ${error.message}`);
     return;
   }
   if (generation !== state.generation) return;
+  // Play pressed while the request ran started a timer on the previous game.
+  stopPlayback();
   const timeline = result.data?.[REPLAY_FIELD];
   if (!timeline) {
     const message = replayError(result.errors);

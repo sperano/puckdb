@@ -213,6 +213,39 @@ test("a timeline error and an HTTP failure are reported", async () => {
   assert.equal(failed.el("replay").hidden, true);
 });
 
+test("play pressed while another game loads stops when that load fails", async () => {
+  const page = await loadedPage();
+  page.el("game-id").value = "2024020034";
+  page.el("game-form").dispatch("submit");
+  page.el("play").dispatch("click");
+  assert.equal(page.timers.size, 1);
+  respond(page, 1, {}, 500);
+  await settle();
+  assert.equal(page.timers.size, 0);
+  assert.equal(page.el("play").textContent, "Play");
+  assert.equal(page.el("replay").hidden, true);
+});
+
+test("play pressed while another game loads stops when it is not found or loads", async () => {
+  const page = await loadedPage();
+  page.el("game-id").value = "2024020034";
+  page.el("game-form").dispatch("submit");
+  page.el("play").dispatch("click");
+  respond(page, 1, { data: { replayTimeline: null, boxscore: null } });
+  await settle();
+  assert.equal(page.timers.size, 0);
+  assert.equal(page.el("status").textContent, "Game 2024020034 not found.");
+
+  page.el("game-id").value = String(F.GAME_ID);
+  page.el("game-form").dispatch("submit");
+  page.el("play").dispatch("click");
+  respond(page, 2, { data: { replayTimeline: F.timeline(), boxscore: F.boxscore() } });
+  await settle();
+  assert.equal(page.timers.size, 0);
+  assert.equal(page.el("play").textContent, "Play");
+  assert.equal(page.el("scrub").value, "0");
+});
+
 test("the form validates the game ID and records it in the URL", async () => {
   const page = createPage("");
   assert.equal(page.requests.length, 0);
