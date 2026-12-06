@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/sperano/puckdb/internal/chemistry"
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/fixtures/draftfixtures"
 	"github.com/sperano/puckdb/internal/playerfeature"
@@ -103,6 +104,8 @@ var expectedNHLTools = []string{
 	teamUsageAlertsToolName,
 	// Explained player-season similarity (1)
 	playerSimilarityToolName,
+	// Descriptive teammate chemistry network (1)
+	playerChemistryToolName,
 }
 
 // expectedYahooTools lists every tool the yahoo toolset registers.
@@ -173,7 +176,7 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			names := registeredToolNames(t, Options{
 				Toolsets: tt.toolsets, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}, PlayerFeatures: capturingFeatureReader{},
-				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{},
+				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{}, Chemistry: capturingChemistryExplorer{},
 			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
 		})
@@ -200,9 +203,9 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{"espn"}})
 	require.ErrorContains(t, err, `unknown toolset "espn"`)
 
-	features, alerts, explorer := capturingFeatureReader{}, capturingAlertReader{}, capturingSimilarityExplorer{}
+	features, alerts, explorer, chemistryExplorer := capturingFeatureReader{}, capturingAlertReader{}, capturingSimilarityExplorer{}, capturingChemistryExplorer{}
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{
-		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer,
+		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer,
 	})
 	require.ErrorContains(t, err, "the yahoo toolset needs a draft ranking service")
 
@@ -219,6 +222,9 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	require.EqualError(t, err, "the nhl toolset needs a similarity explorer")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer})
+	require.EqualError(t, err, "the nhl toolset needs a chemistry explorer")
+
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer})
 	require.NoError(t, err, "the nhl toolset alone needs no draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNews}})
@@ -328,6 +334,15 @@ func (e capturingSimilarityExplorer) Explore(_ context.Context, req similarity.R
 	return similarity.Result{AsOf: asOf}, nil
 }
 
+type capturingChemistryExplorer struct{ db *capturingDB }
+
+func (e capturingChemistryExplorer) Explore(_ context.Context, req chemistry.Request) (chemistry.Result, error) {
+	if e.db != nil {
+		e.db.record("chemistry explore", []any{req.PlayerID, int32(req.Season), req.AsOf, int32(req.Limit)})
+	}
+	return chemistry.Result{PlayerID: req.PlayerID, Season: req.Season, AsOf: req.AsOf}, nil
+}
+
 func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest) (usagealert.ReadResult, error) {
 	r.db.record("usage alert read", []any{int32(req.Season), req.PlayerIDs, req.TeamID})
 	return usagealert.ReadResult{Season: req.Season, Freshness: playerfeature.FreshnessUnavailable, Today: req.Today}, nil
@@ -336,7 +351,7 @@ func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest
 // nhlTestServer registers the nhl toolset over db.
 func nhlTestServer(db *capturingDB) *server.MCPServer {
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db})
+	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db}, capturingChemistryExplorer{db: db})
 	return srv
 }
 
