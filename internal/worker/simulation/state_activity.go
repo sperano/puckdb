@@ -35,7 +35,12 @@ func poolConfigFromRow(p sqlcdb.SimPool) (PoolConfig, error) {
 	if err != nil {
 		return PoolConfig{}, fmt.Errorf("decode turn_cadence: %w", err)
 	}
+	var seed *int64
+	if p.Seed.Valid {
+		seed = &p.Seed.Int64
+	}
 	return PoolConfig{
+		Seed:                 seed,
 		LineupMode:           lineupMode,
 		TurnCadence:          cadence,
 		ResearchTools:        p.ResearchTools,

@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/sperano/puckdb/internal/cache"
+	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/httpx"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/store"
@@ -48,8 +49,9 @@ func registerTasksWorkflows(w worker.Worker) {
 	w.RegisterWorkflow(workflow.InitializeWorkflow)
 	w.RegisterWorkflow(workflow.ExtractBoxscorePlayersWorkflow)
 
-	// Simulation workflow
+	// Simulation workflows
 	simulation.RegisterSimPoolWorkflow(w)
+	simulation.RegisterExperimentBatchWorkflow(w)
 
 	// Player news and rankings (draft helper)
 	w.RegisterWorkflow(workflow.RefreshNewsWorkflow)
@@ -152,6 +154,10 @@ func registerSimulationActivities(w worker.Worker, pool *pgxpool.Pool, queries *
 		ProviderConfigs: configuredLLMProviders(),
 	}
 	simulation.RegisterActivities(w, simActs)
+	simulation.RegisterExperimentActivities(w, &simulation.ExperimentActivities{
+		Tx:           simulation.NewPgxExperimentTransactor(pool),
+		BuildVersion: config.BuildNumber,
+	})
 }
 
 // registerSimQueueActivities registers the claude-code turn activities of

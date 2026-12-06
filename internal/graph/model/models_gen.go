@@ -45,6 +45,23 @@ type CreateSimAgentInput struct {
 	MaxTokens *int `json:"maxTokens,omitempty"`
 }
 
+type CreateSimExperimentBatchInput struct {
+	Name string `json:"name"`
+	// NHL season IDs, each once.
+	Seasons []int `json:"seasons"`
+	// Seeds of the daily processing order, each once (>= 0).
+	Seeds []int `json:"seeds"`
+	// Draft rotations, 1 to the number of arms; omitted = the number of arms,
+	// so every arm drafts from every position.
+	DraftRotations *int                      `json:"draftRotations,omitempty"`
+	Budget         *SimExperimentBudgetInput `json:"budget"`
+	Pool           *SimExperimentPoolInput   `json:"pool"`
+	// The teams of every pool, at most 12, names unique.
+	Arms []*SimExperimentArmInput `json:"arms"`
+	// Pool-level configurations compared over the grid, at most 8; omitted = one variant, 'default', with the pool's settings.
+	Variants []*SimExperimentVariantInput `json:"variants,omitempty"`
+}
+
 type CreateSimPoolInput struct {
 	// Display name for the pool (e.g., 'Crapettes Sonnet vs Haiku').
 	Name string `json:"name"`
@@ -1599,6 +1616,104 @@ type SimDraftPick struct {
 	// '?' when the player or its position is unknown.
 	Position  string `json:"position"`
 	Reasoning string `json:"reasoning"`
+}
+
+type SimExperimentArmInput struct {
+	Name  string               `json:"name"`
+	Agent *CreateSimAgentInput `json:"agent"`
+}
+
+type SimExperimentAttempt struct {
+	Attempt int `json:"attempt"`
+	PoolID  int `json:"poolId"`
+	// running | complete | paused | failed | cancelled.
+	Status string `json:"status"`
+	Error  string `json:"error"`
+	// The pool's live spend.
+	CostUsd float64 `json:"costUsd"`
+	// Build of the worker that created the pool.
+	BuildVersion string  `json:"buildVersion"`
+	StartedAt    string  `json:"startedAt"`
+	FinishedAt   *string `json:"finishedAt,omitempty"`
+}
+
+type SimExperimentBatch struct {
+	ID int `json:"id"`
+	// Unique; creating a batch under an existing name with the same spec returns it.
+	Name string `json:"name"`
+	// pending | running | complete | incomplete | budget_exhausted | cancelled | failed.
+	Status     string `json:"status"`
+	WorkflowID string `json:"workflowId"`
+	// The normalized spec as JSON, immutable.
+	Spec        string `json:"spec"`
+	SpecVersion int    `json:"specVersion"`
+	// Canonical hash of the spec (version-prefixed SHA-256).
+	SpecHash string `json:"specHash"`
+	// Build of the API that created the batch; each attempt records its worker's build.
+	BuildVersion      string  `json:"buildVersion"`
+	MaxCostUsd        float64 `json:"maxCostUsd"`
+	MaxCostUsdPerRun  float64 `json:"maxCostUsdPerRun"`
+	MaxConcurrentRuns int     `json:"maxConcurrentRuns"`
+	MaxAttemptsPerRun int     `json:"maxAttemptsPerRun"`
+	// What every pool of the batch has spent so far, failed and running attempts included.
+	SpentUsd float64 `json:"spentUsd"`
+	// Why the last execution failed or was cancelled; empty otherwise.
+	Error      string  `json:"error"`
+	CreatedAt  string  `json:"createdAt"`
+	StartedAt  *string `json:"startedAt,omitempty"`
+	FinishedAt *string `json:"finishedAt,omitempty"`
+	// Every run in index order, with its attempts.
+	Runs []*SimExperimentRun `json:"runs"`
+}
+
+type SimExperimentBudgetInput struct {
+	// Total spend cap of the batch in USD (at least 0.000001, stored rounded to six decimals), over every execution.
+	MaxCostUsd float64 `json:"maxCostUsd"`
+	// Each pool's cost cap in USD (at least 0.000001, at most maxCostUsd, stored rounded to six decimals); a run reaching it ends paused.
+	MaxCostUsdPerRun float64 `json:"maxCostUsdPerRun"`
+	// Pools run at once, 1 to 4; omitted = 1.
+	MaxConcurrentRuns *int `json:"maxConcurrentRuns,omitempty"`
+	// Pools one run may start over every execution (resumes retry failed and cancelled runs), 1 to 5; omitted = 2.
+	MaxAttemptsPerRun *int `json:"maxAttemptsPerRun,omitempty"`
+}
+
+// The pool settings of createSimPool that every run shares; each run uses its season's window (the season's bounds), capped by maxSeasonDays when set.
+type SimExperimentPoolInput struct {
+	Categories      []string                  `json:"categories"`
+	RosterPositions []*SimRosterPositionInput `json:"rosterPositions"`
+	WaiverDays      int                       `json:"waiverDays"`
+	DraftRounds     int                       `json:"draftRounds"`
+	StopAfter       *string                   `json:"stopAfter,omitempty"`
+	MaxSeasonDays   *int                      `json:"maxSeasonDays,omitempty"`
+	LineupMode      *string                   `json:"lineupMode,omitempty"`
+	TurnCadence     *string                   `json:"turnCadence,omitempty"`
+	ResearchTools   *bool                     `json:"researchTools,omitempty"`
+}
+
+type SimExperimentRun struct {
+	ID            int    `json:"id"`
+	RunIndex      int    `json:"runIndex"`
+	Season        int    `json:"season"`
+	Seed          int    `json:"seed"`
+	DraftRotation int    `json:"draftRotation"`
+	Variant       string `json:"variant"`
+	// Arm names by draft position.
+	ArmOrder []string `json:"armOrder"`
+	// pending | running | complete | paused (its pool reached maxCostUsdPerRun) | failed | cancelled | skipped_budget.
+	Status    string `json:"status"`
+	Attempts  int    `json:"attempts"`
+	LastError string `json:"lastError"`
+	// The latest attempt's pool, null before the first.
+	PoolID         *int                    `json:"poolId,omitempty"`
+	AttemptHistory []*SimExperimentAttempt `json:"attemptHistory"`
+}
+
+// A variant overrides the pool's lineupMode, turnCadence and researchTools; omitted fields keep the pool's.
+type SimExperimentVariantInput struct {
+	Name          string  `json:"name"`
+	LineupMode    *string `json:"lineupMode,omitempty"`
+	TurnCadence   *string `json:"turnCadence,omitempty"`
+	ResearchTools *bool   `json:"researchTools,omitempty"`
 }
 
 type SimLineupMove struct {

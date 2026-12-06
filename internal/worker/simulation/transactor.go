@@ -76,7 +76,13 @@ func NewPgxTransactor(pool *pgxpool.Pool) *PgxTransactor {
 // committed (documented in pgx; we rely on it to keep the deferred
 // Rollback unconditional).
 func (t *PgxTransactor) InTx(ctx context.Context, fn func(SimQueries) error) error {
-	tx, err := t.Pool.Begin(ctx)
+	return inPgxTx(ctx, t.Pool, func(q *sqlcdb.Queries) error { return fn(q) })
+}
+
+// inPgxTx runs fn on the queries of one pgx transaction of pool,
+// committing when fn returns nil and rolling back otherwise.
+func inPgxTx(ctx context.Context, pool *pgxpool.Pool, fn func(*sqlcdb.Queries) error) error {
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("simulation: begin tx: %w", err)
 	}
