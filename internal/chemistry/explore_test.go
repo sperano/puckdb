@@ -65,6 +65,20 @@ func TestExplorePartialCoverageKeepsTOIButNotRateDenominator(t *testing.T) {
 		EventCoveredGames: 1, EventGapGames: 1, Partial: true}, result.Coverage)
 }
 
+func TestExploreCountsEventCoverageWhenPlayerAbsent(t *testing.T) {
+	withPlayer := chemistryTimeline(t, 101, true)
+	withoutPlayer := replay.Timeline{
+		Game:     replay.Game{ID: 102, HomeTeamID: testHome, AwayTeamID: testAway},
+		Events:   []replay.Event{{Type: "period-end"}},
+		Segments: []replay.Segment{{Home: replay.OnIce{Skaters: []int64{13}}, Away: replay.OnIce{Skaters: []int64{21}}}},
+	}
+	result, err := Explore(Request{PlayerID: testPlayer, Season: 20252026,
+		AsOf: time.Now(), Limit: DefaultLimit}, []replay.Timeline{withPlayer, withoutPlayer}, 2)
+	require.NoError(t, err)
+	assert.Equal(t, Coverage{EligibleGames: 2, TimelineGames: 2, ShiftCoveredGames: 1,
+		EventCoveredGames: 2, Partial: true}, result.Coverage)
+}
+
 func TestRateWithoutDenominatorIsUnavailable(t *testing.T) {
 	assert.Nil(t, rate(1, 0))
 }
