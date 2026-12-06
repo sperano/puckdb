@@ -236,10 +236,11 @@ func (b *builder) attachHighlight(e *Event, raw RawEvent, h RawHighlight) {
 	if e.Type != "goal" {
 		return
 	}
-	kept := "play by play kept"
+	kept := "neither has a URL, no clip kept"
 	switch {
 	case raw.HighlightURL != "":
 		e.HighlightURL, e.HighlightClipID = raw.HighlightURL, raw.HighlightClipID
+		kept = "play by play kept"
 	case h.URL != "":
 		e.HighlightURL, e.HighlightClipID = h.URL, h.ClipID
 		kept = "goal highlight kept, the play by play has no URL"

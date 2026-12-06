@@ -196,6 +196,7 @@ func TestBuild_GoalHighlights(t *testing.T) {
 	assert.Equal(t, hl{HighlightNotApplicable, "", nil}, got(14))
 	assert.Equal(t, []IssueKind{IssueHighlightConflict, IssueHighlightWithoutGoal}, issueKinds(tl))
 	assert.Equal(t, []int64{12, 14}, []int64{tl.Issues[0].EventID, tl.Issues[1].EventID})
+	assert.Equal(t, "play by play clip 333, goal highlight clip 334; play by play kept", tl.Issues[0].Detail)
 	assert.Equal(t, 4, tl.Coverage.Goals)
 	assert.Equal(t, 3, tl.Coverage.GoalHighlights)
 }
@@ -214,6 +215,23 @@ func TestBuild_HighlightConflictWithoutAPlayByPlayURL(t *testing.T) {
 	assert.Equal(t, ptr(int64(222)), e.HighlightClipID)
 	assert.Equal(t, []Issue{{Kind: IssueHighlightConflict, Period: 1, EventID: 10,
 		Detail: "play by play clip 111, goal highlight clip 222; goal highlight kept, the play by play has no URL"}}, tl.Issues)
+}
+
+func TestBuild_HighlightConflictWithoutAnyURL(t *testing.T) {
+	g := goal(10, 1, "01:00", homeClub, 1, 0)
+	g.HighlightClipID = ptr(int64(111)) // an ID but no URL
+	in := Input{Game: finalGame(), Events: append(regulationFrame(), g),
+		Highlights: []RawHighlight{{EventID: 10, PlayerID: 101, Period: 1, Clock: "01:00", ClipID: ptr(int64(222))}}}
+	in.Game.HomeScore = 1
+
+	tl := build(t, in)
+
+	e := eventByID(t, tl, 10)
+	assert.Equal(t, HighlightUnavailable, e.Highlight)
+	assert.Empty(t, e.HighlightURL)
+	assert.Nil(t, e.HighlightClipID)
+	assert.Equal(t, []Issue{{Kind: IssueHighlightConflict, Period: 1, EventID: 10,
+		Detail: "play by play clip 111, goal highlight clip 222; neither has a URL, no clip kept"}}, tl.Issues)
 }
 
 func TestBuild_HighlightOfADroppedGoal(t *testing.T) {
