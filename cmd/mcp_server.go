@@ -43,6 +43,7 @@ var mcpServerFlagGroups = []*config.FlagGroup{
 	&config.MCPServerFlags,
 	&config.DraftAPIFlags,
 	&config.NewsSourcesFlags,
+	&config.DataPathFlags,
 }
 
 // mcpTransport is the resolved transport selection for the MCP server.
@@ -243,6 +244,7 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 		return err
 	}
 	opts.Draft = newDraftService(pool)
+	opts.WeeklyPlans = newWeeklyPlanner(queries, opts.Draft, pool, dataPathFrom(viper.GetViper()))
 	opts.PlayerFeatures = playerfeature.NewPGStore(pool)
 	opts.UsageAlerts = usagealert.NewPGStore(pool)
 	if opts.HasToolset(mcpserver.ToolsetNews) {

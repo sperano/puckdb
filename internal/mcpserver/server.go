@@ -86,7 +86,7 @@ func registerToolsets(srv *server.MCPServer, queries *sqlcdb.Queries, opts Optio
 		case ToolsetNHL:
 			registerNHLTools(srv, queries, opts.PlayerFeatures, opts.UsageAlerts)
 		case ToolsetYahoo:
-			registerYahooTools(srv, queries, newLeagueGuard(queries, opts.YahooLeagues), opts.Draft)
+			registerYahooTools(srv, queries, newLeagueGuard(queries, opts.YahooLeagues), opts.Draft, opts.WeeklyPlans)
 		case ToolsetNews:
 			registerNewsTools(srv, queries, opts.NewsSources)
 		}
