@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
+	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,6 +45,28 @@ func TestFollowupsClassifiesAndBatchesRequests(t *testing.T) {
 		{PlayerID: 33, Season: 20202021, Horizon: 3, Status: FollowupCensored},
 		{PlayerID: 33, Season: 20202021, Horizon: 5, Status: FollowupUnavailable},
 	}, rows)
+}
+
+func TestClassifyFollowupsCensoringBoundaries(t *testing.T) {
+	metadata := map[int]sqlcdb.Season{
+		20212022: {ID: 20212022, StandingsEnd: pgtype.Date{}},
+		20222023: {
+			ID:           20222023,
+			StandingsEnd: pgtype.Date{Time: time.Date(2023, 4, 30, 0, 0, 0, 0, time.UTC), Valid: true},
+		},
+	}
+	rows, observed := classifyFollowups(
+		[]Neighbor{{PlayerID: 11, Season: 20202021}},
+		[]int{1, 2},
+		metadata,
+		time.Date(2023, 4, 30, 23, 59, 59, 0, time.UTC),
+	)
+
+	require.Equal(t, []Followup{
+		{PlayerID: 11, Season: 20202021, Horizon: 1, Status: FollowupCensored},
+		{PlayerID: 11, Season: 20202021, Horizon: 2, Status: FollowupObserved},
+	}, rows)
+	require.Equal(t, []observedFollowup{{resultIndex: 1, lastSeason: 20222023}}, observed)
 }
 
 func TestAddSeasons(t *testing.T) {
