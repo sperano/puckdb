@@ -168,7 +168,7 @@ func standingsSwings(rows []Standing, through time.Time) []StandingSwing {
 	})
 	ties := standingTies(filtered)
 	previous := make(map[int32]Standing)
-	var result []StandingSwing
+	result := make([]StandingSwing, 0)
 	for _, row := range filtered {
 		prior, found := previous[row.TeamID]
 		previous[row.TeamID] = row
@@ -228,8 +228,8 @@ func unambiguousProduction(rows []DailyProduction, through time.Time) ([]DailyPr
 		groups[key] = append(groups[key], row)
 	}
 	keys := sortedProductionKeys(groups)
-	var kept []DailyProduction
-	var ambiguities []RosterAmbiguity
+	kept := make([]DailyProduction, 0)
+	ambiguities := make([]RosterAmbiguity, 0)
 	for _, key := range keys {
 		group := groups[key]
 		if len(group) == 1 && !group[0].RosterAmbiguous {

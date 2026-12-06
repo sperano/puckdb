@@ -207,6 +207,7 @@ func TestListYahooLeagueRosterDailyProductionPreservesSlotsAndRatioInputs(t *tes
 	cleanupTeamValuesFixture(t, pool)
 	t.Cleanup(func() { cleanupTeamValuesFixture(t, pool) })
 	seedTeamValuesFixture(t, pool)
+	seedTeamValuesGameRulesFixture(t, pool)
 	q := sqlcdb.New(pool)
 
 	rows, err := q.ListYahooLeagueRosterDailyProduction(context.Background(),
@@ -218,22 +219,37 @@ func TestListYahooLeagueRosterDailyProductionPreservesSlotsAndRatioInputs(t *tes
 
 	var bench sqlcdb.ListYahooLeagueRosterDailyProductionRow
 	var goalie sqlcdb.ListYahooLeagueRosterDailyProductionRow
+	var skater sqlcdb.ListYahooLeagueRosterDailyProductionRow
+	var future sqlcdb.ListYahooLeagueRosterDailyProductionRow
+	var unusedGoalie sqlcdb.ListYahooLeagueRosterDailyProductionRow
 	for _, row := range rows {
 		switch {
+		case row.YahooPlayerID == pgValuesSkater && row.Date == mustDate("3007-10-02"):
+			skater = row
 		case row.YahooPlayerID == pgValuesSkater && row.Date == mustDate(pgValuesSkaterBench):
 			bench = row
+		case row.YahooPlayerID == pgValuesSkater && row.Date == mustDate(pgValuesTo):
+			future = row
 		case row.YahooPlayerID == pgValuesGoalie && row.Date == mustDate(pgValuesGoalieLeaves):
 			goalie = row
+		case row.YahooPlayerID == pgValuesBackupGoalie:
+			unusedGoalie = row
 		}
 	}
+	assert.Equal(t, []int64{pgValuesGameA}, skater.GameIds)
+	assert.Equal(t, int64(2), skater.FaceoffsWon)
+	assert.Equal(t, int64(1), skater.FaceoffsLost)
 	assert.Equal(t, draft.SlotBench, bench.SelectedPosition)
 	assert.Equal(t, int64(2), bench.Assists)
 	assert.Equal(t, int64(4), bench.ShotsOnGoal)
+	assert.Empty(t, future.GameIds, "future games are excluded")
+	assert.Zero(t, future.ShotsOnGoal)
 	assert.Equal(t, draft.SlotInjuredReserve, goalie.SelectedPosition)
 	assert.Equal(t, int64(3), goalie.GoalsAgainst)
 	assert.Equal(t, int64(22), goalie.Saves)
 	assert.Equal(t, int64(25), goalie.ShotsAgainst)
 	assert.Equal(t, int64(3500), goalie.GoalieTOISeconds)
+	assert.Empty(t, unusedGoalie.GameIds, "unused goalies have no source game")
 }
 
 // seedTeamValuesGameRulesFixture adds to the fixture what the totals must

@@ -331,7 +331,7 @@ skater_days AS (
 goalie_days AS (
     SELECT w.game_date,
            s.player_id,
-           ARRAY_AGG(w.id ORDER BY w.id)::bigint[] AS game_ids,
+           ARRAY_AGG(w.id ORDER BY w.id) FILTER (WHERE s.toi_seconds > 0)::bigint[] AS game_ids,
            COUNT(*) FILTER (WHERE s.toi_seconds > 0)::bigint AS games,
            COUNT(*) FILTER (WHERE s.decision = 'W')::bigint AS wins,
            COUNT(*) FILTER (
@@ -420,11 +420,13 @@ type ListYahooLeagueRosterDailyProductionRow struct {
 }
 
 // =============================================================================
-// Fantasy team player values (MCP get_yahoo_team_player_values)
+// Fantasy team player values and season turning points
+// (MCP get_yahoo_team_player_values and get_yahoo_season_turning_points)
 // =============================================================================
-// One row per rostered player and fantasy day, with the regular-season NHL
-// production recorded on that date. The roster slot is preserved so callers
-// can separate active and bench production without guessing lineup state.
+// One row per rostered player, team and fantasy day, with the regular-season
+// NHL production recorded on that date. A player can have several rows on one
+// date. The roster slot is preserved so callers can separate active and bench
+// production without guessing lineup state.
 func (q *Queries) ListYahooLeagueRosterDailyProduction(ctx context.Context, arg ListYahooLeagueRosterDailyProductionParams) ([]ListYahooLeagueRosterDailyProductionRow, error) {
 	rows, err := q.db.Query(ctx, listYahooLeagueRosterDailyProduction,
 		arg.LeagueID,

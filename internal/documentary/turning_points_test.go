@@ -1,6 +1,7 @@
 package documentary
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -34,6 +35,37 @@ func TestAnalyzeReportsOfficialTiedRankSwingsWithoutBreakingTie(t *testing.T) {
 	}, report.StandingsSwings[0])
 	assert.Equal(t, int32(-1), report.StandingsSwings[1].Places)
 	assert.True(t, report.StandingsSwings[1].Tied, "the prior tied rank remains explicit")
+}
+
+func TestAnalyzeReportsUntiedRankSwing(t *testing.T) {
+	report, err := Analyze(TurningPointInput{
+		Through: date("2026-10-02"),
+		Standings: []Standing{
+			{Date: date("2026-10-01"), TeamID: 1, Rank: 2},
+			{Date: date("2026-10-01"), TeamID: 2, Rank: 1},
+			{Date: date("2026-10-02"), TeamID: 1, Rank: 1},
+			{Date: date("2026-10-02"), TeamID: 2, Rank: 2},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, report.StandingsSwings, 2)
+	assert.False(t, report.StandingsSwings[0].Tied)
+	assert.False(t, report.StandingsSwings[1].Tied)
+}
+
+func TestAnalyzeEncodesEmptyReportSectionsAsArrays(t *testing.T) {
+	report, err := Analyze(TurningPointInput{Through: date("2026-10-01")})
+	require.NoError(t, err)
+
+	encoded, err := json.Marshal(report)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"through":"2026-10-01",
+		"standings_swings":[],
+		"move_production":[],
+		"bench_production":[],
+		"roster_ambiguities":[]
+	}`, string(encoded))
 }
 
 func TestAnalyzeAggregatesRatioComponentsBeforeDividing(t *testing.T) {

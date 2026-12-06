@@ -65,20 +65,33 @@ func TestYahooSeasonTurningPointsToolBuildsSourceLinkedHindsight(t *testing.T) {
 	var got yahooSeasonTurningPoints
 	require.NoError(t, json.Unmarshal([]byte(resultText(t, result)), &got))
 	assert.Equal(t, int32(20262027), got.Season)
+	assert.Equal(t, "2026-10-01", got.From)
+	assert.Equal(t, "2026-10-03", got.Through)
+	require.Len(t, q.productionCalls, 1)
+	assert.Equal(t, pgDate("2026-10-01"), q.productionCalls[0].FromDate)
+	assert.Equal(t, pgDate("2026-10-03"), q.productionCalls[0].ToDate)
 	require.Len(t, got.StandingsSwings, 1)
-	assert.Equal(t, int32(1), got.StandingsSwings[0].Places)
-	assert.True(t, got.StandingsSwings[0].Tied)
-	assert.Equal(t, documentary.PerspectiveKnownAtTime, got.StandingsSwings[0].Perspective)
-	assert.Len(t, got.StandingsSwings[0].SourceKeys, 2)
+	assert.Equal(t, documentary.StandingSwing{
+		Date: "2026-10-02", PreviousDate: "2026-10-01", TeamID: 1,
+		PreviousRank: 2, Rank: 1, Places: 1, Tied: true,
+		SourceKeys:  []string{"league:1001/team:1/date:2026-10-01", "league:1001/team:1/date:2026-10-02"},
+		Perspective: documentary.PerspectiveKnownAtTime,
+	}, got.StandingsSwings[0])
 	require.Len(t, got.MoveProduction, 1)
 	assert.Equal(t, "move-1", got.MoveProduction[0].MoveKey)
 	assert.Equal(t, 2.0, *got.MoveProduction[0].Categories[0].Value)
 	require.Len(t, got.BenchProduction, 1)
 	assert.Equal(t, 1, got.BenchProduction[0].Days)
-	assert.Zero(t, *got.BenchProduction[0].Categories[0].Value, "injured-reserve production is not bench production")
+	assert.Zero(t, *got.BenchProduction[0].Categories[0].Value)
 	assert.InDelta(t, 0.9, *got.BenchProduction[0].Categories[1].Value, 1e-12)
 	assert.Equal(t, []string{"game:3", "league:1001/team:1/date:2026-10-03/player:11"},
 		got.BenchProduction[0].SourceKeys)
+	for _, attribution := range append(got.MoveProduction, got.BenchProduction...) {
+		assert.NotEqual(t, int32(12), attribution.PlayerID, "injured-reserve production is excluded")
+		assert.NotEqual(t, int32(13), attribution.PlayerID, "not-active production is excluded")
+		assert.NotContains(t, attribution.SourceKeys, "game:4")
+		assert.NotContains(t, attribution.SourceKeys, "game:5")
+	}
 }
 
 func TestYahooSeasonTurningPointsToolReportsSameDayMoveAmbiguity(t *testing.T) {
@@ -178,6 +191,8 @@ func turningPointFixture() *turningPointQueries {
 			Saves: 9, ShotsAgainst: 10, GameIds: []int64{3}},
 		{Date: pgDate("2026-10-03"), TeamID: 1, YahooPlayerID: 12, SelectedPosition: draft.SlotInjuredReserve,
 			Goals: 99, GameIds: []int64{4}},
+		{Date: pgDate("2026-10-03"), TeamID: 1, YahooPlayerID: 13, SelectedPosition: draft.SlotNotActive,
+			Goals: 98, GameIds: []int64{5}},
 	}
 	q.moves = []sqlcdb.ListYahooSeasonTransactionPlayersRow{{TransactionKey: "move-1", TransactionType: "add",
 		Timestamp: pgtype.Int8{Int64: mustInstant("2026-10-01T17:00:00Z").Unix(), Valid: true}, YahooPlayerID: 11,
