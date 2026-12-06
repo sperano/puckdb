@@ -84,7 +84,7 @@ func servedRanking() *fakeRankings {
 }
 
 func scenarioProjections() fakeProjections {
-	return fakeProjections{projectionID: {Players: []projection.PlayerProjection{
+	return fakeProjections{projectionID: {Config: projection.Config{MaxGames: testSeasonGames}, Players: []projection.PlayerProjection{
 		nhlProjection(8101, 1), nhlProjection(8102, 1), nhlProjection(8201, 0.5), uncertain(nhlProjection(8202, 0.25), quarterUncertainty), nhlProjection(8204, 1),
 	}}}
 }

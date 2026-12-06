@@ -79,7 +79,7 @@ func TestLoadHistory_CapInsideToolResultsStartsAtNextTurn(t *testing.T) {
 	assert.Equal(t, []llm.Message{
 		{Role: "user", Content: "q1"},
 		{Role: "assistant", Content: "a1"},
-		{Role: "user", Content: "q2"},
+		{Role: "user", Content: "q2", Cacheable: true},
 	}, sent[1:])
 }
 

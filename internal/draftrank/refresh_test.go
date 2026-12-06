@@ -18,6 +18,8 @@ import (
 	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/fixtures/draftfixtures"
+	"github.com/sperano/puckdb/internal/newsadjust"
+	"github.com/sperano/puckdb/internal/projection"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -142,7 +144,15 @@ func refreshFixture(t *testing.T, pool *pgxpool.Pool, runID string) (draftrank.R
 
 func refreshFixtureAt(t *testing.T, pool *pgxpool.Pool, runID string, at time.Time) (draftrank.Refresh, error) {
 	t.Helper()
+	return refreshFixtureWith(t, pool, runID, at, projection.DefaultConfig())
+}
+
+// refreshFixtureWith refreshes the fixture league with the baseline built
+// from cfg.
+func refreshFixtureWith(t *testing.T, pool *pgxpool.Pool, runID string, at time.Time, cfg projection.Config) (draftrank.Refresh, error) {
+	t.Helper()
 	refresher := draftrank.NewRefresher(pool)
+	refresher.Projection = cfg
 	refresher.Now = func() time.Time { return at }
 	return refresher.Refresh(context.Background(), draftrank.RefreshRequest{
 		RunID: runID, Season: draftfixtures.Season, LeagueID: draftfixtures.LeagueID,
@@ -156,7 +166,9 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	t.Cleanup(func() { resetHistory(t, pool) })
 	seedLeague(t, pool, seed{rules: true, pool: true, history: true, seasonDates: true})
 
-	outcome, err := refreshFixture(t, pool, refreshRunID)
+	cfg := projection.DefaultConfig()
+	cfg.MaxGames = baselineSeasonGames
+	outcome, err := refreshFixtureWith(t, pool, refreshRunID, draftfixtures.AsOf, cfg)
 	require.NoError(t, err)
 	require.Equal(t, draftrank.RefreshSucceeded, outcome.State, outcome.Error)
 	require.NotEqual(t, uuid.Nil, outcome.SnapshotID)
@@ -170,6 +182,8 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	assert.Equal(t, outcome.SnapshotID, page.Snapshot.ID)
 	assert.Equal(t, draftrank.Scenarios, page.Snapshot.Scenarios, "season dates enable the news scenarios")
 	assert.Equal(t, 5, page.Total, "C/LW players listed once each")
+	require.NotNil(t, page.Snapshot.Adjustment, "season dates enable the news adjustment")
+	assertRunSeasonGamesFollowBaseline(t, pool, page.Snapshot.Adjustment.RunID, page.Snapshot.Projection.SnapshotID)
 
 	_, err = pool.Exec(context.Background(), `DELETE FROM yahoo_league_players`)
 	require.NoError(t, err)
@@ -185,6 +199,24 @@ func TestRefresher_BuildsServesAndKeepsSnapshotAcrossFailures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, draftrank.StatusReady, after.Status)
 	assert.Contains(t, issueCodes(after.Issues), draftrank.IssueRefreshFailed)
+}
+
+// baselineSeasonGames is the test baseline's season length: not the 82 a
+// hard-coded season length would give, so the news adjustment must take it
+// from the baseline snapshot.
+const baselineSeasonGames = 84
+
+// assertRunSeasonGamesFollowBaseline checks that the news adjustment counted
+// the season in the club games the baseline projection's totals spread over.
+func assertRunSeasonGamesFollowBaseline(t *testing.T, pool *pgxpool.Pool, runID, baselineID uuid.UUID) {
+	t.Helper()
+	run, err := newsadjust.NewPGStore(pool).LoadRun(context.Background(), runID)
+	require.NoError(t, err)
+	baseline, err := projection.NewPGStore(pool).LoadSnapshot(context.Background(), baselineID)
+	require.NoError(t, err)
+	assert.Equal(t, baselineID, run.BaselineSnapshotID)
+	assert.Equal(t, float64(baselineSeasonGames), baseline.Config.SeasonGames())
+	assert.Equal(t, float64(baselineSeasonGames), run.Result.Season.Games)
 }
 
 func TestRefresher_WithoutSeasonDatesRanksBaselineOnly(t *testing.T) {

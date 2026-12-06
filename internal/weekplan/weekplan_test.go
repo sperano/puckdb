@@ -71,7 +71,7 @@ func testConstraints(t *testing.T) planner.Constraints {
 
 func goals(perGame float64) projection.PlayerProjection {
 	return projection.PlayerProjection{Kind: projection.PlayerKindSkater, Source: projection.SourceInternal,
-		Values: map[projection.Stat]projection.Estimate{projection.StatGoals: {Mean: perGame * planner.NHLRegularSeasonGames}}}
+		Values: map[projection.Stat]projection.Estimate{projection.StatGoals: {Mean: perGame * testSeasonGames}}}
 }
 
 // eveningGame is a club's game at 17:00 Pacific on a fantasy day.
@@ -84,6 +84,10 @@ func center(id int, club int64, slot string) planner.RosterPlayer {
 	return planner.RosterPlayer{YahooPlayerID: id, EligiblePositions: []string{"C"}, Slot: slot,
 		Availability: planner.AvailableHealthy, NHLTeamID: club}
 }
+
+// testSeasonGames is the club games the test projections spread over; not
+// 82, so a planner fed a hard-coded regular season misvalues every player.
+const testSeasonGames = 84
 
 // scenarioCarry credits a tenth of a game beyond the window, so dropping
 // the keeper costs more than dropping the half player.
@@ -110,6 +114,7 @@ func scenario(t *testing.T, budget planner.AddBudget, maxAdds int) planned {
 				{Player: center(quarterID, quarterClub, draft.SlotBench), AvailableFrom: monday},
 			},
 			Projections: map[int]projection.PlayerProjection{keeperID: goals(1), halfID: goals(0.5), quarterID: goals(0.25)},
+			SeasonGames: testSeasonGames,
 			Weights:     map[int]float64{statGoals: 1},
 			CarryGames:  scenarioCarry,
 		},

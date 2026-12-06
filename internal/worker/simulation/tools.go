@@ -221,9 +221,8 @@ func makeTool(name, description, schema string) llm.Tool {
 }
 
 // markCacheBoundary sets Cacheable on the LAST tool in the slice.
-// Anthropic's translator places the cache_control marker on the final
-// cacheable block in wire order, so the marker must always land on the
-// last entry — computing this from len(tools)-1 instead of hand-setting
+// Anthropic's translator places the tools' cache_control marker on the
+// last cacheable tool, so the marker must always land on the last entry — computing this from len(tools)-1 instead of hand-setting
 // a bool on one specific makeTool call means reordering or adding to a
 // phase's tool list can never silently leave the marker mid-list (or
 // off the list entirely).

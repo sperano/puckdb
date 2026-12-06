@@ -24,8 +24,9 @@ type Request struct {
 //
 // Cacheable is a provider-translation hint: when true and the underlying
 // client supports prompt caching (Anthropic), this message MAY be marked
-// as a cache breakpoint. Only the final cacheable block in wire order
-// receives the actual marker; earlier hints are coalesced into the same
+// as a cache breakpoint. Only the last cacheable entry of each section
+// (tools, system messages, other messages) receives the actual marker;
+// earlier hints of the same section are coalesced into that section's
 // cached prefix. Other clients silently ignore the hint.
 type Message struct {
 	Role       string     `json:"role"`

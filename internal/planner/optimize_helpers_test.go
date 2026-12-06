@@ -53,10 +53,14 @@ func goalieConstraints(t *testing.T) Constraints {
 	return c
 }
 
+// testSeasonGames is the club games the test projections spread their
+// season totals over; not 82, so a divisor hard-coded anywhere shows.
+const testSeasonGames = 84
+
 var unitWeights = map[int]float64{statGoals: 1, statAssists: 1}
 
 // skaterProjection projects goals and assists per season; a season total
-// of NHLRegularSeasonGames is one per club game.
+// of testSeasonGames is one per club game.
 func skaterProjection(goals, assists float64) projection.PlayerProjection {
 	return projection.PlayerProjection{Kind: projection.PlayerKindSkater, Source: projection.SourceInternal,
 		Values: map[projection.Stat]projection.Estimate{
@@ -75,7 +79,7 @@ func goalieProjection(saves, shots, goalsAgainst, minutes float64) projection.Pl
 }
 
 // perGame is a season total worth n per club game.
-func perGame(n float64) float64 { return n * NHLRegularSeasonGames }
+func perGame(n float64) float64 { return n * testSeasonGames }
 
 // eveningGames gives every listed club a game at 17:00 PT on each day.
 func eveningGames(days []time.Time, teams ...int) []Game {
@@ -98,6 +102,7 @@ func optimizeInput(roster []RosterPlayer, games []Game, candidates []Candidate, 
 	return OptimizeInput{
 		Starts: StartsInput{From: day(12, 7), To: day(12, 10), Now: morning, Roster: roster, Games: games},
 		Budget: unlimited(), MaxAdds: 2, Candidates: candidates, Projections: projections, Weights: unitWeights,
+		SeasonGames: testSeasonGames,
 	}
 }
 

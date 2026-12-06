@@ -12,7 +12,7 @@ func (r *Report) plan(in inputs, req Request) error {
 	r.Budget, r.Schedule = in.week.Budget, in.week.Schedule
 	r.RankingSnapshot, r.Projection = in.read.Snapshot.ID, in.read.Snapshot.Projection
 	r.MaxAdds, r.CarryGames = req.MaxAdds, req.CarryGames
-	weights, notes, err := planner.PoolWeights(c, in.projections)
+	weights, notes, err := planner.PoolWeights(c, in.projections, in.seasonGames)
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func (r *Report) plan(in inputs, req Request) error {
 		constraints: c, maxAdds: req.MaxAdds,
 		input: planner.OptimizeInput{
 			Starts: in.week.Input, Budget: in.week.Budget, Candidates: in.candidates,
-			Projections: in.projections, Weights: weights, CarryGames: req.CarryGames,
+			Projections: in.projections, SeasonGames: in.seasonGames, Weights: weights, CarryGames: req.CarryGames,
 		},
 	})
 	if err != nil {

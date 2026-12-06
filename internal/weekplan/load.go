@@ -121,9 +121,12 @@ func splitIssues(issues []planner.RuleIssue) (other, blocking []planner.RuleIssu
 
 // inputs is everything loaded for one plan.
 type inputs struct {
-	week          planner.TeamWeek
-	read          draftrank.Read
-	projections   map[int]projection.PlayerProjection
+	week        planner.TeamWeek
+	read        draftrank.Read
+	projections map[int]projection.PlayerProjection
+	// seasonGames is the club games the projections' season totals spread
+	// over (projection.Config.SeasonGames of their snapshot).
+	seasonGames   float64
 	pool          map[int]sqlcdb.ListYahooLeaguePlayersWithNHLRow
 	poolFetchedAt time.Time
 	candidates    []planner.Candidate
@@ -186,6 +189,7 @@ func (in *inputs) loadRanking(ctx context.Context, s Service, req Request) ([]pr
 	if err != nil {
 		return nil, err
 	}
+	in.seasonGames = snapshot.Config.SeasonGames()
 	return snapshot.Players, nil
 }
 

@@ -215,8 +215,10 @@ func (a *Agent) DailyToolsFor(cfg PoolConfig) []llm.Tool {
 
 // DraftMessages assembles the [system, user] message pair for one
 // draft pick, with the system prompt of a pool with config cfg. The system message carries Cacheable=true so the
-// Anthropic translator places the cache_control marker on the trailing
-// cacheable tool (set on agentloop.Config.Tools when calling Run).
+// Anthropic translator places a cache_control marker on it, after the one
+// on the trailing cacheable tool (set on agentloop.Config.Tools when
+// calling Run): the tools prefix is shared across pools, the system prefix
+// per pool.
 //
 // The returned slice is freshly allocated; callers may extend it.
 func (a *Agent) DraftMessages(cfg PoolConfig, input DraftPromptInput) ([]llm.Message, error) {

@@ -25,7 +25,7 @@ const (
 	// week of club games, so a drop costs the dropped player's next week.
 	DefaultCarryGames = 3.5
 	// MaxCarryGames is a whole regular season of club games.
-	MaxCarryGames = planner.NHLRegularSeasonGames
+	MaxCarryGames = 82
 )
 
 // ErrNoProjection means the league has no draft ranking snapshot, so no
