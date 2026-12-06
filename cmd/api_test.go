@@ -256,6 +256,35 @@ func TestAPIRouterDoesNotServeDraftBoardClientTests(t *testing.T) {
 	}
 }
 
+// TestAPIRouterServesReplay requests the mounted replay page through the API
+// router, and keeps its Node tests unreachable.
+func TestAPIRouterServesReplay(t *testing.T) {
+	router := newTestAPIRouter()
+	for path, contentType := range map[string]string{
+		replayPath + "/":          "text/html",
+		replayPath + "/model.js":  "text/javascript",
+		replayPath + "/app.js":    "text/javascript",
+		replayPath + "/style.css": "text/css",
+	} {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, recorder.Code, path)
+		assert.Contains(t, recorder.Header().Get("Content-Type"), contentType, path)
+		assert.NotEmpty(t, recorder.Body.Bytes(), path)
+	}
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, replayPath+"/app_test.js", nil))
+	assert.Equal(t, http.StatusNotFound, recorder.Code)
+}
+
+// TestAPIRouterRedirectsReplayRoot keeps the ?game= query on the redirect.
+func TestAPIRouterRedirectsReplayRoot(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	newTestAPIRouter().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, replayPath+"?game=2024020033", nil))
+	assert.Equal(t, http.StatusMovedPermanently, recorder.Code)
+	assert.Equal(t, replayPath+"/?game=2024020033", recorder.Header().Get("Location"))
+}
+
 // Users belong to one instance, so the API refuses to start without one.
 func TestNewAppSessionsRequiresInstance(t *testing.T) {
 	viper.Reset()

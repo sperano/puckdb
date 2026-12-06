@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PuckDB game replay</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Game replay</h1>
+    <form id="game-form">
+      <label for="game-id">NHL game ID</label>
+      <input id="game-id" name="game" inputmode="numeric" autocomplete="off" placeholder="2024020033">
+      <button type="submit">Load</button>
+    </form>
+    <p id="status" role="status"></p>
+  </header>
+
+  <main id="replay" hidden>
+    <section id="scoreboard" aria-label="Scoreboard">
+      <span id="matchup"></span>
+      <strong id="score"></strong>
+      <span id="clock"></span>
+      <span id="game-meta"></span>
+    </section>
+
+    <section id="controls" aria-label="Playback">
+      <button id="previous-event" type="button" title="Previous event">◀</button>
+      <button id="play" type="button">Play</button>
+      <button id="next-event" type="button" title="Next event">▶</button>
+      <label for="speed">Speed</label>
+      <select id="speed">
+        <option value="1">1×</option>
+        <option value="5">5×</option>
+        <option value="10" selected>10×</option>
+        <option value="30">30×</option>
+      </select>
+      <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Game time">
+    </section>
+
+    <div id="layout">
+      <section id="rink-panel" aria-label="Rink">
+        <svg id="rink" viewBox="0 0 200 84" role="img" aria-label="Recorded event locations">
+          <rect class="ice" x="0.5" y="0.5" width="199" height="83" rx="28"></rect>
+          <line class="red" x1="100" y1="0.5" x2="100" y2="83.5"></line>
+          <line class="blue" x1="75" y1="0.5" x2="75" y2="83.5"></line>
+          <line class="blue" x1="125" y1="0.5" x2="125" y2="83.5"></line>
+          <line class="goal-line" x1="11" y1="5" x2="11" y2="79"></line>
+          <line class="goal-line" x1="189" y1="5" x2="189" y2="79"></line>
+          <circle class="faceoff" cx="100" cy="42" r="15"></circle>
+          <circle class="faceoff" cx="31" cy="20" r="15"></circle>
+          <circle class="faceoff" cx="31" cy="64" r="15"></circle>
+          <circle class="faceoff" cx="169" cy="20" r="15"></circle>
+          <circle class="faceoff" cx="169" cy="64" r="15"></circle>
+          <g id="markers"></g>
+        </svg>
+        <p class="note">Markers are where events were recorded; nothing is drawn between them.</p>
+        <fieldset id="filters">
+          <legend>Events</legend>
+        </fieldset>
+      </section>
+
+      <section id="ice-panel" aria-label="On ice">
+        <h2>On ice</h2>
+        <p id="on-ice-note" class="note"></p>
+        <div id="on-ice">
+          <div><h3 id="away-label">Away</h3><ul id="away-on-ice"></ul></div>
+          <div><h3 id="home-label">Home</h3><ul id="home-on-ice"></ul></div>
+        </div>
+        <section id="shootout-panel" hidden>
+          <h2>Shootout</h2>
+          <ol id="shootout"></ol>
+        </section>
+      </section>
+
+      <section id="events-panel" aria-label="Events">
+        <h2>Events</h2>
+        <ol id="events"></ol>
+      </section>
+    </div>
+
+    <section id="data-panel" aria-label="Data coverage">
+      <h2>Data</h2>
+      <ul id="coverage"></ul>
+      <ul id="gaps"></ul>
+    </section>
+  </main>
+
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

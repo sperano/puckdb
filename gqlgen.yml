@@ -65,3 +65,37 @@ models:
     model:
       - github.com/99designs/gqlgen/graphql.Int64
 
+
+  # Replay timeline: bound to the internal/replay types (replay.graphqls).
+  ReplayTimeline:
+    model: github.com/sperano/puckdb/internal/replay.Timeline
+  ReplayGame:
+    model: github.com/sperano/puckdb/internal/replay.Game
+  ReplayPeriod:
+    model: github.com/sperano/puckdb/internal/replay.Period
+  ReplayEvent:
+    model: github.com/sperano/puckdb/internal/replay.Event
+  ReplayLocation:
+    model: github.com/sperano/puckdb/internal/replay.Location
+  ReplaySituation:
+    model: github.com/sperano/puckdb/internal/replay.Situation
+  ReplayEventPlayer:
+    model: github.com/sperano/puckdb/internal/replay.Player
+  ReplayPenalty:
+    model: github.com/sperano/puckdb/internal/replay.Penalty
+  ReplayScore:
+    model: github.com/sperano/puckdb/internal/replay.Score
+  ReplayFinalScore:
+    model: github.com/sperano/puckdb/internal/replay.FinalScore
+  ReplaySegment:
+    model: github.com/sperano/puckdb/internal/replay.Segment
+  ReplayOnIce:
+    model: github.com/sperano/puckdb/internal/replay.OnIce
+  ReplayShootoutAttempt:
+    model: github.com/sperano/puckdb/internal/replay.Attempt
+  ReplayGap:
+    model: github.com/sperano/puckdb/internal/replay.Gap
+  ReplayIssue:
+    model: github.com/sperano/puckdb/internal/replay.Issue
+  ReplayCoverage:
+    model: github.com/sperano/puckdb/internal/replay.Coverage

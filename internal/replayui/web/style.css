@@ -1,0 +1,36 @@
+:root { --home: #1f6fb2; --away: #c0392b; --ink: #1d232a; --muted: #5d6770; --line: #d5dbe0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); background: #f5f7f9; }
+header, main { max-width: 1280px; margin: 0 auto; padding: 0.75rem 1rem; }
+header h1 { margin: 0 0 0.5rem; font-size: 1.4rem; }
+#game-form { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+#status { min-height: 1.2em; color: var(--muted); }
+#scoreboard { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; font-size: 1.1rem; }
+#score { font-size: 1.5rem; }
+#controls { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+#scrub { flex: 1; min-width: 10rem; }
+#layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 1rem; }
+@media (max-width: 900px) { #layout { grid-template-columns: 1fr; } }
+section h2 { font-size: 1.05rem; margin: 0.25rem 0; }
+#rink { width: 100%; height: auto; background: #fff; }
+#rink .ice { fill: #fbfdff; stroke: var(--ink); stroke-width: 0.6; }
+#rink .red { stroke: #d33; stroke-width: 0.8; }
+#rink .blue { stroke: #36c; stroke-width: 0.8; }
+#rink .goal-line { stroke: #d33; stroke-width: 0.3; }
+#rink .faceoff { fill: none; stroke: #d33; stroke-width: 0.3; }
+.marker { stroke: #fff; stroke-width: 0.4; opacity: 0.75; }
+.marker.home { fill: var(--home); }
+.marker.away { fill: var(--away); }
+.marker.latest { opacity: 1; stroke: var(--ink); stroke-width: 0.6; }
+.marker.goal { stroke: #f1c40f; stroke-width: 0.8; }
+#filters { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; border: 1px solid var(--line); }
+.note { color: var(--muted); font-size: 0.85rem; }
+#on-ice { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+#on-ice ul, #events, #shootout { padding-left: 1.2rem; margin: 0.25rem 0; }
+#on-ice .goalie { font-weight: 600; }
+#events { list-style: none; padding: 0; max-height: 34rem; overflow-y: auto; }
+.event { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.event.goal { font-weight: 600; }
+.seek { font-variant-numeric: tabular-nums; }
+.tag { color: var(--muted); font-style: italic; }
+#data-panel ul { margin: 0.25rem 0; }

@@ -128,7 +128,7 @@ The OAuth token is stored in Redis. `./puckdb yahoo signout` removes it.
 
 ## Interfaces
 
-### GraphQL and draft board
+### GraphQL, draft board and replay
 
 The API serves:
 
@@ -137,6 +137,7 @@ The API serves:
 | `/graphql/` | Interactive GraphQL console |
 | `/graphql/query` | GraphQL POST endpoint |
 | `/draft/` | Live fantasy-draft board |
+| `/replay/?game=<id>` | Rink replay of one game |
 | `/metrics` | API Prometheus metrics |
 
 Run `./puckdb api --help` for authentication, TLS, draft, and server settings.

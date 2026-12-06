@@ -15,6 +15,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/introspection"
 	"github.com/sperano/puckdb/internal/graph/model"
+	"github.com/sperano/puckdb/internal/replay"
 	gqlparser "github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -31,6 +32,10 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 type ResolverRoot interface {
 	Mutation() MutationResolver
 	Query() QueryResolver
+	ReplayEvent() ReplayEventResolver
+	ReplayGap() ReplayGapResolver
+	ReplayIssue() ReplayIssueResolver
+	ReplayPeriod() ReplayPeriodResolver
 	SimPool() SimPoolResolver
 }
 
@@ -1237,6 +1242,7 @@ type ComplexityRoot struct {
 		RefreshDraftRankingsResult     func(childComplexity int) int
 		RefreshNewsProgress            func(childComplexity int) int
 		RefreshNewsResult              func(childComplexity int) int
+		ReplayTimeline                 func(childComplexity int, gameID int64) int
 		SearchPlayers                  func(childComplexity int, query string) int
 		Season                         func(childComplexity int, id int) int
 		Seasons                        func(childComplexity int) int
@@ -1252,6 +1258,148 @@ type ComplexityRoot struct {
 		Team                           func(childComplexity int, season int, teamID int64) int
 		Teams                          func(childComplexity int, season int) int
 		YahooTokenStatus               func(childComplexity int) int
+	}
+
+	ReplayCoverage struct {
+		Events          func(childComplexity int) int
+		GoalHighlights  func(childComplexity int) int
+		Goals           func(childComplexity int) int
+		LocatableEvents func(childComplexity int) int
+		LocatedEvents   func(childComplexity int) int
+		OnIceSeconds    func(childComplexity int) int
+		Shifts          func(childComplexity int) int
+		TimedSeconds    func(childComplexity int) int
+	}
+
+	ReplayEvent struct {
+		Clock        func(childComplexity int) int
+		EventID      func(childComplexity int) int
+		GameSecond   func(childComplexity int) int
+		Highlight    func(childComplexity int) int
+		HighlightURL func(childComplexity int) int
+		Location     func(childComplexity int) int
+		Penalty      func(childComplexity int) int
+		Period       func(childComplexity int) int
+		PeriodType   func(childComplexity int) int
+		Players      func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		Score        func(childComplexity int) int
+		Segment      func(childComplexity int) int
+		Seq          func(childComplexity int) int
+		ShotType     func(childComplexity int) int
+		Situation    func(childComplexity int) int
+		TeamID       func(childComplexity int) int
+		Type         func(childComplexity int) int
+	}
+
+	ReplayEventPlayer struct {
+		PlayerID func(childComplexity int) int
+		Role     func(childComplexity int) int
+	}
+
+	ReplayFinalScore struct {
+		Derived  func(childComplexity int) int
+		Matches  func(childComplexity int) int
+		Recorded func(childComplexity int) int
+		Shootout func(childComplexity int) int
+	}
+
+	ReplayGame struct {
+		AwayScore  func(childComplexity int) int
+		AwayTeamID func(childComplexity int) int
+		Date       func(childComplexity int) int
+		GameType   func(childComplexity int) int
+		HomeScore  func(childComplexity int) int
+		HomeTeamID func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Season     func(childComplexity int) int
+		State      func(childComplexity int) int
+	}
+
+	ReplayGap struct {
+		End    func(childComplexity int) int
+		Kind   func(childComplexity int) int
+		Period func(childComplexity int) int
+		Start  func(childComplexity int) int
+		TeamID func(childComplexity int) int
+	}
+
+	ReplayIssue struct {
+		Detail   func(childComplexity int) int
+		EventID  func(childComplexity int) int
+		Kind     func(childComplexity int) int
+		Period   func(childComplexity int) int
+		PlayerID func(childComplexity int) int
+		TeamID   func(childComplexity int) int
+	}
+
+	ReplayLocation struct {
+		X    func(childComplexity int) int
+		Y    func(childComplexity int) int
+		Zone func(childComplexity int) int
+	}
+
+	ReplayOnIce struct {
+		Goalies func(childComplexity int) int
+		Skaters func(childComplexity int) int
+	}
+
+	ReplayPenalty struct {
+		DescKey  func(childComplexity int) int
+		Minutes  func(childComplexity int) int
+		TypeCode func(childComplexity int) int
+	}
+
+	ReplayPeriod struct {
+		End        func(childComplexity int) int
+		Length     func(childComplexity int) int
+		Number     func(childComplexity int) int
+		ShiftChart func(childComplexity int) int
+		Start      func(childComplexity int) int
+		Type       func(childComplexity int) int
+	}
+
+	ReplayScore struct {
+		Away func(childComplexity int) int
+		Home func(childComplexity int) int
+	}
+
+	ReplaySegment struct {
+		Away   func(childComplexity int) int
+		End    func(childComplexity int) int
+		Home   func(childComplexity int) int
+		Period func(childComplexity int) int
+		Start  func(childComplexity int) int
+	}
+
+	ReplayShootoutAttempt struct {
+		GameWinner func(childComplexity int) int
+		Goal       func(childComplexity int) int
+		PlayerID   func(childComplexity int) int
+		Sequence   func(childComplexity int) int
+		ShotType   func(childComplexity int) int
+		TeamID     func(childComplexity int) int
+	}
+
+	ReplaySituation struct {
+		AwayGoalie  func(childComplexity int) int
+		AwaySkaters func(childComplexity int) int
+		Code        func(childComplexity int) int
+		HomeGoalie  func(childComplexity int) int
+		HomeSkaters func(childComplexity int) int
+	}
+
+	ReplayTimeline struct {
+		Coverage func(childComplexity int) int
+		Duration func(childComplexity int) int
+		Events   func(childComplexity int) int
+		Final    func(childComplexity int) int
+		Game     func(childComplexity int) int
+		Gaps     func(childComplexity int) int
+		Issues   func(childComplexity int) int
+		Periods  func(childComplexity int) int
+		Segments func(childComplexity int) int
+		Shootout func(childComplexity int) int
 	}
 
 	Season struct {
@@ -1579,6 +1727,7 @@ type QueryResolver interface {
 	MauriceReportingOverview(ctx context.Context, filter model.MauriceReportingConversationFilter) (*model.MauriceReportingOverview, error)
 	MauriceReportingUserActivity(ctx context.Context, filter model.MauriceReportingConversationFilter, limit *int, cursor *string) (*model.MauriceReportingUserActivityPage, error)
 	MauriceTeamChoices(ctx context.Context) (*model.MauriceTeamChoices, error)
+	ReplayTimeline(ctx context.Context, gameID int64) (*replay.Timeline, error)
 	SimPool(ctx context.Context, id int) (*model.SimPool, error)
 	SimPools(ctx context.Context) ([]*model.SimPool, error)
 	SimTransactions(ctx context.Context, poolID int, agentID *int, date *string, limit *int) ([]*model.SimTransaction, error)
@@ -1586,6 +1735,20 @@ type QueryResolver interface {
 	SimPoolProgress(ctx context.Context, poolID int) (*model.ProgressReport, error)
 	SimTurnFeed(ctx context.Context, poolID *int, afterID *int, limit *int) (*model.SimTurnFeedPage, error)
 	SimDraftPicks(ctx context.Context, poolID int) ([]*model.SimDraftPick, error)
+}
+type ReplayEventResolver interface {
+	PeriodType(ctx context.Context, obj *replay.Event) (string, error)
+
+	Highlight(ctx context.Context, obj *replay.Event) (string, error)
+}
+type ReplayGapResolver interface {
+	Kind(ctx context.Context, obj *replay.Gap) (string, error)
+}
+type ReplayIssueResolver interface {
+	Kind(ctx context.Context, obj *replay.Issue) (string, error)
+}
+type ReplayPeriodResolver interface {
+	Type(ctx context.Context, obj *replay.Period) (string, error)
 }
 type SimPoolResolver interface {
 	Agents(ctx context.Context, obj *model.SimPool) ([]*model.SimAgent, error)
@@ -7403,6 +7566,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.RefreshNewsResult(childComplexity), true
+	case "Query.replayTimeline":
+		if e.ComplexityRoot.Query.ReplayTimeline == nil {
+			break
+		}
+
+		args, err := ec.field_Query_replayTimeline_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ReplayTimeline(childComplexity, args["gameId"].(int64)), true
 	case "Query.searchPlayers":
 		if e.ComplexityRoot.Query.SearchPlayers == nil {
 			break
@@ -7553,6 +7727,586 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.YahooTokenStatus(childComplexity), true
+
+	case "ReplayCoverage.events":
+		if e.ComplexityRoot.ReplayCoverage.Events == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.Events(childComplexity), true
+	case "ReplayCoverage.goalHighlights":
+		if e.ComplexityRoot.ReplayCoverage.GoalHighlights == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.GoalHighlights(childComplexity), true
+	case "ReplayCoverage.goals":
+		if e.ComplexityRoot.ReplayCoverage.Goals == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.Goals(childComplexity), true
+	case "ReplayCoverage.locatableEvents":
+		if e.ComplexityRoot.ReplayCoverage.LocatableEvents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.LocatableEvents(childComplexity), true
+	case "ReplayCoverage.locatedEvents":
+		if e.ComplexityRoot.ReplayCoverage.LocatedEvents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.LocatedEvents(childComplexity), true
+	case "ReplayCoverage.onIceSeconds":
+		if e.ComplexityRoot.ReplayCoverage.OnIceSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.OnIceSeconds(childComplexity), true
+	case "ReplayCoverage.shifts":
+		if e.ComplexityRoot.ReplayCoverage.Shifts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.Shifts(childComplexity), true
+	case "ReplayCoverage.timedSeconds":
+		if e.ComplexityRoot.ReplayCoverage.TimedSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayCoverage.TimedSeconds(childComplexity), true
+
+	case "ReplayEvent.clock":
+		if e.ComplexityRoot.ReplayEvent.Clock == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Clock(childComplexity), true
+	case "ReplayEvent.eventId":
+		if e.ComplexityRoot.ReplayEvent.EventID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.EventID(childComplexity), true
+	case "ReplayEvent.gameSecond":
+		if e.ComplexityRoot.ReplayEvent.GameSecond == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.GameSecond(childComplexity), true
+	case "ReplayEvent.highlight":
+		if e.ComplexityRoot.ReplayEvent.Highlight == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Highlight(childComplexity), true
+	case "ReplayEvent.highlightUrl":
+		if e.ComplexityRoot.ReplayEvent.HighlightURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.HighlightURL(childComplexity), true
+	case "ReplayEvent.location":
+		if e.ComplexityRoot.ReplayEvent.Location == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Location(childComplexity), true
+	case "ReplayEvent.penalty":
+		if e.ComplexityRoot.ReplayEvent.Penalty == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Penalty(childComplexity), true
+	case "ReplayEvent.period":
+		if e.ComplexityRoot.ReplayEvent.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Period(childComplexity), true
+	case "ReplayEvent.periodType":
+		if e.ComplexityRoot.ReplayEvent.PeriodType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.PeriodType(childComplexity), true
+	case "ReplayEvent.players":
+		if e.ComplexityRoot.ReplayEvent.Players == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Players(childComplexity), true
+	case "ReplayEvent.reason":
+		if e.ComplexityRoot.ReplayEvent.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Reason(childComplexity), true
+	case "ReplayEvent.score":
+		if e.ComplexityRoot.ReplayEvent.Score == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Score(childComplexity), true
+	case "ReplayEvent.segment":
+		if e.ComplexityRoot.ReplayEvent.Segment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Segment(childComplexity), true
+	case "ReplayEvent.seq":
+		if e.ComplexityRoot.ReplayEvent.Seq == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Seq(childComplexity), true
+	case "ReplayEvent.shotType":
+		if e.ComplexityRoot.ReplayEvent.ShotType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.ShotType(childComplexity), true
+	case "ReplayEvent.situation":
+		if e.ComplexityRoot.ReplayEvent.Situation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Situation(childComplexity), true
+	case "ReplayEvent.teamId":
+		if e.ComplexityRoot.ReplayEvent.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.TeamID(childComplexity), true
+	case "ReplayEvent.type":
+		if e.ComplexityRoot.ReplayEvent.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEvent.Type(childComplexity), true
+
+	case "ReplayEventPlayer.playerId":
+		if e.ComplexityRoot.ReplayEventPlayer.PlayerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEventPlayer.PlayerID(childComplexity), true
+	case "ReplayEventPlayer.role":
+		if e.ComplexityRoot.ReplayEventPlayer.Role == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayEventPlayer.Role(childComplexity), true
+
+	case "ReplayFinalScore.derived":
+		if e.ComplexityRoot.ReplayFinalScore.Derived == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFinalScore.Derived(childComplexity), true
+	case "ReplayFinalScore.matches":
+		if e.ComplexityRoot.ReplayFinalScore.Matches == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFinalScore.Matches(childComplexity), true
+	case "ReplayFinalScore.recorded":
+		if e.ComplexityRoot.ReplayFinalScore.Recorded == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFinalScore.Recorded(childComplexity), true
+	case "ReplayFinalScore.shootout":
+		if e.ComplexityRoot.ReplayFinalScore.Shootout == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayFinalScore.Shootout(childComplexity), true
+
+	case "ReplayGame.awayScore":
+		if e.ComplexityRoot.ReplayGame.AwayScore == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.AwayScore(childComplexity), true
+	case "ReplayGame.awayTeamId":
+		if e.ComplexityRoot.ReplayGame.AwayTeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.AwayTeamID(childComplexity), true
+	case "ReplayGame.date":
+		if e.ComplexityRoot.ReplayGame.Date == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.Date(childComplexity), true
+	case "ReplayGame.gameType":
+		if e.ComplexityRoot.ReplayGame.GameType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.GameType(childComplexity), true
+	case "ReplayGame.homeScore":
+		if e.ComplexityRoot.ReplayGame.HomeScore == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.HomeScore(childComplexity), true
+	case "ReplayGame.homeTeamId":
+		if e.ComplexityRoot.ReplayGame.HomeTeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.HomeTeamID(childComplexity), true
+	case "ReplayGame.id":
+		if e.ComplexityRoot.ReplayGame.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.ID(childComplexity), true
+	case "ReplayGame.season":
+		if e.ComplexityRoot.ReplayGame.Season == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.Season(childComplexity), true
+	case "ReplayGame.state":
+		if e.ComplexityRoot.ReplayGame.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGame.State(childComplexity), true
+
+	case "ReplayGap.end":
+		if e.ComplexityRoot.ReplayGap.End == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGap.End(childComplexity), true
+	case "ReplayGap.kind":
+		if e.ComplexityRoot.ReplayGap.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGap.Kind(childComplexity), true
+	case "ReplayGap.period":
+		if e.ComplexityRoot.ReplayGap.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGap.Period(childComplexity), true
+	case "ReplayGap.start":
+		if e.ComplexityRoot.ReplayGap.Start == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGap.Start(childComplexity), true
+	case "ReplayGap.teamId":
+		if e.ComplexityRoot.ReplayGap.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayGap.TeamID(childComplexity), true
+
+	case "ReplayIssue.detail":
+		if e.ComplexityRoot.ReplayIssue.Detail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayIssue.Detail(childComplexity), true
+	case "ReplayIssue.eventId":
+		if e.ComplexityRoot.ReplayIssue.EventID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayIssue.EventID(childComplexity), true
+	case "ReplayIssue.kind":
+		if e.ComplexityRoot.ReplayIssue.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayIssue.Kind(childComplexity), true
+	case "ReplayIssue.period":
+		if e.ComplexityRoot.ReplayIssue.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayIssue.Period(childComplexity), true
+	case "ReplayIssue.playerId":
+		if e.ComplexityRoot.ReplayIssue.PlayerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayIssue.PlayerID(childComplexity), true
+	case "ReplayIssue.teamId":
+		if e.ComplexityRoot.ReplayIssue.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayIssue.TeamID(childComplexity), true
+
+	case "ReplayLocation.x":
+		if e.ComplexityRoot.ReplayLocation.X == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayLocation.X(childComplexity), true
+	case "ReplayLocation.y":
+		if e.ComplexityRoot.ReplayLocation.Y == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayLocation.Y(childComplexity), true
+	case "ReplayLocation.zone":
+		if e.ComplexityRoot.ReplayLocation.Zone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayLocation.Zone(childComplexity), true
+
+	case "ReplayOnIce.goalies":
+		if e.ComplexityRoot.ReplayOnIce.Goalies == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayOnIce.Goalies(childComplexity), true
+	case "ReplayOnIce.skaters":
+		if e.ComplexityRoot.ReplayOnIce.Skaters == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayOnIce.Skaters(childComplexity), true
+
+	case "ReplayPenalty.descKey":
+		if e.ComplexityRoot.ReplayPenalty.DescKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPenalty.DescKey(childComplexity), true
+	case "ReplayPenalty.minutes":
+		if e.ComplexityRoot.ReplayPenalty.Minutes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPenalty.Minutes(childComplexity), true
+	case "ReplayPenalty.typeCode":
+		if e.ComplexityRoot.ReplayPenalty.TypeCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPenalty.TypeCode(childComplexity), true
+
+	case "ReplayPeriod.end":
+		if e.ComplexityRoot.ReplayPeriod.End == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPeriod.End(childComplexity), true
+	case "ReplayPeriod.length":
+		if e.ComplexityRoot.ReplayPeriod.Length == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPeriod.Length(childComplexity), true
+	case "ReplayPeriod.number":
+		if e.ComplexityRoot.ReplayPeriod.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPeriod.Number(childComplexity), true
+	case "ReplayPeriod.shiftChart":
+		if e.ComplexityRoot.ReplayPeriod.ShiftChart == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPeriod.ShiftChart(childComplexity), true
+	case "ReplayPeriod.start":
+		if e.ComplexityRoot.ReplayPeriod.Start == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPeriod.Start(childComplexity), true
+	case "ReplayPeriod.type":
+		if e.ComplexityRoot.ReplayPeriod.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayPeriod.Type(childComplexity), true
+
+	case "ReplayScore.away":
+		if e.ComplexityRoot.ReplayScore.Away == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayScore.Away(childComplexity), true
+	case "ReplayScore.home":
+		if e.ComplexityRoot.ReplayScore.Home == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayScore.Home(childComplexity), true
+
+	case "ReplaySegment.away":
+		if e.ComplexityRoot.ReplaySegment.Away == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySegment.Away(childComplexity), true
+	case "ReplaySegment.end":
+		if e.ComplexityRoot.ReplaySegment.End == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySegment.End(childComplexity), true
+	case "ReplaySegment.home":
+		if e.ComplexityRoot.ReplaySegment.Home == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySegment.Home(childComplexity), true
+	case "ReplaySegment.period":
+		if e.ComplexityRoot.ReplaySegment.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySegment.Period(childComplexity), true
+	case "ReplaySegment.start":
+		if e.ComplexityRoot.ReplaySegment.Start == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySegment.Start(childComplexity), true
+
+	case "ReplayShootoutAttempt.gameWinner":
+		if e.ComplexityRoot.ReplayShootoutAttempt.GameWinner == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayShootoutAttempt.GameWinner(childComplexity), true
+	case "ReplayShootoutAttempt.goal":
+		if e.ComplexityRoot.ReplayShootoutAttempt.Goal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayShootoutAttempt.Goal(childComplexity), true
+	case "ReplayShootoutAttempt.playerId":
+		if e.ComplexityRoot.ReplayShootoutAttempt.PlayerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayShootoutAttempt.PlayerID(childComplexity), true
+	case "ReplayShootoutAttempt.sequence":
+		if e.ComplexityRoot.ReplayShootoutAttempt.Sequence == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayShootoutAttempt.Sequence(childComplexity), true
+	case "ReplayShootoutAttempt.shotType":
+		if e.ComplexityRoot.ReplayShootoutAttempt.ShotType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayShootoutAttempt.ShotType(childComplexity), true
+	case "ReplayShootoutAttempt.teamId":
+		if e.ComplexityRoot.ReplayShootoutAttempt.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayShootoutAttempt.TeamID(childComplexity), true
+
+	case "ReplaySituation.awayGoalie":
+		if e.ComplexityRoot.ReplaySituation.AwayGoalie == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySituation.AwayGoalie(childComplexity), true
+	case "ReplaySituation.awaySkaters":
+		if e.ComplexityRoot.ReplaySituation.AwaySkaters == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySituation.AwaySkaters(childComplexity), true
+	case "ReplaySituation.code":
+		if e.ComplexityRoot.ReplaySituation.Code == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySituation.Code(childComplexity), true
+	case "ReplaySituation.homeGoalie":
+		if e.ComplexityRoot.ReplaySituation.HomeGoalie == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySituation.HomeGoalie(childComplexity), true
+	case "ReplaySituation.homeSkaters":
+		if e.ComplexityRoot.ReplaySituation.HomeSkaters == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplaySituation.HomeSkaters(childComplexity), true
+
+	case "ReplayTimeline.coverage":
+		if e.ComplexityRoot.ReplayTimeline.Coverage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Coverage(childComplexity), true
+	case "ReplayTimeline.duration":
+		if e.ComplexityRoot.ReplayTimeline.Duration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Duration(childComplexity), true
+	case "ReplayTimeline.events":
+		if e.ComplexityRoot.ReplayTimeline.Events == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Events(childComplexity), true
+	case "ReplayTimeline.final":
+		if e.ComplexityRoot.ReplayTimeline.Final == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Final(childComplexity), true
+	case "ReplayTimeline.game":
+		if e.ComplexityRoot.ReplayTimeline.Game == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Game(childComplexity), true
+	case "ReplayTimeline.gaps":
+		if e.ComplexityRoot.ReplayTimeline.Gaps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Gaps(childComplexity), true
+	case "ReplayTimeline.issues":
+		if e.ComplexityRoot.ReplayTimeline.Issues == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Issues(childComplexity), true
+	case "ReplayTimeline.periods":
+		if e.ComplexityRoot.ReplayTimeline.Periods == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Periods(childComplexity), true
+	case "ReplayTimeline.segments":
+		if e.ComplexityRoot.ReplayTimeline.Segments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Segments(childComplexity), true
+	case "ReplayTimeline.shootout":
+		if e.ComplexityRoot.ReplayTimeline.Shootout == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReplayTimeline.Shootout(childComplexity), true
 
 	case "Season.id":
 		if e.ComplexityRoot.Season.ID == nil {
@@ -10383,6 +11137,183 @@ extend type Mutation {
 	resetInstanceTeamOffers(instance: String!): Int! @admin
 }
 `, BuiltIn: false},
+	{Name: "../replay.graphqls", Input: `# One game's normalized replay timeline (internal/replay), for the /replay/
+# rink playback. The types are bound to the internal/replay Go types
+# (gqlgen.yml), so the fields mean what the package documents; see wiki
+# puckdb/replay-timeline.md.
+
+"""One game's replay timeline: every time is inside its period's [0, end] bounds; gameSecond runs from 0 at the opening faceoff to duration at the end of the last timed period, where the untimed shootout sits."""
+type ReplayTimeline {
+	game: ReplayGame!
+	periods: [ReplayPeriod!]!
+	"""Seconds of play of the timed periods."""
+	duration: Int!
+	events: [ReplayEvent!]!
+	segments: [ReplaySegment!]!
+	shootout: [ReplayShootoutAttempt!]!
+	final: ReplayFinalScore!
+	gaps: [ReplayGap!]!
+	issues: [ReplayIssue!]!
+	coverage: ReplayCoverage!
+}
+
+"""The stored game header the timeline was built from."""
+type ReplayGame {
+	id: Int64!
+	season: Int!
+	gameType: String!
+	"""YYYY-MM-DD."""
+	date: String!
+	"""FUT, LIVE, FINAL, OFF, ..."""
+	state: String!
+	homeTeamId: Int64!
+	awayTeamId: Int64!
+	homeScore: Int!
+	awayScore: Int!
+}
+
+"""One period. start is its offset in game seconds, end its last second of play (an overtime decided by a goal ends at the goal), length its nominal length; a shootout has end and length 0."""
+type ReplayPeriod {
+	number: Int!
+	"""REG, OT or SO."""
+	type: String!
+	start: Int!
+	end: Int!
+	length: Int!
+	shiftChart: Boolean!
+}
+
+"""One play-by-play event in the timeline's total order."""
+type ReplayEvent {
+	seq: Int!
+	eventId: Int64!
+	period: Int!
+	periodType: String!
+	"""Seconds elapsed in the period; 0 in a shootout."""
+	clock: Int!
+	gameSecond: Int!
+	"""The feed's type key (goal, shot-on-goal, hit, faceoff, penalty, ...)."""
+	type: String!
+	"""The event owner's club."""
+	teamId: Int64
+	"""The recorded coordinate, never interpolated; null when none was recorded."""
+	location: ReplayLocation
+	situation: ReplaySituation
+	players: [ReplayEventPlayer!]!
+	"""Score after the event, from timed goals; a shootout goal leaves it."""
+	score: ReplayScore!
+	"""Empty when none."""
+	shotType: String!
+	penalty: ReplayPenalty
+	"""Empty when none."""
+	reason: String!
+	"""not_applicable (not a goal), available or unavailable."""
+	highlight: String!
+	"""Empty when none."""
+	highlightUrl: String!
+	"""Index into segments of the players on ice, or -1 when none covers the event."""
+	segment: Int!
+}
+
+"""A recorded coordinate in feet from center ice: x in [-100, 100], y in [-42, 42]."""
+type ReplayLocation {
+	x: Int!
+	y: Int!
+	"""Empty when none."""
+	zone: String!
+}
+
+"""A decoded situation code."""
+type ReplaySituation {
+	code: Int!
+	awayGoalie: Int!
+	awaySkaters: Int!
+	homeSkaters: Int!
+	homeGoalie: Int!
+}
+
+type ReplayEventPlayer {
+	playerId: Int64!
+	role: String!
+}
+
+type ReplayPenalty {
+	typeCode: String!
+	descKey: String!
+	minutes: Int!
+}
+
+type ReplayScore {
+	home: Int!
+	away: Int!
+}
+
+"""The result the timeline derives (timed goals plus the shootout winner) against the stored score; derived is null without play by play."""
+type ReplayFinalScore {
+	derived: ReplayScore
+	recorded: ReplayScore!
+	shootout: ReplayScore!
+	matches: Boolean!
+}
+
+"""A stretch [start, end) of one period during which nobody went on or off the ice in the shift chart."""
+type ReplaySegment {
+	period: Int!
+	start: Int!
+	end: Int!
+	home: ReplayOnIce!
+	away: ReplayOnIce!
+}
+
+type ReplayOnIce {
+	skaters: [Int64!]!
+	goalies: [Int64!]!
+}
+
+type ReplayShootoutAttempt {
+	sequence: Int!
+	playerId: Int64!
+	teamId: Int64!
+	shotType: String!
+	goal: Boolean!
+	gameWinner: Boolean!
+}
+
+"""A stretch of a period with no data of one kind: no_play_by_play, no_shift_chart, club_off_ice (teamId set)."""
+type ReplayGap {
+	kind: String!
+	period: Int!
+	start: Int!
+	end: Int!
+	teamId: Int64
+}
+
+"""One data problem the timeline worked around; zero fields do not apply."""
+type ReplayIssue {
+	kind: String!
+	period: Int!
+	eventId: Int64!
+	playerId: Int64!
+	teamId: Int64!
+	detail: String!
+}
+
+type ReplayCoverage {
+	events: Int!
+	locatableEvents: Int!
+	locatedEvents: Int!
+	goals: Int!
+	goalHighlights: Int!
+	shifts: Int!
+	timedSeconds: Int!
+	onIceSeconds: Int!
+}
+
+extend type Query {
+	"""One game's replay timeline; null for an unknown game. Fails for a game above the timeline's row bounds."""
+	replayTimeline(gameId: Int64!): ReplayTimeline
+}
+`, BuiltIn: false},
 	{Name: "../schema.graphqls", Input: `# GraphQL schema example
 #
 # https://gqlgen.com/getting-started/
@@ -13199,6 +14130,290 @@ func (ec *executionContext) childFields_ProgressReport(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type ProgressReport", field.Name)
 }
 
+func (ec *executionContext) childFields_ReplayCoverage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "events":
+		return ec.fieldContext_ReplayCoverage_events(ctx, field)
+	case "locatableEvents":
+		return ec.fieldContext_ReplayCoverage_locatableEvents(ctx, field)
+	case "locatedEvents":
+		return ec.fieldContext_ReplayCoverage_locatedEvents(ctx, field)
+	case "goals":
+		return ec.fieldContext_ReplayCoverage_goals(ctx, field)
+	case "goalHighlights":
+		return ec.fieldContext_ReplayCoverage_goalHighlights(ctx, field)
+	case "shifts":
+		return ec.fieldContext_ReplayCoverage_shifts(ctx, field)
+	case "timedSeconds":
+		return ec.fieldContext_ReplayCoverage_timedSeconds(ctx, field)
+	case "onIceSeconds":
+		return ec.fieldContext_ReplayCoverage_onIceSeconds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayCoverage", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "seq":
+		return ec.fieldContext_ReplayEvent_seq(ctx, field)
+	case "eventId":
+		return ec.fieldContext_ReplayEvent_eventId(ctx, field)
+	case "period":
+		return ec.fieldContext_ReplayEvent_period(ctx, field)
+	case "periodType":
+		return ec.fieldContext_ReplayEvent_periodType(ctx, field)
+	case "clock":
+		return ec.fieldContext_ReplayEvent_clock(ctx, field)
+	case "gameSecond":
+		return ec.fieldContext_ReplayEvent_gameSecond(ctx, field)
+	case "type":
+		return ec.fieldContext_ReplayEvent_type(ctx, field)
+	case "teamId":
+		return ec.fieldContext_ReplayEvent_teamId(ctx, field)
+	case "location":
+		return ec.fieldContext_ReplayEvent_location(ctx, field)
+	case "situation":
+		return ec.fieldContext_ReplayEvent_situation(ctx, field)
+	case "players":
+		return ec.fieldContext_ReplayEvent_players(ctx, field)
+	case "score":
+		return ec.fieldContext_ReplayEvent_score(ctx, field)
+	case "shotType":
+		return ec.fieldContext_ReplayEvent_shotType(ctx, field)
+	case "penalty":
+		return ec.fieldContext_ReplayEvent_penalty(ctx, field)
+	case "reason":
+		return ec.fieldContext_ReplayEvent_reason(ctx, field)
+	case "highlight":
+		return ec.fieldContext_ReplayEvent_highlight(ctx, field)
+	case "highlightUrl":
+		return ec.fieldContext_ReplayEvent_highlightUrl(ctx, field)
+	case "segment":
+		return ec.fieldContext_ReplayEvent_segment(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayEvent", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayEventPlayer(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "playerId":
+		return ec.fieldContext_ReplayEventPlayer_playerId(ctx, field)
+	case "role":
+		return ec.fieldContext_ReplayEventPlayer_role(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayEventPlayer", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayFinalScore(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "derived":
+		return ec.fieldContext_ReplayFinalScore_derived(ctx, field)
+	case "recorded":
+		return ec.fieldContext_ReplayFinalScore_recorded(ctx, field)
+	case "shootout":
+		return ec.fieldContext_ReplayFinalScore_shootout(ctx, field)
+	case "matches":
+		return ec.fieldContext_ReplayFinalScore_matches(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayFinalScore", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayGame(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ReplayGame_id(ctx, field)
+	case "season":
+		return ec.fieldContext_ReplayGame_season(ctx, field)
+	case "gameType":
+		return ec.fieldContext_ReplayGame_gameType(ctx, field)
+	case "date":
+		return ec.fieldContext_ReplayGame_date(ctx, field)
+	case "state":
+		return ec.fieldContext_ReplayGame_state(ctx, field)
+	case "homeTeamId":
+		return ec.fieldContext_ReplayGame_homeTeamId(ctx, field)
+	case "awayTeamId":
+		return ec.fieldContext_ReplayGame_awayTeamId(ctx, field)
+	case "homeScore":
+		return ec.fieldContext_ReplayGame_homeScore(ctx, field)
+	case "awayScore":
+		return ec.fieldContext_ReplayGame_awayScore(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayGame", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayGap(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_ReplayGap_kind(ctx, field)
+	case "period":
+		return ec.fieldContext_ReplayGap_period(ctx, field)
+	case "start":
+		return ec.fieldContext_ReplayGap_start(ctx, field)
+	case "end":
+		return ec.fieldContext_ReplayGap_end(ctx, field)
+	case "teamId":
+		return ec.fieldContext_ReplayGap_teamId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayGap", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayIssue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_ReplayIssue_kind(ctx, field)
+	case "period":
+		return ec.fieldContext_ReplayIssue_period(ctx, field)
+	case "eventId":
+		return ec.fieldContext_ReplayIssue_eventId(ctx, field)
+	case "playerId":
+		return ec.fieldContext_ReplayIssue_playerId(ctx, field)
+	case "teamId":
+		return ec.fieldContext_ReplayIssue_teamId(ctx, field)
+	case "detail":
+		return ec.fieldContext_ReplayIssue_detail(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayIssue", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayLocation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "x":
+		return ec.fieldContext_ReplayLocation_x(ctx, field)
+	case "y":
+		return ec.fieldContext_ReplayLocation_y(ctx, field)
+	case "zone":
+		return ec.fieldContext_ReplayLocation_zone(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayLocation", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayOnIce(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "skaters":
+		return ec.fieldContext_ReplayOnIce_skaters(ctx, field)
+	case "goalies":
+		return ec.fieldContext_ReplayOnIce_goalies(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayOnIce", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayPenalty(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "typeCode":
+		return ec.fieldContext_ReplayPenalty_typeCode(ctx, field)
+	case "descKey":
+		return ec.fieldContext_ReplayPenalty_descKey(ctx, field)
+	case "minutes":
+		return ec.fieldContext_ReplayPenalty_minutes(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayPenalty", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayPeriod(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_ReplayPeriod_number(ctx, field)
+	case "type":
+		return ec.fieldContext_ReplayPeriod_type(ctx, field)
+	case "start":
+		return ec.fieldContext_ReplayPeriod_start(ctx, field)
+	case "end":
+		return ec.fieldContext_ReplayPeriod_end(ctx, field)
+	case "length":
+		return ec.fieldContext_ReplayPeriod_length(ctx, field)
+	case "shiftChart":
+		return ec.fieldContext_ReplayPeriod_shiftChart(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayPeriod", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayScore(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "home":
+		return ec.fieldContext_ReplayScore_home(ctx, field)
+	case "away":
+		return ec.fieldContext_ReplayScore_away(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayScore", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplaySegment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "period":
+		return ec.fieldContext_ReplaySegment_period(ctx, field)
+	case "start":
+		return ec.fieldContext_ReplaySegment_start(ctx, field)
+	case "end":
+		return ec.fieldContext_ReplaySegment_end(ctx, field)
+	case "home":
+		return ec.fieldContext_ReplaySegment_home(ctx, field)
+	case "away":
+		return ec.fieldContext_ReplaySegment_away(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplaySegment", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayShootoutAttempt(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sequence":
+		return ec.fieldContext_ReplayShootoutAttempt_sequence(ctx, field)
+	case "playerId":
+		return ec.fieldContext_ReplayShootoutAttempt_playerId(ctx, field)
+	case "teamId":
+		return ec.fieldContext_ReplayShootoutAttempt_teamId(ctx, field)
+	case "shotType":
+		return ec.fieldContext_ReplayShootoutAttempt_shotType(ctx, field)
+	case "goal":
+		return ec.fieldContext_ReplayShootoutAttempt_goal(ctx, field)
+	case "gameWinner":
+		return ec.fieldContext_ReplayShootoutAttempt_gameWinner(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayShootoutAttempt", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplaySituation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "code":
+		return ec.fieldContext_ReplaySituation_code(ctx, field)
+	case "awayGoalie":
+		return ec.fieldContext_ReplaySituation_awayGoalie(ctx, field)
+	case "awaySkaters":
+		return ec.fieldContext_ReplaySituation_awaySkaters(ctx, field)
+	case "homeSkaters":
+		return ec.fieldContext_ReplaySituation_homeSkaters(ctx, field)
+	case "homeGoalie":
+		return ec.fieldContext_ReplaySituation_homeGoalie(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplaySituation", field.Name)
+}
+
+func (ec *executionContext) childFields_ReplayTimeline(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "game":
+		return ec.fieldContext_ReplayTimeline_game(ctx, field)
+	case "periods":
+		return ec.fieldContext_ReplayTimeline_periods(ctx, field)
+	case "duration":
+		return ec.fieldContext_ReplayTimeline_duration(ctx, field)
+	case "events":
+		return ec.fieldContext_ReplayTimeline_events(ctx, field)
+	case "segments":
+		return ec.fieldContext_ReplayTimeline_segments(ctx, field)
+	case "shootout":
+		return ec.fieldContext_ReplayTimeline_shootout(ctx, field)
+	case "final":
+		return ec.fieldContext_ReplayTimeline_final(ctx, field)
+	case "gaps":
+		return ec.fieldContext_ReplayTimeline_gaps(ctx, field)
+	case "issues":
+		return ec.fieldContext_ReplayTimeline_issues(ctx, field)
+	case "coverage":
+		return ec.fieldContext_ReplayTimeline_coverage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReplayTimeline", field.Name)
+}
+
 func (ec *executionContext) childFields_Season(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -14966,6 +16181,20 @@ func (ec *executionContext) field_Query_players_args(ctx context.Context, rawArg
 		return nil, err
 	}
 	args["filter"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_replayTimeline_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "gameId",
+		func(ctx context.Context, v any) (int64, error) {
+			return ec.unmarshalNInt642int64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameId"] = arg0
 	return args, nil
 }
 
@@ -39098,6 +40327,50 @@ func (ec *executionContext) fieldContext_Query_mauriceTeamChoices(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_replayTimeline(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_replayTimeline(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ReplayTimeline(ctx, fc.Args["gameId"].(int64))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *replay.Timeline) graphql.Marshaler {
+			return ec.marshalOReplayTimeline2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐTimeline(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_replayTimeline(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayTimeline(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_replayTimeline_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_simPool(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39465,6 +40738,2339 @@ func (ec *executionContext) fieldContext_Query___schema(_ context.Context, field
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields___Schema(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayCoverage_events(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_events(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Events, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_events(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_locatableEvents(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_locatableEvents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LocatableEvents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_locatableEvents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_locatedEvents(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_locatedEvents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LocatedEvents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_locatedEvents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_goals(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_goals(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goals, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_goals(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_goalHighlights(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_goalHighlights(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GoalHighlights, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_goalHighlights(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_shifts(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_shifts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Shifts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_shifts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_timedSeconds(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_timedSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TimedSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_timedSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayCoverage_onIceSeconds(ctx context.Context, field graphql.CollectedField, obj *replay.Coverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayCoverage_onIceSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OnIceSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayCoverage_onIceSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayCoverage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayEvent_seq(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_seq(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Seq, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_seq(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayEvent_eventId(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_eventId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_eventId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayEvent_period(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayEvent_periodType(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_periodType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ReplayEvent().PeriodType(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_periodType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, true, true, "String")
+}
+
+func (ec *executionContext) _ReplayEvent_clock(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_clock(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Clock, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_clock(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayEvent_gameSecond(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_gameSecond(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameSecond, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_gameSecond(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayEvent_type(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_type(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayEvent_teamId(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayEvent_location(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_location(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Location, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *replay.Location) graphql.Marshaler {
+			return ec.marshalOReplayLocation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐLocation(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_location(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayLocation(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayEvent_situation(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_situation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Situation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *replay.Situation) graphql.Marshaler {
+			return ec.marshalOReplaySituation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐSituation(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_situation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplaySituation(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayEvent_players(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_players(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Players, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Player) graphql.Marshaler {
+			return ec.marshalNReplayEventPlayer2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPlayerᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_players(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayEventPlayer(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayEvent_score(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_score(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Score, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Score) graphql.Marshaler {
+			return ec.marshalNReplayScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_score(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayEvent_shotType(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_shotType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShotType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_shotType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayEvent_penalty(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_penalty(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Penalty, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *replay.Penalty) graphql.Marshaler {
+			return ec.marshalOReplayPenalty2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPenalty(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_penalty(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayPenalty(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayEvent_reason(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayEvent_highlight(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_highlight(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ReplayEvent().Highlight(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_highlight(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, true, true, "String")
+}
+
+func (ec *executionContext) _ReplayEvent_highlightUrl(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_highlightUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HighlightURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_highlightUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayEvent_segment(ctx context.Context, field graphql.CollectedField, obj *replay.Event) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEvent_segment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Segment, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEvent_segment(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEvent", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayEventPlayer_playerId(ctx context.Context, field graphql.CollectedField, obj *replay.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEventPlayer_playerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlayerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEventPlayer_playerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEventPlayer", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayEventPlayer_role(ctx context.Context, field graphql.CollectedField, obj *replay.Player) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayEventPlayer_role(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Role, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayEventPlayer_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayEventPlayer", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayFinalScore_derived(ctx context.Context, field graphql.CollectedField, obj *replay.FinalScore) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFinalScore_derived(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Derived, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *replay.Score) graphql.Marshaler {
+			return ec.marshalOReplayScore2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFinalScore_derived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayFinalScore",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayFinalScore_recorded(ctx context.Context, field graphql.CollectedField, obj *replay.FinalScore) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFinalScore_recorded(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Recorded, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Score) graphql.Marshaler {
+			return ec.marshalNReplayScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFinalScore_recorded(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayFinalScore",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayFinalScore_shootout(ctx context.Context, field graphql.CollectedField, obj *replay.FinalScore) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFinalScore_shootout(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Shootout, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Score) graphql.Marshaler {
+			return ec.marshalNReplayScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFinalScore_shootout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayFinalScore",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayFinalScore_matches(ctx context.Context, field graphql.CollectedField, obj *replay.FinalScore) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayFinalScore_matches(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Matches, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayFinalScore_matches(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayFinalScore", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ReplayGame_id(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayGame_season(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_season(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Season, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_season(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayGame_gameType(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_gameType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_gameType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayGame_date(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_date(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Date, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayGame_state(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayGame_homeTeamId(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_homeTeamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HomeTeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_homeTeamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayGame_awayTeamId(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_awayTeamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwayTeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_awayTeamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayGame_homeScore(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_homeScore(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HomeScore, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_homeScore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayGame_awayScore(ctx context.Context, field graphql.CollectedField, obj *replay.Game) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGame_awayScore(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwayScore, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGame_awayScore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGame", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayGap_kind(ctx context.Context, field graphql.CollectedField, obj *replay.Gap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGap_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ReplayGap().Kind(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGap_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGap", field, true, true, "String")
+}
+
+func (ec *executionContext) _ReplayGap_period(ctx context.Context, field graphql.CollectedField, obj *replay.Gap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGap_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGap_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGap", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayGap_start(ctx context.Context, field graphql.CollectedField, obj *replay.Gap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGap_start(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Start, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGap_start(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGap", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayGap_end(ctx context.Context, field graphql.CollectedField, obj *replay.Gap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGap_end(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.End, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGap_end(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGap", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayGap_teamId(ctx context.Context, field graphql.CollectedField, obj *replay.Gap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayGap_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayGap_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayGap", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayIssue_kind(ctx context.Context, field graphql.CollectedField, obj *replay.Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayIssue_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ReplayIssue().Kind(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayIssue_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayIssue", field, true, true, "String")
+}
+
+func (ec *executionContext) _ReplayIssue_period(ctx context.Context, field graphql.CollectedField, obj *replay.Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayIssue_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayIssue_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayIssue", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayIssue_eventId(ctx context.Context, field graphql.CollectedField, obj *replay.Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayIssue_eventId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayIssue_eventId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayIssue", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayIssue_playerId(ctx context.Context, field graphql.CollectedField, obj *replay.Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayIssue_playerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlayerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayIssue_playerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayIssue", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayIssue_teamId(ctx context.Context, field graphql.CollectedField, obj *replay.Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayIssue_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayIssue_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayIssue", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayIssue_detail(ctx context.Context, field graphql.CollectedField, obj *replay.Issue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayIssue_detail(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Detail, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayIssue_detail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayIssue", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayLocation_x(ctx context.Context, field graphql.CollectedField, obj *replay.Location) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayLocation_x(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.X, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayLocation_x(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayLocation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayLocation_y(ctx context.Context, field graphql.CollectedField, obj *replay.Location) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayLocation_y(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Y, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayLocation_y(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayLocation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayLocation_zone(ctx context.Context, field graphql.CollectedField, obj *replay.Location) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayLocation_zone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Zone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayLocation_zone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayLocation", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayOnIce_skaters(ctx context.Context, field graphql.CollectedField, obj *replay.OnIce) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayOnIce_skaters(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Skaters, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []int64) graphql.Marshaler {
+			return ec.marshalNInt642ᚕint64ᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayOnIce_skaters(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayOnIce", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayOnIce_goalies(ctx context.Context, field graphql.CollectedField, obj *replay.OnIce) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayOnIce_goalies(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goalies, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []int64) graphql.Marshaler {
+			return ec.marshalNInt642ᚕint64ᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayOnIce_goalies(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayOnIce", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayPenalty_typeCode(ctx context.Context, field graphql.CollectedField, obj *replay.Penalty) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPenalty_typeCode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TypeCode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPenalty_typeCode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPenalty", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayPenalty_descKey(ctx context.Context, field graphql.CollectedField, obj *replay.Penalty) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPenalty_descKey(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DescKey, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPenalty_descKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPenalty", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayPenalty_minutes(ctx context.Context, field graphql.CollectedField, obj *replay.Penalty) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPenalty_minutes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Minutes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPenalty_minutes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPenalty", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayPeriod_number(ctx context.Context, field graphql.CollectedField, obj *replay.Period) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPeriod_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPeriod_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPeriod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayPeriod_type(ctx context.Context, field graphql.CollectedField, obj *replay.Period) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPeriod_type(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ReplayPeriod().Type(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPeriod_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPeriod", field, true, true, "String")
+}
+
+func (ec *executionContext) _ReplayPeriod_start(ctx context.Context, field graphql.CollectedField, obj *replay.Period) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPeriod_start(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Start, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPeriod_start(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPeriod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayPeriod_end(ctx context.Context, field graphql.CollectedField, obj *replay.Period) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPeriod_end(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.End, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPeriod_end(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPeriod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayPeriod_length(ctx context.Context, field graphql.CollectedField, obj *replay.Period) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPeriod_length(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Length, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPeriod_length(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPeriod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayPeriod_shiftChart(ctx context.Context, field graphql.CollectedField, obj *replay.Period) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayPeriod_shiftChart(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShiftChart, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayPeriod_shiftChart(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayPeriod", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ReplayScore_home(ctx context.Context, field graphql.CollectedField, obj *replay.Score) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayScore_home(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Home, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayScore_home(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayScore", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayScore_away(ctx context.Context, field graphql.CollectedField, obj *replay.Score) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayScore_away(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Away, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayScore_away(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayScore", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySegment_period(ctx context.Context, field graphql.CollectedField, obj *replay.Segment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySegment_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySegment_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySegment", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySegment_start(ctx context.Context, field graphql.CollectedField, obj *replay.Segment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySegment_start(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Start, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySegment_start(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySegment", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySegment_end(ctx context.Context, field graphql.CollectedField, obj *replay.Segment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySegment_end(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.End, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySegment_end(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySegment", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySegment_home(ctx context.Context, field graphql.CollectedField, obj *replay.Segment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySegment_home(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Home, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.OnIce) graphql.Marshaler {
+			return ec.marshalNReplayOnIce2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐOnIce(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySegment_home(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplaySegment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayOnIce(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplaySegment_away(ctx context.Context, field graphql.CollectedField, obj *replay.Segment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySegment_away(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Away, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.OnIce) graphql.Marshaler {
+			return ec.marshalNReplayOnIce2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐOnIce(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySegment_away(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplaySegment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayOnIce(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayShootoutAttempt_sequence(ctx context.Context, field graphql.CollectedField, obj *replay.Attempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayShootoutAttempt_sequence(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sequence, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayShootoutAttempt_sequence(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayShootoutAttempt", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayShootoutAttempt_playerId(ctx context.Context, field graphql.CollectedField, obj *replay.Attempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayShootoutAttempt_playerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlayerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayShootoutAttempt_playerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayShootoutAttempt", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayShootoutAttempt_teamId(ctx context.Context, field graphql.CollectedField, obj *replay.Attempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayShootoutAttempt_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayShootoutAttempt_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayShootoutAttempt", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ReplayShootoutAttempt_shotType(ctx context.Context, field graphql.CollectedField, obj *replay.Attempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayShootoutAttempt_shotType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShotType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayShootoutAttempt_shotType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayShootoutAttempt", field, false, false, "String")
+}
+
+func (ec *executionContext) _ReplayShootoutAttempt_goal(ctx context.Context, field graphql.CollectedField, obj *replay.Attempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayShootoutAttempt_goal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayShootoutAttempt_goal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayShootoutAttempt", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ReplayShootoutAttempt_gameWinner(ctx context.Context, field graphql.CollectedField, obj *replay.Attempt) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayShootoutAttempt_gameWinner(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameWinner, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayShootoutAttempt_gameWinner(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayShootoutAttempt", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ReplaySituation_code(ctx context.Context, field graphql.CollectedField, obj *replay.Situation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySituation_code(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Code, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySituation_code(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySituation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySituation_awayGoalie(ctx context.Context, field graphql.CollectedField, obj *replay.Situation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySituation_awayGoalie(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwayGoalie, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySituation_awayGoalie(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySituation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySituation_awaySkaters(ctx context.Context, field graphql.CollectedField, obj *replay.Situation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySituation_awaySkaters(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwaySkaters, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySituation_awaySkaters(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySituation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySituation_homeSkaters(ctx context.Context, field graphql.CollectedField, obj *replay.Situation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySituation_homeSkaters(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HomeSkaters, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySituation_homeSkaters(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySituation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplaySituation_homeGoalie(ctx context.Context, field graphql.CollectedField, obj *replay.Situation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplaySituation_homeGoalie(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HomeGoalie, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplaySituation_homeGoalie(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplaySituation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayTimeline_game(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_game(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Game, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Game) graphql.Marshaler {
+			return ec.marshalNReplayGame2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐGame(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_game(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayGame(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_periods(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_periods(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Periods, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Period) graphql.Marshaler {
+			return ec.marshalNReplayPeriod2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPeriodᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_periods(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayPeriod(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_duration(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_duration(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Duration, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_duration(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReplayTimeline", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReplayTimeline_events(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_events(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Events, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Event) graphql.Marshaler {
+			return ec.marshalNReplayEvent2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐEventᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_events(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayEvent(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_segments(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_segments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Segments, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Segment) graphql.Marshaler {
+			return ec.marshalNReplaySegment2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐSegmentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_segments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplaySegment(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_shootout(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_shootout(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Shootout, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Attempt) graphql.Marshaler {
+			return ec.marshalNReplayShootoutAttempt2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐAttemptᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_shootout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayShootoutAttempt(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_final(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_final(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Final, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.FinalScore) graphql.Marshaler {
+			return ec.marshalNReplayFinalScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐFinalScore(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_final(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayFinalScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_gaps(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_gaps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Gaps, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Gap) graphql.Marshaler {
+			return ec.marshalNReplayGap2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐGapᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_gaps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayGap(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_issues(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_issues(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Issues, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []replay.Issue) graphql.Marshaler {
+			return ec.marshalNReplayIssue2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐIssueᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_issues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayIssue(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReplayTimeline_coverage(ctx context.Context, field graphql.CollectedField, obj *replay.Timeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReplayTimeline_coverage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Coverage, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Coverage) graphql.Marshaler {
+			return ec.marshalNReplayCoverage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐCoverage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReplayTimeline_coverage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReplayTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayCoverage(ctx, field)
 		},
 	}
 	return fc, nil
@@ -53093,6 +56699,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_mauriceTeamChoices(ctx, field)
 				})
+		case "replayTimeline":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_replayTimeline(ctx, field)
+				})
 		case "simPool":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, false,
@@ -53148,6 +56760,929 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			})
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayCoverageImplementors = []string{"ReplayCoverage"}
+
+func (ec *executionContext) _ReplayCoverage(ctx context.Context, sel ast.SelectionSet, obj *replay.Coverage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayCoverageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayCoverage")
+		case "events":
+			out.Values[i] = ec._ReplayCoverage_events(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "locatableEvents":
+			out.Values[i] = ec._ReplayCoverage_locatableEvents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "locatedEvents":
+			out.Values[i] = ec._ReplayCoverage_locatedEvents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goals":
+			out.Values[i] = ec._ReplayCoverage_goals(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goalHighlights":
+			out.Values[i] = ec._ReplayCoverage_goalHighlights(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shifts":
+			out.Values[i] = ec._ReplayCoverage_shifts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "timedSeconds":
+			out.Values[i] = ec._ReplayCoverage_timedSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "onIceSeconds":
+			out.Values[i] = ec._ReplayCoverage_onIceSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayEventImplementors = []string{"ReplayEvent"}
+
+func (ec *executionContext) _ReplayEvent(ctx context.Context, sel ast.SelectionSet, obj *replay.Event) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayEvent")
+		case "seq":
+			out.Values[i] = ec._ReplayEvent_seq(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "eventId":
+			out.Values[i] = ec._ReplayEvent_eventId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "period":
+			out.Values[i] = ec._ReplayEvent_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "periodType":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReplayEvent_periodType(ctx, field, obj)
+				})
+		case "clock":
+			out.Values[i] = ec._ReplayEvent_clock(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "gameSecond":
+			out.Values[i] = ec._ReplayEvent_gameSecond(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "type":
+			out.Values[i] = ec._ReplayEvent_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "teamId":
+			out.Values[i] = ec._ReplayEvent_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "location":
+			out.Values[i] = ec._ReplayEvent_location(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "situation":
+			out.Values[i] = ec._ReplayEvent_situation(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "players":
+			out.Values[i] = ec._ReplayEvent_players(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "score":
+			out.Values[i] = ec._ReplayEvent_score(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "shotType":
+			out.Values[i] = ec._ReplayEvent_shotType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "penalty":
+			out.Values[i] = ec._ReplayEvent_penalty(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "reason":
+			out.Values[i] = ec._ReplayEvent_reason(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "highlight":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReplayEvent_highlight(ctx, field, obj)
+				})
+		case "highlightUrl":
+			out.Values[i] = ec._ReplayEvent_highlightUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "segment":
+			out.Values[i] = ec._ReplayEvent_segment(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayEventPlayerImplementors = []string{"ReplayEventPlayer"}
+
+func (ec *executionContext) _ReplayEventPlayer(ctx context.Context, sel ast.SelectionSet, obj *replay.Player) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayEventPlayerImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayEventPlayer")
+		case "playerId":
+			out.Values[i] = ec._ReplayEventPlayer_playerId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "role":
+			out.Values[i] = ec._ReplayEventPlayer_role(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayFinalScoreImplementors = []string{"ReplayFinalScore"}
+
+func (ec *executionContext) _ReplayFinalScore(ctx context.Context, sel ast.SelectionSet, obj *replay.FinalScore) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayFinalScoreImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayFinalScore")
+		case "derived":
+			out.Values[i] = ec._ReplayFinalScore_derived(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "recorded":
+			out.Values[i] = ec._ReplayFinalScore_recorded(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shootout":
+			out.Values[i] = ec._ReplayFinalScore_shootout(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "matches":
+			out.Values[i] = ec._ReplayFinalScore_matches(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayGameImplementors = []string{"ReplayGame"}
+
+func (ec *executionContext) _ReplayGame(ctx context.Context, sel ast.SelectionSet, obj *replay.Game) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayGameImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayGame")
+		case "id":
+			out.Values[i] = ec._ReplayGame_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "season":
+			out.Values[i] = ec._ReplayGame_season(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameType":
+			out.Values[i] = ec._ReplayGame_gameType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "date":
+			out.Values[i] = ec._ReplayGame_date(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._ReplayGame_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "homeTeamId":
+			out.Values[i] = ec._ReplayGame_homeTeamId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "awayTeamId":
+			out.Values[i] = ec._ReplayGame_awayTeamId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "homeScore":
+			out.Values[i] = ec._ReplayGame_homeScore(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "awayScore":
+			out.Values[i] = ec._ReplayGame_awayScore(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayGapImplementors = []string{"ReplayGap"}
+
+func (ec *executionContext) _ReplayGap(ctx context.Context, sel ast.SelectionSet, obj *replay.Gap) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayGapImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayGap")
+		case "kind":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReplayGap_kind(ctx, field, obj)
+				})
+		case "period":
+			out.Values[i] = ec._ReplayGap_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "start":
+			out.Values[i] = ec._ReplayGap_start(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "end":
+			out.Values[i] = ec._ReplayGap_end(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "teamId":
+			out.Values[i] = ec._ReplayGap_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayIssueImplementors = []string{"ReplayIssue"}
+
+func (ec *executionContext) _ReplayIssue(ctx context.Context, sel ast.SelectionSet, obj *replay.Issue) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayIssueImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayIssue")
+		case "kind":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReplayIssue_kind(ctx, field, obj)
+				})
+		case "period":
+			out.Values[i] = ec._ReplayIssue_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "eventId":
+			out.Values[i] = ec._ReplayIssue_eventId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "playerId":
+			out.Values[i] = ec._ReplayIssue_playerId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "teamId":
+			out.Values[i] = ec._ReplayIssue_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "detail":
+			out.Values[i] = ec._ReplayIssue_detail(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayLocationImplementors = []string{"ReplayLocation"}
+
+func (ec *executionContext) _ReplayLocation(ctx context.Context, sel ast.SelectionSet, obj *replay.Location) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayLocationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayLocation")
+		case "x":
+			out.Values[i] = ec._ReplayLocation_x(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "y":
+			out.Values[i] = ec._ReplayLocation_y(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "zone":
+			out.Values[i] = ec._ReplayLocation_zone(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayOnIceImplementors = []string{"ReplayOnIce"}
+
+func (ec *executionContext) _ReplayOnIce(ctx context.Context, sel ast.SelectionSet, obj *replay.OnIce) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayOnIceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayOnIce")
+		case "skaters":
+			out.Values[i] = ec._ReplayOnIce_skaters(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goalies":
+			out.Values[i] = ec._ReplayOnIce_goalies(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayPenaltyImplementors = []string{"ReplayPenalty"}
+
+func (ec *executionContext) _ReplayPenalty(ctx context.Context, sel ast.SelectionSet, obj *replay.Penalty) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayPenaltyImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayPenalty")
+		case "typeCode":
+			out.Values[i] = ec._ReplayPenalty_typeCode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "descKey":
+			out.Values[i] = ec._ReplayPenalty_descKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "minutes":
+			out.Values[i] = ec._ReplayPenalty_minutes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayPeriodImplementors = []string{"ReplayPeriod"}
+
+func (ec *executionContext) _ReplayPeriod(ctx context.Context, sel ast.SelectionSet, obj *replay.Period) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayPeriodImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayPeriod")
+		case "number":
+			out.Values[i] = ec._ReplayPeriod_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "type":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ReplayPeriod_type(ctx, field, obj)
+				})
+		case "start":
+			out.Values[i] = ec._ReplayPeriod_start(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "end":
+			out.Values[i] = ec._ReplayPeriod_end(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "length":
+			out.Values[i] = ec._ReplayPeriod_length(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "shiftChart":
+			out.Values[i] = ec._ReplayPeriod_shiftChart(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayScoreImplementors = []string{"ReplayScore"}
+
+func (ec *executionContext) _ReplayScore(ctx context.Context, sel ast.SelectionSet, obj *replay.Score) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayScoreImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayScore")
+		case "home":
+			out.Values[i] = ec._ReplayScore_home(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "away":
+			out.Values[i] = ec._ReplayScore_away(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replaySegmentImplementors = []string{"ReplaySegment"}
+
+func (ec *executionContext) _ReplaySegment(ctx context.Context, sel ast.SelectionSet, obj *replay.Segment) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replaySegmentImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplaySegment")
+		case "period":
+			out.Values[i] = ec._ReplaySegment_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "start":
+			out.Values[i] = ec._ReplaySegment_start(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "end":
+			out.Values[i] = ec._ReplaySegment_end(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "home":
+			out.Values[i] = ec._ReplaySegment_home(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "away":
+			out.Values[i] = ec._ReplaySegment_away(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayShootoutAttemptImplementors = []string{"ReplayShootoutAttempt"}
+
+func (ec *executionContext) _ReplayShootoutAttempt(ctx context.Context, sel ast.SelectionSet, obj *replay.Attempt) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayShootoutAttemptImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayShootoutAttempt")
+		case "sequence":
+			out.Values[i] = ec._ReplayShootoutAttempt_sequence(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "playerId":
+			out.Values[i] = ec._ReplayShootoutAttempt_playerId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._ReplayShootoutAttempt_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shotType":
+			out.Values[i] = ec._ReplayShootoutAttempt_shotType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goal":
+			out.Values[i] = ec._ReplayShootoutAttempt_goal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameWinner":
+			out.Values[i] = ec._ReplayShootoutAttempt_gameWinner(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replaySituationImplementors = []string{"ReplaySituation"}
+
+func (ec *executionContext) _ReplaySituation(ctx context.Context, sel ast.SelectionSet, obj *replay.Situation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replaySituationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplaySituation")
+		case "code":
+			out.Values[i] = ec._ReplaySituation_code(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "awayGoalie":
+			out.Values[i] = ec._ReplaySituation_awayGoalie(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "awaySkaters":
+			out.Values[i] = ec._ReplaySituation_awaySkaters(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "homeSkaters":
+			out.Values[i] = ec._ReplaySituation_homeSkaters(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "homeGoalie":
+			out.Values[i] = ec._ReplaySituation_homeGoalie(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var replayTimelineImplementors = []string{"ReplayTimeline"}
+
+func (ec *executionContext) _ReplayTimeline(ctx context.Context, sel ast.SelectionSet, obj *replay.Timeline) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, replayTimelineImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReplayTimeline")
+		case "game":
+			out.Values[i] = ec._ReplayTimeline_game(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "periods":
+			out.Values[i] = ec._ReplayTimeline_periods(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "duration":
+			out.Values[i] = ec._ReplayTimeline_duration(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "events":
+			out.Values[i] = ec._ReplayTimeline_events(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "segments":
+			out.Values[i] = ec._ReplayTimeline_segments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shootout":
+			out.Values[i] = ec._ReplayTimeline_shootout(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "final":
+			out.Values[i] = ec._ReplayTimeline_final(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gaps":
+			out.Values[i] = ec._ReplayTimeline_gaps(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "issues":
+			out.Values[i] = ec._ReplayTimeline_issues(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "coverage":
+			out.Values[i] = ec._ReplayTimeline_coverage(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -55608,6 +60143,20 @@ func (ec *executionContext) marshalNInt2int(ctx context.Context, sel ast.Selecti
 	return res
 }
 
+func (ec *executionContext) unmarshalNInt2int32(ctx context.Context, v any) (int32, error) {
+	res, err := graphql.UnmarshalInt32(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNInt2int32(ctx context.Context, sel ast.SelectionSet, v int32) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalInt32(v)
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "Int!")
+	}
+	return res
+}
+
 func (ec *executionContext) unmarshalNInt642int64(ctx context.Context, v any) (int64, error) {
 	res, err := graphql.UnmarshalInt64(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -55620,6 +60169,35 @@ func (ec *executionContext) marshalNInt642int64(ctx context.Context, sel ast.Sel
 		graphql.AddInvalidNullFromMarshaler(ctx, "Int64!")
 	}
 	return res
+}
+
+func (ec *executionContext) unmarshalNInt642ᚕint64ᚄ(ctx context.Context, v any) ([]int64, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int64, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNInt642int64(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNInt642ᚕint64ᚄ(ctx context.Context, sel ast.SelectionSet, v []int64) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNInt642int64(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNMauriceChatResponse2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceChatResponse(ctx context.Context, sel ast.SelectionSet, v *model.MauriceChatResponse) graphql.Marshaler {
@@ -56502,6 +61080,166 @@ func (ec *executionContext) marshalNProgressGroup2ᚖgithubᚗcomᚋsperanoᚋpu
 		return graphql.Null
 	}
 	return ec._ProgressGroup(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNReplayCoverage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐCoverage(ctx context.Context, sel ast.SelectionSet, v replay.Coverage) graphql.Marshaler {
+	return ec._ReplayCoverage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayEvent2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐEvent(ctx context.Context, sel ast.SelectionSet, v replay.Event) graphql.Marshaler {
+	return ec._ReplayEvent(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayEvent2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐEventᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Event) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayEvent2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐEvent(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayEventPlayer2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPlayer(ctx context.Context, sel ast.SelectionSet, v replay.Player) graphql.Marshaler {
+	return ec._ReplayEventPlayer(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayEventPlayer2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPlayerᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Player) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayEventPlayer2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPlayer(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayFinalScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐFinalScore(ctx context.Context, sel ast.SelectionSet, v replay.FinalScore) graphql.Marshaler {
+	return ec._ReplayFinalScore(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayGame2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐGame(ctx context.Context, sel ast.SelectionSet, v replay.Game) graphql.Marshaler {
+	return ec._ReplayGame(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayGap2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐGap(ctx context.Context, sel ast.SelectionSet, v replay.Gap) graphql.Marshaler {
+	return ec._ReplayGap(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayGap2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐGapᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Gap) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayGap2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐGap(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayIssue2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐIssue(ctx context.Context, sel ast.SelectionSet, v replay.Issue) graphql.Marshaler {
+	return ec._ReplayIssue(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayIssue2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐIssueᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Issue) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayIssue2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐIssue(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayOnIce2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐOnIce(ctx context.Context, sel ast.SelectionSet, v replay.OnIce) graphql.Marshaler {
+	return ec._ReplayOnIce(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayPeriod2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPeriod(ctx context.Context, sel ast.SelectionSet, v replay.Period) graphql.Marshaler {
+	return ec._ReplayPeriod(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayPeriod2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPeriodᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Period) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayPeriod2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPeriod(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx context.Context, sel ast.SelectionSet, v replay.Score) graphql.Marshaler {
+	return ec._ReplayScore(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplaySegment2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐSegment(ctx context.Context, sel ast.SelectionSet, v replay.Segment) graphql.Marshaler {
+	return ec._ReplaySegment(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplaySegment2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐSegmentᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Segment) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplaySegment2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐSegment(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReplayShootoutAttempt2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐAttempt(ctx context.Context, sel ast.SelectionSet, v replay.Attempt) graphql.Marshaler {
+	return ec._ReplayShootoutAttempt(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNReplayShootoutAttempt2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐAttemptᚄ(ctx context.Context, sel ast.SelectionSet, v []replay.Attempt) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReplayShootoutAttempt2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐAttempt(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNSeason2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSeasonᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Season) graphql.Marshaler {
@@ -57645,6 +62383,41 @@ func (ec *executionContext) unmarshalORefreshNewsInput2ᚖgithubᚗcomᚋsperano
 	}
 	res, err := ec.unmarshalInputRefreshNewsInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOReplayLocation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐLocation(ctx context.Context, sel ast.SelectionSet, v *replay.Location) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ReplayLocation(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOReplayPenalty2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐPenalty(ctx context.Context, sel ast.SelectionSet, v *replay.Penalty) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ReplayPenalty(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOReplayScore2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx context.Context, sel ast.SelectionSet, v *replay.Score) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ReplayScore(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOReplaySituation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐSituation(ctx context.Context, sel ast.SelectionSet, v *replay.Situation) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ReplaySituation(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOReplayTimeline2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐTimeline(ctx context.Context, sel ast.SelectionSet, v *replay.Timeline) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ReplayTimeline(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOSeason2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐSeason(ctx context.Context, sel ast.SelectionSet, v *model.Season) graphql.Marshaler {
