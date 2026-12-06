@@ -63,7 +63,7 @@ func Load(ctx context.Context, q Queries, req Request) (Loaded, error) {
 	today := loaded.Constraints.FantasyDay(req.Now)
 	loaded.Input = Input{Now: req.Now, From: truncateDay(req.From), To: truncateDay(req.To), Assumptions: []string{replacementAssumption}}
 	for i, team := range req.Teams {
-		week, err := planner.LoadTeamWeek(ctx, q, planner.TeamWeekRequest{
+		week, err := planner.LoadTeamWeek(ctx, q, noSchedules{}, planner.TeamWeekRequest{
 			Season: req.Season, LeagueID: req.LeagueID, TeamID: team.TeamID, From: today, To: today, Now: req.Now,
 		})
 		if err != nil {
@@ -81,6 +81,15 @@ func Load(ctx context.Context, q Queries, req Request) (Loaded, error) {
 		return Loaded{}, err
 	}
 	return loaded, nil
+}
+
+// noSchedules is the schedule source of the LoadTeamWeek calls, which Load
+// reads only for rosters and add budgets: the horizon's games come from
+// loadSchedule, so no cached club schedule is read for a discarded week.
+type noSchedules struct{}
+
+func (noSchedules) ClubSchedule(context.Context, int, string) (planner.ClubSchedule, error) {
+	return planner.ClubSchedule{}, planner.ErrNoSchedule
 }
 
 // loadReplacements reads the league's pool players on no team's roster on

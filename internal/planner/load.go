@@ -30,6 +30,7 @@ type Queries interface {
 	GetYahooTeamRoster(ctx context.Context, arg sqlcdb.GetYahooTeamRosterParams) ([]sqlcdb.YahooTeamRoster, error)
 	ListPlannerPlayerClubs(ctx context.Context, yahooPlayerIDs []int64) ([]sqlcdb.ListPlannerPlayerClubsRow, error)
 	ListPlannerTeamGames(ctx context.Context, arg sqlcdb.ListPlannerTeamGamesParams) ([]sqlcdb.ListPlannerTeamGamesRow, error)
+	GetSeasonTeams(ctx context.Context, season int32) ([]sqlcdb.SeasonTeam, error)
 	CountYahooTeamAddsSince(ctx context.Context, arg sqlcdb.CountYahooTeamAddsSinceParams) (int32, error)
 }
 
@@ -51,6 +52,9 @@ type TeamWeek struct {
 	// Input holds the roster and games; pending claims are not imported
 	// (Yahoo shows them only to the team), so the caller adds them.
 	Input StartsInput
+	// Schedule says where the games came from: the clubs' cached schedules
+	// and the imported days.
+	Schedule ScheduleCoverage
 	// SeasonAdds is Yahoo's season move count of the team; WeekAdds counts
 	// its free-agent and waiver adds since WeekStart.
 	SeasonAdds int
@@ -61,9 +65,11 @@ type TeamWeek struct {
 }
 
 // LoadTeamWeek reads one team's constraints, roster, games and adds for a
-// window. A league whose rules block planning still loads, so the caller
-// can show the issues; AvailableStarts refuses it.
-func LoadTeamWeek(ctx context.Context, q Queries, req TeamWeekRequest) (TeamWeek, error) {
+// window. The games are the roster clubs' games in the cached schedules
+// (mergeGames), so a window past the last imported day has them too. A
+// league whose rules block planning still loads, so the caller can show the
+// issues; AvailableStarts refuses it.
+func LoadTeamWeek(ctx context.Context, q Queries, schedules ScheduleSource, req TeamWeekRequest) (TeamWeek, error) {
 	snapshot, err := draft.LoadRulesSnapshot(ctx, q, req.Season, req.LeagueID)
 	if err != nil {
 		return TeamWeek{}, err
@@ -73,7 +79,7 @@ func LoadTeamWeek(ctx context.Context, q Queries, req TeamWeekRequest) (TeamWeek
 	if week.RosterDate, week.Input.Roster, err = loadRoster(ctx, q, req); err != nil {
 		return TeamWeek{}, err
 	}
-	if week.Input.Games, err = loadGames(ctx, q, week.Constraints, week.Input); err != nil {
+	if week.Input.Games, week.Schedule, err = loadGames(ctx, q, schedules, week.Constraints, req.Season, week.Input); err != nil {
 		return TeamWeek{}, err
 	}
 	if err := week.loadAdds(ctx, q, req); err != nil {
@@ -133,14 +139,25 @@ func rosterAvailability(row sqlcdb.YahooTeamRoster) Availability {
 	return AvailabilityFromYahoo(row.PlayerStatus.String, row.PlayerStatus.Valid || len(row.EligiblePositions) > 0)
 }
 
-func loadGames(ctx context.Context, q Queries, c Constraints, in StartsInput) ([]Game, error) {
+func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Constraints, season int, in StartsInput) ([]Game, ScheduleCoverage, error) {
 	var teams []int64
 	for _, player := range in.Roster {
 		if player.NHLTeamID != 0 && !slices.Contains(teams, player.NHLTeamID) {
 			teams = append(teams, player.NHLTeamID)
 		}
 	}
-	return LoadClubGames(ctx, q, c, teams, in.From, in.To)
+	if len(teams) == 0 {
+		return nil, ScheduleCoverage{}, nil
+	}
+	imported, err := loadImportedGames(ctx, q, c, teams, in.From, in.To)
+	if err != nil {
+		return nil, ScheduleCoverage{}, err
+	}
+	scheduled, coverage, err := loadSchedules(ctx, q, schedules, season, teams)
+	if err != nil {
+		return nil, ScheduleCoverage{}, err
+	}
+	return mergeGames(c, in.From, in.To, imported, scheduled), coverage, nil
 }
 
 // GameQueries is the database access LoadClubGames needs.
@@ -148,19 +165,32 @@ type GameQueries interface {
 	ListPlannerTeamGames(ctx context.Context, arg sqlcdb.ListPlannerTeamGamesParams) ([]sqlcdb.ListPlannerTeamGamesRow, error)
 }
 
-// LoadClubGames reads the regular-season games of the listed NHL clubs whose
-// NHL game date is from from to to, each placed on its fantasy day.
+// LoadClubGames reads the imported regular-season games (the games table,
+// not the cached schedules) of the listed NHL clubs whose NHL game date is
+// from from to to, each placed on its fantasy day.
 func LoadClubGames(ctx context.Context, q GameQueries, c Constraints, teams []int64, from, to time.Time) ([]Game, error) {
 	if len(teams) == 0 {
 		return nil, nil
 	}
+	imported, err := loadImportedGames(ctx, q, c, teams, from, to)
+	if err != nil {
+		return nil, err
+	}
+	games := make([]Game, 0, len(imported))
+	for _, game := range imported {
+		games = append(games, game.Game)
+	}
+	return games, nil
+}
+
+func loadImportedGames(ctx context.Context, q GameQueries, c Constraints, teams []int64, from, to time.Time) ([]importedGame, error) {
 	rows, err := q.ListPlannerTeamGames(ctx, sqlcdb.ListPlannerTeamGamesParams{
 		TeamIds: teams, FromDate: pgDate(from), ToDate: pgDate(to),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("load games %s to %s: %w", from.Format(time.DateOnly), to.Format(time.DateOnly), err)
 	}
-	games := make([]Game, 0, len(rows))
+	games := make([]importedGame, 0, len(rows))
 	for _, row := range rows {
 		game := Game{
 			ID: row.ID, HomeTeamID: row.HomeTeamID, AwayTeamID: row.AwayTeamID, Day: row.GameDate.Time,
@@ -170,7 +200,7 @@ func LoadClubGames(ctx context.Context, q GameQueries, c Constraints, teams []in
 			game.Start = row.StartTimeUTC.Time
 			game.Day = c.FantasyDay(game.Start)
 		}
-		games = append(games, game)
+		games = append(games, importedGame{Game: game, Date: truncateDay(row.GameDate.Time)})
 	}
 	return games, nil
 }
