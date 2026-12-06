@@ -85,6 +85,9 @@ type Resolver struct {
 	// MauriceReporting serves the @mauriceReporting fields; nil when there
 	// is no database.
 	MauriceReporting MauriceReportingReader
+	// Replay builds the replayTimeline field's timelines; nil when there is
+	// no database.
+	Replay ReplayTimelineReader
 }
 
 var temporalStatusToGQL = map[temporalEnums.WorkflowExecutionStatus]model.TemporalWorkflowStatus{

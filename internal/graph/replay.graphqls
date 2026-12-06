@@ -1,0 +1,176 @@
+# One game's normalized replay timeline (internal/replay), for the /replay/
+# rink playback. The types are bound to the internal/replay Go types
+# (gqlgen.yml), so the fields mean what the package documents; see wiki
+# puckdb/replay-timeline.md.
+
+"""One game's replay timeline: every time is inside its period's [0, end] bounds; gameSecond runs from 0 at the opening faceoff to duration at the end of the last timed period, where the untimed shootout sits."""
+type ReplayTimeline {
+	game: ReplayGame!
+	periods: [ReplayPeriod!]!
+	"""Seconds of play of the timed periods."""
+	duration: Int!
+	events: [ReplayEvent!]!
+	segments: [ReplaySegment!]!
+	shootout: [ReplayShootoutAttempt!]!
+	final: ReplayFinalScore!
+	gaps: [ReplayGap!]!
+	issues: [ReplayIssue!]!
+	coverage: ReplayCoverage!
+}
+
+"""The stored game header the timeline was built from."""
+type ReplayGame {
+	id: Int64!
+	season: Int!
+	gameType: String!
+	"""YYYY-MM-DD."""
+	date: String!
+	"""FUT, LIVE, FINAL, OFF, ..."""
+	state: String!
+	homeTeamId: Int64!
+	awayTeamId: Int64!
+	homeScore: Int!
+	awayScore: Int!
+}
+
+"""One period. start is its offset in game seconds, end its last second of play (an overtime decided by a goal ends at the goal), length its nominal length; a shootout has end and length 0."""
+type ReplayPeriod {
+	number: Int!
+	"""REG, OT or SO."""
+	type: String!
+	start: Int!
+	end: Int!
+	length: Int!
+	shiftChart: Boolean!
+}
+
+"""One play-by-play event in the timeline's total order."""
+type ReplayEvent {
+	seq: Int!
+	eventId: Int64!
+	period: Int!
+	periodType: String!
+	"""Seconds elapsed in the period; 0 in a shootout."""
+	clock: Int!
+	gameSecond: Int!
+	"""The feed's type key (goal, shot-on-goal, hit, faceoff, penalty, ...)."""
+	type: String!
+	"""The event owner's club."""
+	teamId: Int64
+	"""The recorded coordinate, never interpolated; null when none was recorded."""
+	location: ReplayLocation
+	situation: ReplaySituation
+	players: [ReplayEventPlayer!]!
+	"""Score after the event, from timed goals; a shootout goal leaves it."""
+	score: ReplayScore!
+	"""Empty when none."""
+	shotType: String!
+	penalty: ReplayPenalty
+	"""Empty when none."""
+	reason: String!
+	"""not_applicable (not a goal), available or unavailable."""
+	highlight: String!
+	"""Empty when none."""
+	highlightUrl: String!
+	"""Index into segments of the players on ice, or -1 when none covers the event."""
+	segment: Int!
+}
+
+"""A recorded coordinate in feet from center ice: x in [-100, 100], y in [-42, 42]."""
+type ReplayLocation {
+	x: Int!
+	y: Int!
+	"""Empty when none."""
+	zone: String!
+}
+
+"""A decoded situation code."""
+type ReplaySituation {
+	code: Int!
+	awayGoalie: Int!
+	awaySkaters: Int!
+	homeSkaters: Int!
+	homeGoalie: Int!
+}
+
+type ReplayEventPlayer {
+	playerId: Int64!
+	role: String!
+}
+
+type ReplayPenalty {
+	typeCode: String!
+	descKey: String!
+	minutes: Int!
+}
+
+type ReplayScore {
+	home: Int!
+	away: Int!
+}
+
+"""The result the timeline derives (timed goals plus the shootout winner) against the stored score; derived is null without play by play."""
+type ReplayFinalScore {
+	derived: ReplayScore
+	recorded: ReplayScore!
+	shootout: ReplayScore!
+	matches: Boolean!
+}
+
+"""A stretch [start, end) of one period during which nobody went on or off the ice in the shift chart."""
+type ReplaySegment {
+	period: Int!
+	start: Int!
+	end: Int!
+	home: ReplayOnIce!
+	away: ReplayOnIce!
+}
+
+type ReplayOnIce {
+	skaters: [Int64!]!
+	goalies: [Int64!]!
+}
+
+type ReplayShootoutAttempt {
+	sequence: Int!
+	playerId: Int64!
+	teamId: Int64!
+	shotType: String!
+	goal: Boolean!
+	gameWinner: Boolean!
+}
+
+"""A stretch of a period with no data of one kind: no_play_by_play, no_shift_chart, club_off_ice (teamId set)."""
+type ReplayGap {
+	kind: String!
+	period: Int!
+	start: Int!
+	end: Int!
+	teamId: Int64
+}
+
+"""One data problem the timeline worked around; zero fields do not apply."""
+type ReplayIssue {
+	kind: String!
+	period: Int!
+	eventId: Int64!
+	playerId: Int64!
+	teamId: Int64!
+	detail: String!
+}
+
+type ReplayCoverage {
+	events: Int!
+	locatableEvents: Int!
+	locatedEvents: Int!
+	goals: Int!
+	goalHighlights: Int!
+	shifts: Int!
+	timedSeconds: Int!
+	onIceSeconds: Int!
+}
+
+extend type Query {
+	"""One game's replay timeline; null for an unknown game. Fails for a game above the timeline's row bounds."""
+	replayTimeline(gameId: Int64!): ReplayTimeline
+}

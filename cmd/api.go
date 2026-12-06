@@ -32,6 +32,8 @@ import (
 	"github.com/sperano/puckdb/internal/maurice"
 	"github.com/sperano/puckdb/internal/mauricereport"
 	"github.com/sperano/puckdb/internal/metrics"
+	"github.com/sperano/puckdb/internal/replay"
+	"github.com/sperano/puckdb/internal/replayui"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/yahoolink"
 	"github.com/spf13/cobra"
@@ -47,6 +49,8 @@ const (
 	graphQLPath   = "/graphql"
 	// draftBoardPath is where the API mounts the embedded live draft board.
 	draftBoardPath = "/draft"
+	// replayPath is where the API mounts the embedded rink replay page.
+	replayPath = "/replay"
 	// graphQLInternalError is the message a client gets for a resolver
 	// panic, the same as gqlgen's default.
 	graphQLInternalError = "internal system error"
@@ -147,6 +151,7 @@ func cmdAPI() *cobra.Command {
 				YahooSeasons:   config.GetYahooSeasonsConfig,
 				// Gated per field by @mauriceReporting.
 				MauriceReporting: mauricereport.NewPGStore(pool),
+				Replay:           replay.NewPGStore(pool),
 			}
 
 			// Initialize Maurice AI chat
@@ -318,6 +323,7 @@ func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, session
 	r.Handle("/metrics", metrics.HandlerFor(metrics.APIRegistry))
 	r.Get("/", homeHandler)
 	r.Mount(draftBoardPath, draftboardui.Handler(draftBoardPath))
+	r.Mount(replayPath, replayui.Handler(replayPath))
 	// GraphQL
 	r.Route(graphQLPath, func(r chi.Router) {
 		r.Get("/", playgroundHandler().ServeHTTP)
@@ -376,6 +382,7 @@ const homeHTML = `<!DOCTYPE html>
     <ul>
         <li><a href="/yahoo/login">Yahoo Login</a></li>
         <li><a href="/draft/">Maurice live draft board</a></li>
+        <li><a href="/replay/">Game replay</a></li>
         <li><a href="/graphql">GraphQL Console</a></li>
     </ul>
 </body>
