@@ -43,7 +43,8 @@ func Explore(req Request, timelines []replay.Timeline, eligibleGames int) (Resul
 		accumulateGame(req.PlayerID, input, byMate)
 	}
 	result.Edges = finishEdges(byMate, req.Limit)
-	result.Coverage.Partial = result.Coverage.ShiftCoveredGames < eligibleGames || result.Coverage.EventCoveredGames < eligibleGames
+	result.Coverage.Partial = result.Coverage.ShiftGapGames > 0 || result.Coverage.EventGapGames > 0 ||
+		result.Coverage.ShiftCoveredGames < eligibleGames || result.Coverage.EventCoveredGames < eligibleGames
 	return result, nil
 }
 
@@ -62,13 +63,22 @@ func chemistryInputs(playerID int64, timelines []replay.Timeline, coverage *Cove
 	var inputs []gameInput
 	candidateSet := map[int64]bool{}
 	for _, timeline := range timelines {
+		shiftGap := hasGap(timeline, replay.GapNoShiftChart)
+		eventGap := hasGap(timeline, replay.GapNoPlayByPlay)
+		if shiftGap {
+			coverage.ShiftGapGames++
+		}
+		if eventGap {
+			coverage.EventGapGames++
+		} else if len(timeline.Events) > 0 {
+			coverage.EventCoveredGames++
+		}
 		teamID, teammates, covered := playerTeam(timeline, playerID)
 		if !covered {
 			continue
 		}
-		coverage.ShiftCoveredGames++
-		if len(timeline.Events) > 0 {
-			coverage.EventCoveredGames++
+		if !shiftGap {
+			coverage.ShiftCoveredGames++
 		}
 		for _, teammate := range teammates {
 			candidateSet[teammate] = true
@@ -76,6 +86,10 @@ func chemistryInputs(playerID int64, timelines []replay.Timeline, coverage *Cove
 		inputs = append(inputs, gameInput{timeline: timeline, teamID: teamID, teammates: teammates})
 	}
 	return inputs, sortedKeys(candidateSet)
+}
+
+func hasGap(timeline replay.Timeline, kind replay.GapKind) bool {
+	return slices.ContainsFunc(timeline.Gaps, func(gap replay.Gap) bool { return gap.Kind == kind })
 }
 
 func sortedKeys(values map[int64]bool) []int64 {
@@ -92,10 +106,13 @@ func playerTeam(timeline replay.Timeline, playerID int64) (int64, []int64, bool)
 	var teamID int64
 	for _, segment := range timeline.Segments {
 		team, own, _, ok := playerSide(timeline.Game, segment, playerID)
-		if !ok || !evenStrength(segment) {
+		if !ok {
 			continue
 		}
 		teamID = team
+		if !evenStrength(segment) {
+			continue
+		}
 		for _, teammate := range own.Skaters {
 			if teammate != playerID {
 				teammates[teammate] = true

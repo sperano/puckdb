@@ -142,6 +142,8 @@ func chemistryText(result chemistry.Result, rows []sqlcdb.ListPlayerNamesByIDsRo
 	header.add("timeline_games", result.Coverage.TimelineGames)
 	header.add("shift_covered_games", result.Coverage.ShiftCoveredGames)
 	header.add("event_covered_games", result.Coverage.EventCoveredGames)
+	header.add("shift_gap_games", result.Coverage.ShiftGapGames)
+	header.add("event_gap_games", result.Coverage.EventGapGames)
 	header.add("partial_coverage", result.Coverage.Partial)
 	edges, err := csvSection("network edges and together/apart splits", chemistryRows(result, names))
 	if err != nil {

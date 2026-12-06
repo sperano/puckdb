@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +37,11 @@ func TestChemistryRequestRequiresCutoffAndBoundsLimit(t *testing.T) {
 	_, errResult = chemistryRequest(requestWith(base))
 	require.True(t, errResult.IsError)
 	require.Contains(t, resultText(t, errResult), "invalid limit")
+
+	base[chemistryLimitParam.name] = float64(0)
+	_, errResult = chemistryRequest(requestWith(base))
+	require.True(t, errResult.IsError)
+	require.Contains(t, resultText(t, errResult), "invalid limit")
 }
 
 func TestChemistryToolReportsDependencyErrors(t *testing.T) {
@@ -43,10 +50,15 @@ func TestChemistryToolReportsDependencyErrors(t *testing.T) {
 	result := callTool(t, tool.Handler, args)
 	require.True(t, result.IsError)
 	require.Equal(t, "explore failed", resultText(t, result))
+
+	tool = playerChemistryTool(fixedChemistryExplorer{result: chemistry.Result{}}, fakePlayerNames{err: errors.New("names failed")})
+	result = callTool(t, tool.Handler, args)
+	require.True(t, result.IsError)
+	require.Equal(t, "player names: names failed", resultText(t, result))
 }
 
 func TestChemistryTextIncludesGraphDenominatorsCoverageAndWarning(t *testing.T) {
-	value := 1.25
+	value := 1.0
 	result := chemistry.Result{PlayerID: 1, Season: 20252026,
 		AsOf: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), CalculationVersion: chemistry.CalculationVersion,
 		Strength: "even strength", Coverage: chemistry.Coverage{EligibleGames: 3, TimelineGames: 3,
@@ -61,11 +73,57 @@ func TestChemistryTextIncludesGraphDenominatorsCoverageAndWarning(t *testing.T) 
 		{ID: 3, FirstName: "Top", LastName: "Opponent"},
 	})
 	require.NoError(t, err)
-	require.Contains(t, text, "partial_coverage=true")
+	metadata, row := parseChemistryText(t, text)
+	require.Equal(t, "3", metadata["eligible_games"])
+	require.Equal(t, "2", metadata["shift_covered_games"])
+	require.Equal(t, "1", metadata["event_covered_games"])
+	require.Equal(t, "0", metadata["shift_gap_games"])
+	require.Equal(t, "0", metadata["event_gap_games"])
+	require.Equal(t, "true", metadata["partial_coverage"])
+	require.Equal(t, "60", row["together_rate_seconds"])
+	require.Equal(t, "120", row["player_apart_rate_seconds"])
+	require.Equal(t, "1.00", row["together_goals_for_per_60"])
+	require.Equal(t, "low", row["sample"])
+	require.Equal(t, "Top Opponent", row["top_opponent"])
 	require.Contains(t, text, "graph teammate_network")
-	require.Contains(t, text, `"1 Anchor Player" -- "2 Line Mate"`)
-	require.Contains(t, text, "together_seconds,player_apart_seconds,teammate_apart_seconds")
-	require.Contains(t, text, "together_rate_seconds,player_apart_rate_seconds")
+	require.Contains(t, text, `"1 Anchor Player" -- "2 Line Mate" [label="2.0 min", weight=0.40]`)
 	require.Contains(t, text, "not causal")
 	require.Contains(t, text, "approximate interval")
+}
+
+func TestChemistryToolIncludesTopOpponentName(t *testing.T) {
+	args := map[string]any{playerIDArg: float64(1), seasonParam.name: float64(20252026), chemistryAsOfArg: "2026-01-02"}
+	result := chemistry.Result{PlayerID: 1, Season: 20252026, AsOf: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
+		Edges: []chemistry.Edge{{TeammateID: 2, TopOpponentID: 3}}}
+	tool := playerChemistryTool(fixedChemistryExplorer{result: result}, fakePlayerNames{rows: []sqlcdb.ListPlayerNamesByIDsRow{
+		{ID: 1, FirstName: "Anchor"}, {ID: 2, FirstName: "Mate"}, {ID: 3, FirstName: "Named", LastName: "Opponent"},
+	}})
+	toolResult := callTool(t, tool.Handler, args)
+	require.False(t, toolResult.IsError)
+	require.Contains(t, resultText(t, toolResult), "Named Opponent")
+}
+
+func parseChemistryText(t *testing.T, text string) (map[string]string, map[string]string) {
+	t.Helper()
+	header, _, ok := strings.Cut(text, "\n")
+	require.True(t, ok)
+	metadata := map[string]string{}
+	for _, field := range strings.Fields(strings.TrimPrefix(header, commentPrefix)) {
+		key, value, found := strings.Cut(field, "=")
+		if found {
+			metadata[key] = value
+		}
+	}
+	const section = commentPrefix + "network edges and together/apart splits\n"
+	_, csvText, ok := strings.Cut(text, section)
+	require.True(t, ok)
+	records, err := csv.NewReader(strings.NewReader(csvText)).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+	require.Len(t, records[1], len(records[0]))
+	row := make(map[string]string, len(records[0]))
+	for i, name := range records[0] {
+		row[name] = records[1][i]
+	}
+	return metadata, row
 }

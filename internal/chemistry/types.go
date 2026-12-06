@@ -55,6 +55,8 @@ type Coverage struct {
 	TimelineGames     int
 	ShiftCoveredGames int
 	EventCoveredGames int
+	ShiftGapGames     int
+	EventGapGames     int
 	Partial           bool
 }
 
