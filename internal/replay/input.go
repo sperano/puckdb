@@ -89,9 +89,11 @@ type IssueKind string
 
 // Issue kinds. Each says what Build did with the row.
 const (
-	// IssueEventClockInvalid: an event whose clock does not parse, or whose
-	// period is not in the timeline; dropped.
+	// IssueEventClockInvalid: an event whose clock does not parse; dropped.
 	IssueEventClockInvalid IssueKind = "event_clock_invalid"
+	// IssueEventPeriodUnknown: an event whose period is not in the
+	// timeline; dropped.
+	IssueEventPeriodUnknown IssueKind = "event_period_unknown"
 	// IssueEventOutsidePeriod: an event clocked after its period's end;
 	// dropped.
 	IssueEventOutsidePeriod IssueKind = "event_outside_period"
@@ -121,11 +123,13 @@ const (
 	// end is the nominal length, or its last event for a game's final
 	// overtime.
 	IssuePeriodEndMissing IssueKind = "period_end_missing"
-	// IssueHighlightWithoutGoal: a goal_highlights row with no goal event;
-	// ignored.
+	// IssueHighlightWithoutGoal: a goal_highlights row with no placed goal
+	// event (none in the play by play, or one Build dropped, which the
+	// detail names); ignored.
 	IssueHighlightWithoutGoal IssueKind = "highlight_without_goal"
 	// IssueHighlightConflict: the play by play and goal_highlights name
-	// different clips for one goal; the play by play wins.
+	// different clips for one goal; the play by play's clip is kept when it
+	// has a URL, else the goal_highlights one (the detail says which).
 	IssueHighlightConflict IssueKind = "highlight_conflict"
 	// IssueShiftClockInvalid: a shift whose clocks do not parse or that has
 	// no length; dropped.

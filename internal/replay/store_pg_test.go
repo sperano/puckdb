@@ -26,9 +26,9 @@ func pgExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 // seedStoreGame stores a final shootout game: one skater and one goalie a
-// club in the box score, a goal with a clip, a penalty, a shootout goal
-// with a highlight row but no clip, regular and goal-event shifts, and two
-// shootout attempts.
+// club in the box score, a goal with a clip, a penalty, a shootout save
+// with a highlight row but no clip and a shootout goal without one, regular
+// and goal-event shifts, and two shootout attempts.
 func seedStoreGame(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, id := range []int64{storeSkater, homeGoalie, storeScorer, awayGoalie, strayPlayer} {
@@ -85,6 +85,14 @@ VALUES ($1, 21, 2, 'REG', '03:00', '17:00', 'penalty', 2100, NULL, NULL, $2, 'MI
 INSERT INTO play_events (game_id, event_id, period, period_type, time_in_period, time_remaining, type_desc_key,
     sort_order, reason)
 VALUES ($1, 22, 2, 'REG', '03:00', '17:00', 'stoppage', 2099, 'chlg-hm-off-side')`, storeGame)
+	// Every player column at once, each a distinct ID, to pin the column-to-role mapping.
+	pgExec(t, pool, `
+INSERT INTO play_events (game_id, event_id, period, period_type, time_in_period, time_remaining, type_desc_key,
+    sort_order, x_coord, y_coord, winning_player_id, losing_player_id, hitting_player_id, hittee_player_id,
+    scoring_player_id, assist1_player_id, assist2_player_id, shooting_player_id, blocking_player_id,
+    goalie_in_net_id, committed_by_player_id, drawn_by_player_id, player_id)
+VALUES ($1, 23, 2, 'REG', '10:00', '10:00', 'hit', 2200, 0, 0,
+    301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313)`, storeGame)
 	pgExec(t, pool, `
 INSERT INTO play_events (game_id, event_id, period, period_type, time_in_period, time_remaining, type_desc_key,
     sort_order, x_coord, y_coord, event_owner_team_id, shooting_player_id, goalie_in_net_id)
@@ -131,7 +139,7 @@ func TestPGStore_LoadReadsEveryRow(t *testing.T) {
 	for _, e := range in.Events {
 		byID[e.EventID] = e
 	}
-	require.Len(t, in.Events, 14)
+	require.Len(t, in.Events, 15)
 	assert.Equal(t, RawEvent{
 		EventID: 20, Period: 1, PeriodType: PeriodRegulation, Clock: "09:22", Situation: ptr(int32(1551)),
 		Type: "goal", SortOrder: 1143, X: ptr(int32(-74)), Y: ptr(int32(1)), Zone: "O", OwnerTeamID: ptr(int64(awayClub)),
@@ -144,14 +152,15 @@ func TestPGStore_LoadReadsEveryRow(t *testing.T) {
 		Players: []Player{{PlayerID: storeSkater, Role: "committedBy"}, {PlayerID: storeScorer, Role: "drawnBy"}},
 	}, byID[21])
 	assert.Equal(t, "chlg-hm-off-side", byID[22].Reason)
+	assert.Equal(t, []Player{
+		{PlayerID: 301, Role: "winner"}, {PlayerID: 302, Role: "loser"},
+		{PlayerID: 303, Role: "hitter"}, {PlayerID: 304, Role: "hittee"},
+		{PlayerID: 305, Role: "scorer"}, {PlayerID: 306, Role: "assist1"}, {PlayerID: 307, Role: "assist2"},
+		{PlayerID: 308, Role: "shooter"}, {PlayerID: 309, Role: "blocker"}, {PlayerID: 310, Role: "goalie"},
+		{PlayerID: 311, Role: "committedBy"}, {PlayerID: 312, Role: "drawnBy"}, {PlayerID: 313, Role: "player"},
+	}, byID[23].Players)
 
-	require.Len(t, in.Shifts, 15, "the goal-event row (type 505) is not a shift")
-	roles := map[int64]Role{}
-	for _, s := range in.Shifts {
-		roles[s.PlayerID] = s.Role
-	}
-	assert.Equal(t, map[int64]Role{storeSkater: RoleSkater, homeGoalie: RoleGoalie, storeScorer: RoleSkater,
-		awayGoalie: RoleGoalie, strayPlayer: RoleUnknown}, roles)
+	assert.Equal(t, expectedStoreShifts(), in.Shifts, "the goal-event row (type 505, ID 15) is not a shift")
 	assert.Equal(t, []RawHighlight{
 		{EventID: 20, PlayerID: storeScorer, Period: 1, Clock: "09:22", ClipID: ptr(int64(555)), URL: "https://clips/555"},
 		{EventID: 61, PlayerID: storeScorer, Period: 5, Clock: "00:00"},
@@ -160,6 +169,26 @@ func TestPGStore_LoadReadsEveryRow(t *testing.T) {
 		{Sequence: 1, PlayerID: storeSkater, TeamID: homeClub, ShotType: "wrist"},
 		{Sequence: 2, PlayerID: storeScorer, TeamID: awayClub, ShotType: "snap", Goal: true, GameWinner: true},
 	}, in.Shootout)
+}
+
+// expectedStoreShifts lists seedStoreShifts' shifts in the store's order
+// (period, start, ID).
+func expectedStoreShifts() []RawShift {
+	var want []RawShift
+	for p := int32(1); p <= 3; p++ {
+		first := int64(4*(p-1)) + 1
+		want = append(want,
+			sh(first, storeSkater, homeClub, RoleSkater, p, "00:00", "20:00"),
+			sh(first+1, homeGoalie, homeClub, RoleGoalie, p, "00:00", "20:00"),
+			sh(first+2, storeScorer, awayClub, RoleSkater, p, "00:00", "20:00"),
+			sh(first+3, awayGoalie, awayClub, RoleGoalie, p, "00:00", "20:00"))
+		if p == 1 {
+			want = append(want, sh(16, strayPlayer, homeClub, RoleUnknown, 1, "01:00", "02:00"))
+		}
+	}
+	return append(want,
+		sh(13, storeSkater, homeClub, RoleSkater, 4, "00:00", "05:00"),
+		sh(14, storeScorer, awayClub, RoleSkater, 4, "00:00", "05:00"))
 }
 
 func TestPGStore_TimelineOfAStoredGame(t *testing.T) {
@@ -194,4 +223,37 @@ SELECT $1, 1000 + n, 1, 'REG', '10:00', '10:00', 'stoppage', 1000 + n FROM gener
 
 	_, err := NewPGStore(pool).Timeline(context.Background(), storeGame)
 	assert.True(t, errors.Is(err, ErrTooLarge), "err = %v", err)
+}
+
+func TestPGStore_RefusesAGameAboveTheOtherRowBounds(t *testing.T) {
+	for name, seed := range map[string]func(t *testing.T, pool *pgxpool.Pool){
+		"shifts": func(t *testing.T, pool *pgxpool.Pool) {
+			pgExec(t, pool, `
+INSERT INTO shifts (id, game_id, player_id, team_id, period, start_time, end_time, duration,
+    shift_number, type_code, detail_code, event_number)
+SELECT 1000 + n, $1, $2, $3, 1, '00:00', '00:30', '', 1000 + n, '517', '0', 0 FROM generate_series(1, $4::int) AS n`,
+				storeGame, storeSkater, homeClub, MaxShifts+1)
+		},
+		"highlights": func(t *testing.T, pool *pgxpool.Pool) {
+			pgExec(t, pool, `
+INSERT INTO goal_highlights (game_id, event_id, player_id, period, time_in_period)
+SELECT $1, 1000 + n, $2, 1, '10:00' FROM generate_series(1, $3::int) AS n`,
+				storeGame, storeScorer, MaxHighlights+1)
+		},
+		"attempts": func(t *testing.T, pool *pgxpool.Pool) {
+			pgExec(t, pool, `
+INSERT INTO shootout_attempts (game_id, sequence, player_id, team_id, shot_type, result, game_winner)
+SELECT $1, 100 + n, $2, $3, 'wrist', 'save', false FROM generate_series(1, $4::int) AS n`,
+				storeGame, storeSkater, homeClub, MaxAttempts+1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := pgtest.Open(t, "games", "players")
+			seedStoreGame(t, pool)
+			seed(t, pool)
+
+			_, err := NewPGStore(pool).Timeline(context.Background(), storeGame)
+			assert.True(t, errors.Is(err, ErrTooLarge), "err = %v", err)
+		})
+	}
 }

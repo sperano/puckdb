@@ -81,7 +81,11 @@ func (b *builder) placeEvents() []placedEvent {
 		p, ok := b.byNumber[raw.Period]
 		clock, okClock := parseClock(raw.Clock)
 		switch {
-		case !ok || !okClock:
+		case !ok:
+			b.issue(Issue{Kind: IssueEventPeriodUnknown, Period: raw.Period, EventID: raw.EventID,
+				Detail: fmt.Sprintf("%s in period %d, not in the game; dropped", raw.Type, raw.Period)})
+			continue
+		case !okClock:
 			b.issue(Issue{Kind: IssueEventClockInvalid, Period: raw.Period, EventID: raw.EventID,
 				Detail: fmt.Sprintf("%s at %q; dropped", raw.Type, raw.Clock)})
 			continue
@@ -101,8 +105,9 @@ func (b *builder) placeEvents() []placedEvent {
 	return placed
 }
 
-// checkSortOrder reports each event the feed sorted before an earlier
-// clocked event of the same period.
+// checkSortOrder reports each event the feed sorted before the event
+// placed just before it in the same period (clocked earlier, since equal
+// clocks are ordered by sort order); only adjacent events are compared.
 func (b *builder) checkSortOrder(placed []placedEvent) {
 	for i := 1; i < len(placed); i++ {
 		prev, cur := placed[i-1].raw, placed[i].raw
@@ -195,7 +200,7 @@ func (b *builder) advanceScore(score Score, raw RawEvent, pt PeriodType) Score {
 }
 
 // highlightsByEvent indexes goal_highlights by event, reporting rows whose
-// event is not a placed goal.
+// event is not a placed goal, and naming a goal event Build dropped.
 func (b *builder) highlightsByEvent(placed []placedEvent) map[int64]RawHighlight {
 	goals := map[int64]bool{}
 	for _, pe := range placed {
@@ -203,11 +208,21 @@ func (b *builder) highlightsByEvent(placed []placedEvent) map[int64]RawHighlight
 			goals[pe.raw.EventID] = true
 		}
 	}
+	stored := map[int64]bool{}
+	for _, raw := range b.in.Events {
+		if raw.Type == "goal" {
+			stored[raw.EventID] = true
+		}
+	}
 	byEvent := map[int64]RawHighlight{}
 	for _, h := range b.in.Highlights {
 		if !goals[h.EventID] {
+			detail := "goal highlight row without a goal event; ignored"
+			if stored[h.EventID] {
+				detail = "goal highlight row of a goal event dropped from the timeline; ignored"
+			}
 			b.issue(Issue{Kind: IssueHighlightWithoutGoal, Period: h.Period, EventID: h.EventID, PlayerID: h.PlayerID,
-				Detail: "goal highlight row without a goal event; ignored"})
+				Detail: detail})
 			continue
 		}
 		byEvent[h.EventID] = h
@@ -215,21 +230,23 @@ func (b *builder) highlightsByEvent(placed []placedEvent) map[int64]RawHighlight
 	return byEvent
 }
 
-// attachHighlight gives a goal its clip: the play by play's, else the
-// goal_highlights row's.
+// attachHighlight gives a goal its clip: the play by play's when it has a
+// URL, else the goal_highlights row's.
 func (b *builder) attachHighlight(e *Event, raw RawEvent, h RawHighlight) {
 	if e.Type != "goal" {
 		return
 	}
-	if raw.HighlightClipID != nil && h.ClipID != nil && *raw.HighlightClipID != *h.ClipID {
-		b.issue(Issue{Kind: IssueHighlightConflict, Period: e.Period, EventID: e.EventID,
-			Detail: fmt.Sprintf("play by play clip %d, goal highlight clip %d; play by play kept", *raw.HighlightClipID, *h.ClipID)})
-	}
+	kept := "play by play kept"
 	switch {
 	case raw.HighlightURL != "":
 		e.HighlightURL, e.HighlightClipID = raw.HighlightURL, raw.HighlightClipID
 	case h.URL != "":
 		e.HighlightURL, e.HighlightClipID = h.URL, h.ClipID
+		kept = "goal highlight kept, the play by play has no URL"
+	}
+	if raw.HighlightClipID != nil && h.ClipID != nil && *raw.HighlightClipID != *h.ClipID {
+		b.issue(Issue{Kind: IssueHighlightConflict, Period: e.Period, EventID: e.EventID,
+			Detail: fmt.Sprintf("play by play clip %d, goal highlight clip %d; %s", *raw.HighlightClipID, *h.ClipID, kept)})
 	}
 	e.Highlight = HighlightUnavailable
 	if e.HighlightURL != "" {

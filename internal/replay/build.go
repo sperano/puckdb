@@ -238,7 +238,8 @@ func periodLength(g Game, t PeriodType) int32 {
 // Without one, the last period of a game in progress ends at its latest
 // event or shift end, a final game's last overtime (decided by a goal the
 // feed may not close) at its last event, and any other timed period at its
-// nominal length, reported.
+// nominal length; the missing period end is reported only when the game has
+// play by play (without any, the whole feed is a gap, not an issue).
 func periodEnd(in Input, p Period, f *periodFacts, last bool, issues *[]Issue) int32 {
 	if p.Type == PeriodShootout {
 		return 0

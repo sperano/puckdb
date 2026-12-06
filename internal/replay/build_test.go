@@ -52,6 +52,19 @@ func TestBuild_RegulationWithoutPeriodEndTakesItsLength(t *testing.T) {
 	assert.Equal(t, []IssueKind{IssuePeriodEndMissing}, issueKinds(tl))
 }
 
+func TestBuild_PeriodEndAfterTheNominalLengthIsCapped(t *testing.T) {
+	events := regulationFrame()
+	events[1].Clock = "20:30" // period 1's period-end
+	tl := build(t, Input{Game: finalGame(), Events: events})
+
+	assert.Equal(t, Period{Number: 1, Type: PeriodRegulation, Start: 0, End: 1200, Length: 1200}, tl.Periods[0])
+	assert.Equal(t, int32(1200), tl.Periods[1].Start)
+	assert.Equal(t, int32(3600), tl.Duration)
+	assert.Equal(t, []Issue{{Kind: IssueEventOutsidePeriod, Period: 1, EventID: 2,
+		Detail: "period-end at 1230 s, after the period's end at 1200 s; dropped"}}, tl.Issues,
+		"the period-end event itself lies past the capped end")
+}
+
 func TestBuild_PlayoffOvertimeIsTwentyMinutes(t *testing.T) {
 	g := overtimeGame()
 	g.GameType = "playoffs"
@@ -123,6 +136,11 @@ func shootoutInput() Input {
 
 func TestBuild_Shootout(t *testing.T) {
 	in := shootoutInput()
+	for i := range in.Events {
+		if in.Events[i].EventID == 33 {
+			in.Events[i].Clock = "01:23" // untimed: any clock the feed stores is read as 0
+		}
+	}
 	tl := build(t, in)
 
 	so := tl.Periods[4]

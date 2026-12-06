@@ -90,7 +90,11 @@ func TestBuild_DropsEventsItCannotPlace(t *testing.T) {
 	tl := build(t, in)
 
 	assert.Equal(t, []int64{1, 2, 3, 4, 5, 6}, eventIDs(tl))
-	assert.Equal(t, []IssueKind{IssueEventClockInvalid, IssueEventClockInvalid, IssueEventOutsidePeriod}, issueKinds(tl))
+	assert.Equal(t, []Issue{
+		{Kind: IssueEventPeriodUnknown, Period: 0, EventID: 11, Detail: "hit in period 0, not in the game; dropped"},
+		{Kind: IssueEventClockInvalid, Period: 1, EventID: 10, Detail: `hit at "5:6"; dropped`},
+		{Kind: IssueEventOutsidePeriod, Period: 1, EventID: 12, Detail: "hit at 1201 s, after the period's end at 1200 s; dropped"},
+	}, tl.Issues)
 }
 
 func TestBuild_DecodesSituationAndPenalty(t *testing.T) {
@@ -194,6 +198,41 @@ func TestBuild_GoalHighlights(t *testing.T) {
 	assert.Equal(t, []int64{12, 14}, []int64{tl.Issues[0].EventID, tl.Issues[1].EventID})
 	assert.Equal(t, 4, tl.Coverage.Goals)
 	assert.Equal(t, 3, tl.Coverage.GoalHighlights)
+}
+
+func TestBuild_HighlightConflictWithoutAPlayByPlayURL(t *testing.T) {
+	g := goal(10, 1, "01:00", homeClub, 1, 0)
+	g.HighlightClipID = ptr(int64(111)) // an ID but no URL
+	in := Input{Game: finalGame(), Events: append(regulationFrame(), g),
+		Highlights: []RawHighlight{{EventID: 10, PlayerID: 101, Period: 1, Clock: "01:00", ClipID: ptr(int64(222)), URL: "https://clips/222"}}}
+	in.Game.HomeScore = 1
+
+	tl := build(t, in)
+
+	e := eventByID(t, tl, 10)
+	assert.Equal(t, "https://clips/222", e.HighlightURL)
+	assert.Equal(t, ptr(int64(222)), e.HighlightClipID)
+	assert.Equal(t, []Issue{{Kind: IssueHighlightConflict, Period: 1, EventID: 10,
+		Detail: "play by play clip 111, goal highlight clip 222; goal highlight kept, the play by play has no URL"}}, tl.Issues)
+}
+
+func TestBuild_HighlightOfADroppedGoal(t *testing.T) {
+	late := goal(10, 1, "20:30", homeClub, 1, 0)
+	in := Input{Game: finalGame(), Events: append(regulationFrame(), late),
+		Highlights: []RawHighlight{
+			{EventID: 10, PlayerID: 101, Period: 1, Clock: "20:30", URL: "https://clips/1"},
+			{EventID: 99, PlayerID: 101, Period: 1, Clock: "05:00", URL: "https://clips/2"},
+		}}
+
+	tl := build(t, in)
+
+	assert.Equal(t, []Issue{
+		{Kind: IssueEventOutsidePeriod, Period: 1, EventID: 10, Detail: "goal at 1230 s, after the period's end at 1200 s; dropped"},
+		{Kind: IssueHighlightWithoutGoal, Period: 1, EventID: 10, PlayerID: 101,
+			Detail: "goal highlight row of a goal event dropped from the timeline; ignored"},
+		{Kind: IssueHighlightWithoutGoal, Period: 1, EventID: 99, PlayerID: 101,
+			Detail: "goal highlight row without a goal event; ignored"},
+	}, tl.Issues)
 }
 
 func TestBuild_WithoutPlayByPlay(t *testing.T) {
