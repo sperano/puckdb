@@ -53,8 +53,8 @@ type Agent struct {
 	researchAutopilotDailyTools []llm.Tool
 
 	// loop runs the agent's turns; nil means agentloop.Run over Client
-	// (see turnLoop). A claude-code agent has a claudeCodeLoop and no
-	// Client.
+	// (see turnLoop). A claude-code agent has a claudeCodeLoop, a
+	// baseline agent a baselineLoop, and neither has a Client.
 	loop turnLoop
 }
 
@@ -85,6 +85,9 @@ func (a *Agent) turnLoop() turnLoop {
 func NewAgent(agentID int32, agent AgentConfig, providerConfigs map[llm.Provider]llm.ProviderConfig, numTeams int) (*Agent, error) {
 	if isClaudeCodeProvider(agent.Provider) {
 		return newClaudeCodeAgent(agentID, agent, numTeams, ExecClaudeCodeRunner{})
+	}
+	if isBaselineProvider(agent.Provider) {
+		return newBaselineAgent(agentID, agent, numTeams)
 	}
 	provider, err := resolveProvider(agent.Provider)
 	if err != nil {
@@ -363,7 +366,7 @@ func resolveProvider(s string) (llm.Provider, error) {
 	}
 	provider, err := llm.ParseProvider(s)
 	if err != nil {
-		return 0, fmt.Errorf("simulation: unknown provider %q (expected anthropic, openai, ollama, google, %s)", s, ProviderClaudeCode)
+		return 0, fmt.Errorf("simulation: unknown provider %q (expected anthropic, openai, ollama, google, %s, %s)", s, ProviderClaudeCode, ProviderBaseline)
 	}
 	return provider, nil
 }

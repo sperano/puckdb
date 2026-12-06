@@ -364,6 +364,7 @@ func runDailyAgent(ctx context.Context, agent *Agent, in ManageRosterInput, rq r
 		},
 		agent:  in.AgentConfig,
 		budget: budget,
+		input:  turnInput{daily: &in},
 	})
 	outcome.completedAt = time.Now()
 	outcome.captures = run.captures

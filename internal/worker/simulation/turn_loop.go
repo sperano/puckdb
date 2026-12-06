@@ -10,7 +10,7 @@ import (
 // turnLoop runs one turn's model work: the tool-use conversation of the
 // team-name, draft and daily activities. An API agent runs agentloop.Run
 // over its llm.Client (apiLoop); a claude-code agent runs `claude -p`
-// (claudeCodeLoop). Either way exec validates and records every tool
+// (claudeCodeLoop); a baseline agent runs its policy (baselineLoop). Either way exec validates and records every tool
 // call, so the activities' checks, executors and commits are shared.
 type turnLoop interface {
 	run(ctx context.Context, msgs []llm.Message, exec agentloop.ToolExecutor, cfg turnLoopConfig) turnRun
@@ -24,6 +24,8 @@ type turnLoopConfig struct {
 	// budget is the draft or daily turn's research budget, nil in a
 	// team-name turn. The loop tells it how to number the turn's rounds.
 	budget *turnBudget
+	// input is the turn's structured input, read by a baselineLoop only.
+	input turnInput
 }
 
 // turnRun is what a turn's loop produced: the agentloop-shaped result

@@ -442,6 +442,7 @@ func (d draftActivity) chooseDraftPlayer(ctx context.Context, in DraftPickInput)
 		},
 		agent:  in.AgentConfig,
 		budget: budget,
+		input:  turnInput{draft: &in},
 	})
 	res, runErr := run.res, run.err
 	result.res = res

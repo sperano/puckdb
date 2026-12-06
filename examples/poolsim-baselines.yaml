@@ -1,0 +1,40 @@
+# poolsim-baselines.yaml — 3 deterministic baseline agents, no model.
+#
+#   ./puckdb sim create --config examples/poolsim-baselines.yaml
+#   ./puckdb sim status <pool-id>
+#
+# A baseline agent's model names its policy: best-available (best
+# prior-season player at the position of greatest need, then holds),
+# streamer (same draft, then at most one add a turn: the free agent with
+# the most games over the next 7 days) or punt-goalies (skaters only,
+# conceding W and GAA). Its turns call no model, cost nothing and see
+# only what an LLM agent's prompt shows; its actions pass the same
+# validators. They set their own lineup in an agent-lineup pool. See wiki
+# puckdb/simulation.md > "Baseline policies".
+name: Baselines (best-available, streamer, punt-goalies)
+season: 20242025
+categories: [G, A, +/-, PIM, PPP, SOG, W, GA, GAA]
+rosterPositions:
+  - {slot: C,    count: 2}
+  - {slot: LW,   count: 2}
+  - {slot: RW,   count: 2}
+  - {slot: D,    count: 3}
+  - {slot: Util, count: 1}
+  - {slot: G,    count: 2}
+  - {slot: BN,   count: 6}
+  - {slot: IR,   count: 3}
+waiverDays: 2
+draftRounds: 16
+maxLlmCostUsdPerPool: 0
+stopAfter: never
+lineupMode: agent
+agents:
+  - provider: baseline
+    model: best-available
+    strategy: Best prior-season player at the greatest need; hold.
+  - provider: baseline
+    model: streamer
+    strategy: Stream the free agent with the most games this week.
+  - provider: baseline
+    model: punt-goalies
+    strategy: Skaters only; concede W and GAA.
