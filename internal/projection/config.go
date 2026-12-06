@@ -150,6 +150,15 @@ func DefaultConfig() Config {
 	}
 }
 
+// SeasonGames is the club games a snapshot's season totals spread over:
+// MaxGames, which caps projected games played. Expected games come from the
+// history seasons' games played, so the totals are a line over a season of
+// that length whatever the target season's schedule; a consumer turning a
+// total into a per-game line or a share of the season divides by it.
+func (c Config) SeasonGames() float64 {
+	return c.MaxGames
+}
+
 // HistoryFloorSeason returns the oldest NHL season ID (inclusive) whose
 // games count toward a player's history when projecting targetSeason: the
 // model looks back LookbackSeasons seasons from the one immediately before

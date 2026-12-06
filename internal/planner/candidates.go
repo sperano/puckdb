@@ -57,7 +57,7 @@ func (s *search) candidateProblem(candidate Candidate, seen map[int]bool) string
 	case !projected:
 		return "no projection"
 	}
-	if _, err := lineFor(s.stats, projection); err != nil {
+	if _, err := lineFor(s.stats, projection, s.in.SeasonGames); err != nil {
 		return "unusable projection: " + err.Error()
 	}
 	return ""
@@ -68,7 +68,7 @@ func (s *search) candidateProblem(candidate Candidate, seen map[int]bool) string
 func (s *search) rankCandidates(candidates []Candidate) []Candidate {
 	gain := make(map[int]float64, len(candidates))
 	for _, candidate := range candidates {
-		line, _ := lineFor(s.stats, s.in.Projections[candidate.Player.YahooPlayerID])
+		line, _ := lineFor(s.stats, s.in.Projections[candidate.Player.YahooPlayerID], s.in.SeasonGames)
 		value := lineValue(s.stats, s.in.Weights, line, s.refs)
 		gain[candidate.Player.YahooPlayerID] = s.optimisticGains(candidate.Player, value, s.availIndex(candidate))[0] +
 			s.in.CarryGames*max(value, 0)

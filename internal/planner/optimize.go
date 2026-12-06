@@ -53,6 +53,12 @@ type OptimizeInput struct {
 	// Projections are season projections by Yahoo player ID, for the roster
 	// and the candidates.
 	Projections map[int]projection.PlayerProjection
+	// SeasonGames is the club games the projections' season totals spread
+	// over, projection.Config.SeasonGames of their snapshot: a player's
+	// per-game line is his projected total divided by it. It follows the
+	// projection, not the season's schedule, so a projection made for a
+	// shorter season than scheduled still gives its own per-game line.
+	SeasonGames float64
 	// Weights give each scoring category's value per unit of per-game
 	// contribution, by Yahoo stat ID (PoolWeights computes them).
 	Weights map[int]float64
@@ -219,6 +225,9 @@ func (c Constraints) planDays(in OptimizeInput) ([]time.Time, error) {
 		return nil, fmt.Errorf("%w: max adds %d is outside 0..%d", ErrInvalidPlanInput, in.MaxAdds, MaxSearchAdds)
 	case in.CarryGames < 0 || math.IsNaN(in.CarryGames) || math.IsInf(in.CarryGames, 0):
 		return nil, fmt.Errorf("%w: carry games %v is not a non-negative number", ErrInvalidPlanInput, in.CarryGames)
+	}
+	if err := validSeasonGames(in.SeasonGames); err != nil {
+		return nil, err
 	}
 	return days, nil
 }

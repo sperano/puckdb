@@ -9,12 +9,6 @@ import (
 	"github.com/sperano/puckdb/internal/projection"
 )
 
-// NHLRegularSeasonGames is the club games a season projection spreads over:
-// a player's expected line for one game of his club is his projected season
-// total divided by it, so a skater's projected missed games and a goalie's
-// start share both lower his per-game line.
-const NHLRegularSeasonGames = 82
-
 const secondsPerHour = 3600
 
 // statComponents lists the projected stats a scoring category is computed
@@ -69,11 +63,23 @@ func scoringStats(c Constraints) []scoringStat {
 	return stats
 }
 
-// lineFor reads a player's per-game line for the league's categories. It
-// fails when the projection lacks a stat a category of the player's kind
+// validSeasonGames reports whether seasonGames can divide a season total:
+// the club games the projections' totals spread over
+// (projection.Config.SeasonGames of their snapshot).
+func validSeasonGames(seasonGames float64) error {
+	if seasonGames <= 0 || math.IsNaN(seasonGames) || math.IsInf(seasonGames, 0) {
+		return fmt.Errorf("%w: season games %v is not a positive number", ErrInvalidPlanInput, seasonGames)
+	}
+	return nil
+}
+
+// lineFor reads a player's per-game line for the league's categories: his
+// projected season total divided by seasonGames, the club games the
+// projection spreads it over, so a skater's projected missed games and a
+// goalie's start share both lower his per-game line. It fails when the projection lacks a stat a category of the player's kind
 // needs or holds a non-finite value: such a player is unprojected, never a
 // player projected at zero.
-func lineFor(stats []scoringStat, p projection.PlayerProjection) (playerLine, error) {
+func lineFor(stats []scoringStat, p projection.PlayerProjection, seasonGames float64) (playerLine, error) {
 	line := playerLine{kind: p.Kind, perGame: make(map[projection.Stat]float64)}
 	for _, stat := range stats {
 		if stat.kind != p.Kind {
@@ -84,7 +90,7 @@ func lineFor(stats []scoringStat, p projection.PlayerProjection) (playerLine, er
 			if !ok || math.IsNaN(estimate.Mean) || math.IsInf(estimate.Mean, 0) {
 				return playerLine{}, fmt.Errorf("no finite %s projection", component)
 			}
-			line.perGame[component] = estimate.Mean / NHLRegularSeasonGames
+			line.perGame[component] = estimate.Mean / seasonGames
 		}
 	}
 	return line, nil
@@ -146,13 +152,18 @@ func contribution(stat scoringStat, line playerLine, refs RatioReferences) float
 // standard deviation of every category is worth the same. A category whose
 // contributions do not vary (fewer than two such players, or identical
 // lines) gets weight 0 and is named in the returned notes. Unusable
-// projections are left out, as Optimize leaves them out.
-func PoolWeights(c Constraints, projections map[int]projection.PlayerProjection) (map[int]float64, []string, error) {
+// projections are left out, as Optimize leaves them out. seasonGames is the
+// club games the projections' season totals spread over, as in
+// OptimizeInput.SeasonGames.
+func PoolWeights(c Constraints, projections map[int]projection.PlayerProjection, seasonGames float64) (map[int]float64, []string, error) {
 	if err := c.Err(); err != nil {
 		return nil, nil, err
 	}
+	if err := validSeasonGames(seasonGames); err != nil {
+		return nil, nil, err
+	}
 	stats := scoringStats(c)
-	lines := usableLines(stats, projections)
+	lines := usableLines(stats, projections, seasonGames)
 	refs := referencesOf(lines)
 	weights := make(map[int]float64, len(stats))
 	var notes []string
@@ -174,7 +185,7 @@ func PoolWeights(c Constraints, projections map[int]projection.PlayerProjection)
 	return weights, notes, nil
 }
 
-func usableLines(stats []scoringStat, projections map[int]projection.PlayerProjection) []playerLine {
+func usableLines(stats []scoringStat, projections map[int]projection.PlayerProjection, seasonGames float64) []playerLine {
 	ids := make([]int, 0, len(projections))
 	for id := range projections {
 		ids = append(ids, id)
@@ -182,7 +193,7 @@ func usableLines(stats []scoringStat, projections map[int]projection.PlayerProje
 	slices.Sort(ids)
 	lines := make([]playerLine, 0, len(ids))
 	for _, id := range ids {
-		if line, err := lineFor(stats, projections[id]); err == nil {
+		if line, err := lineFor(stats, projections[id], seasonGames); err == nil {
 			lines = append(lines, line)
 		}
 	}
