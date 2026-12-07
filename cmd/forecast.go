@@ -29,7 +29,7 @@ func cmdForecast() *cobra.Command {
 		Use:   "forecast",
 		Short: "In-season joint outcome forecasts",
 	}
-	cmd.AddCommand(cmdForecastEval())
+	cmd.AddCommand(cmdForecastEval(), cmdForecastMatchup())
 	return cmd
 }
 

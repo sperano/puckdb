@@ -7,6 +7,8 @@ package sqlcdb
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countYahooMatchups = `-- name: CountYahooMatchups :one
@@ -32,7 +34,7 @@ func (q *Queries) CountYahooMatchupsByLeague(ctx context.Context, leagueID int32
 }
 
 const getYahooMatchupsByLeague = `-- name: GetYahooMatchupsByLeague :many
-SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at FROM yahoo_matchups
+SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at, week_start, week_end FROM yahoo_matchups
 WHERE league_id = $1
 ORDER BY week, team1_id
 `
@@ -58,6 +60,8 @@ func (q *Queries) GetYahooMatchupsByLeague(ctx context.Context, leagueID int32) 
 			&i.IsConsolation,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WeekStart,
+			&i.WeekEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -70,7 +74,7 @@ func (q *Queries) GetYahooMatchupsByLeague(ctx context.Context, leagueID int32) 
 }
 
 const getYahooMatchupsByTeam = `-- name: GetYahooMatchupsByTeam :many
-SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at FROM yahoo_matchups
+SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at, week_start, week_end FROM yahoo_matchups
 WHERE league_id = $1 AND (team1_id = $2 OR team2_id = $2)
 ORDER BY week
 `
@@ -101,6 +105,8 @@ func (q *Queries) GetYahooMatchupsByTeam(ctx context.Context, arg GetYahooMatchu
 			&i.IsConsolation,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WeekStart,
+			&i.WeekEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -113,7 +119,7 @@ func (q *Queries) GetYahooMatchupsByTeam(ctx context.Context, arg GetYahooMatchu
 }
 
 const getYahooMatchupsByWeek = `-- name: GetYahooMatchupsByWeek :many
-SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at FROM yahoo_matchups
+SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at, week_start, week_end FROM yahoo_matchups
 WHERE league_id = $1 AND week = $2
 ORDER BY team1_id
 `
@@ -144,6 +150,8 @@ func (q *Queries) GetYahooMatchupsByWeek(ctx context.Context, arg GetYahooMatchu
 			&i.IsConsolation,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WeekStart,
+			&i.WeekEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -153,4 +161,43 @@ func (q *Queries) GetYahooMatchupsByWeek(ctx context.Context, arg GetYahooMatchu
 		return nil, err
 	}
 	return items, nil
+}
+
+const getYahooTeamMatchupOnDate = `-- name: GetYahooTeamMatchupOnDate :one
+SELECT league_id, week, team1_id, team2_id, team1_points, team2_points, status, is_playoffs, is_consolation, created_at, updated_at, week_start, week_end FROM yahoo_matchups
+WHERE league_id = $1
+  AND (team1_id = $2 OR team2_id = $2)
+  AND week_start <= $3::date
+  AND week_end >= $3::date
+ORDER BY week
+LIMIT 1
+`
+
+type GetYahooTeamMatchupOnDateParams struct {
+	LeagueID int32       `json:"league_id"`
+	TeamID   int32       `json:"team_id"`
+	OnDate   pgtype.Date `json:"on_date"`
+}
+
+// The matchup of a team whose week (week_start to week_end, inclusive) holds
+// on_date; no row when no imported matchup with week dates covers it.
+func (q *Queries) GetYahooTeamMatchupOnDate(ctx context.Context, arg GetYahooTeamMatchupOnDateParams) (YahooMatchup, error) {
+	row := q.db.QueryRow(ctx, getYahooTeamMatchupOnDate, arg.LeagueID, arg.TeamID, arg.OnDate)
+	var i YahooMatchup
+	err := row.Scan(
+		&i.LeagueID,
+		&i.Week,
+		&i.Team1ID,
+		&i.Team2ID,
+		&i.Team1Points,
+		&i.Team2Points,
+		&i.Status,
+		&i.IsPlayoffs,
+		&i.IsConsolation,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.WeekStart,
+		&i.WeekEnd,
+	)
+	return i, err
 }

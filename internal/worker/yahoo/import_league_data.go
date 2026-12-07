@@ -8,6 +8,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/core"
 	"github.com/sperano/puckdb/internal/metrics"
+	"github.com/sperano/puckdb/internal/pgconv"
 	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/store"
@@ -207,6 +208,18 @@ func parseYahooPlayerKey(key string) (int, error) {
 	return parsed.PlayerID, nil
 }
 
+// matchupWeekDates returns a matchup's week_start and week_end; both are
+// NULL unless Yahoo gives two valid dates in order, so a stored week always
+// has both ends.
+func matchupWeekDates(m store.Matchup) (pgtype.Date, pgtype.Date) {
+	start, errStart := pgconv.ParseDate(m.WeekStart)
+	end, errEnd := pgconv.ParseDate(m.WeekEnd)
+	if errStart != nil || errEnd != nil || end.Time.Before(start.Time) {
+		return pgtype.Date{}, pgtype.Date{}
+	}
+	return start, end
+}
+
 // importYahooMatchups reads cached matchup data for all weeks and upserts to the database.
 func (a *ImportActivities) importYahooMatchups(ctx context.Context, input ImportYahooLeagueDataInput) (int, error) {
 	var totalImported int
@@ -240,6 +253,7 @@ func (a *ImportActivities) importYahooMatchups(ctx context.Context, input Import
 
 			team1 := m.Teams.Slice[0]
 			team2 := m.Teams.Slice[1]
+			weekStart, weekEnd := matchupWeekDates(m)
 
 			params = append(params, sqlcdb.UpsertYahooMatchupBatchParams{
 				LeagueID:      int32(input.LeagueID),
@@ -251,6 +265,8 @@ func (a *ImportActivities) importYahooMatchups(ctx context.Context, input Import
 				Status:        pgtype.Text{String: m.Status, Valid: m.Status != ""},
 				IsPlayoffs:    m.IsPlayoffs != 0,
 				IsConsolation: m.IsConsolation != 0,
+				WeekStart:     weekStart,
+				WeekEnd:       weekEnd,
 			})
 		}
 

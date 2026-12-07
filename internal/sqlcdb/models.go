@@ -2513,6 +2513,8 @@ type YahooMatchup struct {
 	IsConsolation bool               `json:"is_consolation"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	WeekStart     pgtype.Date        `json:"week_start"`
+	WeekEnd       pgtype.Date        `json:"week_end"`
 }
 
 type YahooRosterPlayer struct {

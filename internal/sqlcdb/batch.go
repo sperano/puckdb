@@ -1842,23 +1842,27 @@ const upsertYahooMatchupBatch = `-- name: UpsertYahooMatchupBatch :batchexec
 INSERT INTO yahoo_matchups (
     league_id, week, team1_id, team2_id,
     team1_points, team2_points, status,
-    is_playoffs, is_consolation
+    is_playoffs, is_consolation, week_start, week_end
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (league_id, week, team1_id, team2_id) DO UPDATE SET
     team1_points = EXCLUDED.team1_points,
     team2_points = EXCLUDED.team2_points,
     status = EXCLUDED.status,
     is_playoffs = EXCLUDED.is_playoffs,
     is_consolation = EXCLUDED.is_consolation,
+    week_start = EXCLUDED.week_start,
+    week_end = EXCLUDED.week_end,
     updated_at = NOW()
 WHERE (yahoo_matchups.team1_points, yahoo_matchups.team2_points,
        yahoo_matchups.status, yahoo_matchups.is_playoffs,
-       yahoo_matchups.is_consolation)
+       yahoo_matchups.is_consolation, yahoo_matchups.week_start,
+       yahoo_matchups.week_end)
       IS DISTINCT FROM
       (EXCLUDED.team1_points, EXCLUDED.team2_points,
        EXCLUDED.status, EXCLUDED.is_playoffs,
-       EXCLUDED.is_consolation)
+       EXCLUDED.is_consolation, EXCLUDED.week_start,
+       EXCLUDED.week_end)
 `
 
 type UpsertYahooMatchupBatchBatchResults struct {
@@ -1877,6 +1881,8 @@ type UpsertYahooMatchupBatchParams struct {
 	Status        pgtype.Text   `json:"status"`
 	IsPlayoffs    bool          `json:"is_playoffs"`
 	IsConsolation bool          `json:"is_consolation"`
+	WeekStart     pgtype.Date   `json:"week_start"`
+	WeekEnd       pgtype.Date   `json:"week_end"`
 }
 
 // =============================================================================
@@ -1895,6 +1901,8 @@ func (q *Queries) UpsertYahooMatchupBatch(ctx context.Context, arg []UpsertYahoo
 			a.Status,
 			a.IsPlayoffs,
 			a.IsConsolation,
+			a.WeekStart,
+			a.WeekEnd,
 		}
 		batch.Queue(upsertYahooMatchupBatch, vals...)
 	}
