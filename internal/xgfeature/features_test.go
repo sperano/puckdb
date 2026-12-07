@@ -102,6 +102,27 @@ func TestBuildExclusionReasons(t *testing.T) {
 	}
 }
 
+func TestBuildDoesNotLocateWithoutValidDirection(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*RawEvent)
+	}{
+		{"foreign owner", func(e *RawEvent) { e.OwnerTeamID = ptr(int64(999)) }},
+		{"zero owner", func(e *RawEvent) { e.OwnerTeamID = ptr(int64(0)) }},
+		{"missing direction", func(e *RawEvent) { e.HomeTeamDefendingSide = "" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			event := fixtureAttempt(1, "00:10", "goal")
+			test.change(&event)
+			row := singleFixtureRow(t, event)
+			assert.Nil(t, row.AttackDirection)
+			assert.Nil(t, row.Location)
+			assert.Nil(t, row.Distance)
+			assert.Nil(t, row.Angle)
+		})
+	}
+}
+
 func TestBuildPeriodClockBounds(t *testing.T) {
 	for _, test := range []struct {
 		name, gameType, periodType, clock string

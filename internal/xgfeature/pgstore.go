@@ -54,7 +54,9 @@ func inputsFromRows(rows []sqlcdb.ListXGFeatureEventsRow) []Input {
 				GameType: string(row.GameType), HomeTeamID: row.HomeTeamID, AwayTeamID: row.AwayTeamID,
 			}})
 		}
-		inputs[i].Events = append(inputs[i].Events, eventFromRow(row))
+		if row.HasEvent {
+			inputs[i].Events = append(inputs[i].Events, eventFromRow(row))
+		}
 	}
 	return inputs
 }

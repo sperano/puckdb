@@ -19,14 +19,15 @@ SELECT
     g.game_date,
     g.home_team_id,
     g.away_team_id,
-    e.event_id,
-    e.period,
-    e.period_type,
-    e.time_in_period,
+    CASE WHEN e.event_id IS NULL THEN FALSE ELSE TRUE END AS has_event,
+    COALESCE(e.event_id, 0)::bigint AS event_id,
+    COALESCE(e.period, 0)::integer AS period,
+    COALESCE(e.period_type, 'REG'::period_type) AS period_type,
+    COALESCE(e.time_in_period, '') AS time_in_period,
     e.situation_code,
     e.home_team_defending_side,
-    e.type_desc_key,
-    e.sort_order,
+    COALESCE(e.type_desc_key, 'stoppage'::play_event_type) AS type_desc_key,
+    COALESCE(e.sort_order, 0)::integer AS sort_order,
     e.x_coord,
     e.y_coord,
     e.event_owner_team_id,
@@ -35,7 +36,7 @@ SELECT
     e.scoring_player_id,
     e.goalie_in_net_id
 FROM games g
-JOIN play_events e ON e.game_id = g.id
+LEFT JOIN play_events e ON e.game_id = g.id
 WHERE g.season = $1
   AND g.game_type = $2::game_type
   AND g.game_state IN ('FINAL', 'OFF')
@@ -54,6 +55,7 @@ type ListXGFeatureEventsRow struct {
 	GameDate              pgtype.Date   `json:"game_date"`
 	HomeTeamID            int64         `json:"home_team_id"`
 	AwayTeamID            int64         `json:"away_team_id"`
+	HasEvent              bool          `json:"has_event"`
 	EventID               int64         `json:"event_id"`
 	Period                int32         `json:"period"`
 	PeriodType            PeriodType    `json:"period_type"`
@@ -71,8 +73,9 @@ type ListXGFeatureEventsRow struct {
 	GoalieInNetID         pgtype.Int8   `json:"goalie_in_net_id"`
 }
 
-// Every play in each final game of one season/type. xgfeature orders and
-// filters in Go so a shot can only see the events preceding it.
+// Every final game and its plays for one season/type. xgfeature orders and
+// filters in Go so a shot can only see the events preceding it. A header-only
+// row preserves final games whose play-by-play has not been imported.
 func (q *Queries) ListXGFeatureEvents(ctx context.Context, arg ListXGFeatureEventsParams) ([]ListXGFeatureEventsRow, error) {
 	rows, err := q.db.Query(ctx, listXGFeatureEvents, arg.Season, arg.GameType)
 	if err != nil {
@@ -89,6 +92,7 @@ func (q *Queries) ListXGFeatureEvents(ctx context.Context, arg ListXGFeatureEven
 			&i.GameDate,
 			&i.HomeTeamID,
 			&i.AwayTeamID,
+			&i.HasEvent,
 			&i.EventID,
 			&i.Period,
 			&i.PeriodType,

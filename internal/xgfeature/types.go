@@ -84,7 +84,8 @@ type Situation struct {
 }
 
 // Prior names only the immediately preceding timed event in this period.
-// Distance is absent when either event lacks a valid recorded coordinate.
+// Distance is absent when either event lacks a valid recorded coordinate or
+// the shooter's attack direction is unknown.
 type Prior struct {
 	EventID  int64    `json:"eventId"`
 	Type     string   `json:"type"`
