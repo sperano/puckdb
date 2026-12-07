@@ -21,11 +21,28 @@ const (
 // window's schedule and summarizes them. The same config and input always
 // give the same result.
 func Simulate(cfg Config, input Input) (Result, error) {
+	result, _, err := simulate(cfg, input, nil)
+	return result, err
+}
+
+// SimulateGames is Simulate that also keeps, for each listed player it
+// forecasts, his line in each of his club's window games in every draw:
+// the same draws as Simulate with the same config and input, so a caller
+// may pick the players from a Simulate result first. A listed player the
+// forecast skips (no club) is absent from the GameDraws.
+func SimulateGames(cfg Config, input Input, keep []int64) (Result, GameDraws, error) {
+	if keep == nil {
+		keep = []int64{}
+	}
+	return simulate(cfg, input, keep)
+}
+
+func simulate(cfg Config, input Input, keep []int64) (Result, GameDraws, error) {
 	if err := cfg.Validate(); err != nil {
-		return Result{}, fmt.Errorf("forecast config: %w", err)
+		return Result{}, GameDraws{}, fmt.Errorf("forecast config: %w", err)
 	}
 	if err := validateInput(input); err != nil {
-		return Result{}, err
+		return Result{}, GameDraws{}, err
 	}
 	players, coverage := buildPlayers(cfg, input)
 	plan := newDrawPlan(input.Schedule, players)
@@ -34,6 +51,7 @@ func Simulate(cfg Config, input Input) (Result, error) {
 		lines[i] = make([]Line, cfg.Draws)
 	}
 	acc := newDateAccumulator(plan)
+	kept := acc.keep(cfg, plan, keep)
 	for d := range cfg.Draws {
 		plan.draw(cfg, newSampler(cfg.Seed, modelStreamBase+uint64(d)), d, lines, acc)
 	}
@@ -42,7 +60,7 @@ func Simulate(cfg Config, input Input) (Result, error) {
 		Config: cfg, Coverage: coverage,
 		Players: summarize(cfg, plan, lines, acc),
 		Lines:   lines,
-	}, nil
+	}, kept, nil
 }
 
 // side is one of a player's club games in the window: the game's index in
@@ -127,7 +145,7 @@ func (p *drawPlan) draw(cfg Config, s sampler, d int, lines [][]Line, acc *dateA
 			}
 			for _, ds := range dressed {
 				lines[ds.player][d].add(ds.line)
-				acc.add(ds.player, ds.side, ds.line)
+				acc.add(ds.player, ds.side, d, ds.line)
 			}
 		}
 		for at, club := range p.clubs[g] {
@@ -138,7 +156,7 @@ func (p *drawPlan) draw(cfg Config, s sampler, d int, lines [][]Line, acc *dateA
 			line := simulateStart(s, params[starter].goalie, goals[at], env[1-at])
 			m := club.goalies[slices.IndexFunc(club.goalies, func(m member) bool { return m.player == starter })]
 			lines[m.player][d].add(line)
-			acc.add(m.player, m.side, line)
+			acc.add(m.player, m.side, d, line)
 		}
 	}
 }
@@ -164,10 +182,12 @@ func pickStarter(s sampler, goalies []member, params []drawParams) int {
 }
 
 // dateAccumulator sums each player's lines per club game of the window
-// over the draws, and counts the draws he played it.
+// over the draws, and counts the draws he played it; for the players kept
+// (SimulateGames), it also records each draw's line of each game.
 type dateAccumulator struct {
 	sums   [][]Line
 	played [][]int
+	kept   map[int][][]Line // player index -> [side][draw]
 }
 
 func newDateAccumulator(plan *drawPlan) *dateAccumulator {
@@ -179,8 +199,11 @@ func newDateAccumulator(plan *drawPlan) *dateAccumulator {
 	return acc
 }
 
-func (a *dateAccumulator) add(player, side int, line Line) {
+func (a *dateAccumulator) add(player, side, draw int, line Line) {
 	a.sums[player][side].add(line)
+	if games, ok := a.kept[player]; ok {
+		games[side][draw].add(line)
+	}
 	if line[lineGamesPlayed] > 0 {
 		a.played[player][side]++
 	}

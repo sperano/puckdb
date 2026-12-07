@@ -65,8 +65,11 @@ type TeamScenario struct {
 	AddsAllowed  int
 	Replacements []Replacement
 	// ReplacementPool counts every replacement that could join within the
-	// horizon; Replacements lists at most MaxReplacements of them.
-	ReplacementPool int
+	// horizon; Replacements lists at most MaxReplacements of them, and
+	// ReplacementCandidates all of them in the same order (for an
+	// evaluation choosing among them).
+	ReplacementPool       int
+	ReplacementCandidates []Replacement
 }
 
 // team builds side i's scenario, recording its problems.

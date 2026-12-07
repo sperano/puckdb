@@ -74,3 +74,14 @@ func byValue(players []RosterPlayer, value func(int) float64) []RosterPlayer {
 	})
 	return ordered
 }
+
+// DayLineup returns the Yahoo IDs of the players whose games count in the
+// maximum-value lineup of one fantasy day, as Optimize sets it: players
+// locked in a starting seat by now keep it, and the free seats take the
+// roster's players with a playable game on day whose summed value is the
+// largest (a player worth nothing or less stays on the bench). value gives
+// a player's worth on day by Yahoo ID; games may hold other days' games.
+func (c Constraints) DayLineup(day, now time.Time, roster []RosterPlayer, games []Game, value func(yahooID int) float64) []int {
+	day = truncateDay(day)
+	return c.bestDayLineup(day, now, roster, gamesByTeam(day, games), value).started
+}
