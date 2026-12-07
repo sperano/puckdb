@@ -156,11 +156,6 @@ func TestForecastEvalRequestCutoffsMixExplicitAndDefault(t *testing.T) {
 	require.Equal(t, []time.Time{forecastDay(time.November, 20)}, request.cutoffs(start, end))
 }
 
-func TestSeasonID(t *testing.T) {
-	require.Equal(t, 20242025, seasonID(2024))
-	require.Equal(t, 19992000, seasonID(1999))
-}
-
 func TestForecastFlagDefaultsMatchThePackageDefaults(t *testing.T) {
 	require.Equal(t, forecast.DefaultDraws, config.DefaultForecastDraws)
 	require.Equal(t, forecast.DefaultSeed, config.DefaultForecastSeed)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sperano/puckdb/internal/config"
+	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/forecast"
 	"github.com/sperano/puckdb/internal/projection"
 	"github.com/sperano/puckdb/internal/sqlcdb"
@@ -125,19 +126,13 @@ func optionalForecastDate(flag string) (time.Time, error) {
 	return date, nil
 }
 
-// seasonID turns a season start year into the NHL season ID (2024 →
-// 20242025).
-func seasonID(startYear int) int {
-	return startYear*10000 + startYear + 1
-}
-
 func runForecastEval(ctx context.Context, w io.Writer, request forecastEvalRequest) error {
 	pool, err := openPGXPool(ctx)
 	if err != nil {
 		return fmt.Errorf("open database pool: %w", err)
 	}
 	defer pool.Close()
-	season := seasonID(request.season)
+	season := draft.NHLSeasonID(request.season)
 	row, err := sqlcdb.New(pool).GetSeason(ctx, int32(season))
 	if err != nil {
 		return fmt.Errorf("load season %d: %w", season, err)

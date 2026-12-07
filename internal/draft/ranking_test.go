@@ -492,3 +492,11 @@ func TestBuildRanking_VersionGolden(t *testing.T) {
 }
 
 const goldenRankingVersion = "league-replacement-v2:c810adb50c328d4158cf2b2a9b215bac818b3d24422c70c3a5d1bcf9b01a815d"
+
+func TestNHLSeasonID(t *testing.T) {
+	for startYear, want := range map[int]int{2024: 20242025, 1999: 19992000} {
+		if got := NHLSeasonID(startYear); got != want {
+			t.Errorf("NHLSeasonID(%d) = %d, want %d", startYear, got, want)
+		}
+	}
+}
