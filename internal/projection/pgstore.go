@@ -74,6 +74,13 @@ func (r *PGStore) BuildSnapshot(
 	return selectedID, selected, err
 }
 
+// LoadInput loads the NHL history a projection of targetSeason as of asOf
+// reads, with no draftable pool and no overrides: Generate then projects
+// every player with history (internal/forecast's preseason prior).
+func (r *PGStore) LoadInput(ctx context.Context, cfg Config, targetSeason int, asOf time.Time) (Input, error) {
+	return r.loadInput(ctx, cfg, targetSeason, asOf, nil, nil)
+}
+
 func (r *PGStore) loadInput(
 	ctx context.Context,
 	cfg Config,
