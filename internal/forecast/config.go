@@ -48,7 +48,8 @@ const (
 	// DefaultPlusMinusEventsPerGame is the even-strength goals a skater is on
 	// ice for per game on each side, around which plus-minus varies.
 	DefaultPlusMinusEventsPerGame = 0.8
-	// DefaultLeagueGoalsPerGame is a club's goals per game in the win model.
+	// DefaultLeagueGoalsPerGame is the goals per game of a club with no
+	// forecast skater, against which its opponent's goalie decision is made.
 	DefaultLeagueGoalsPerGame = 3.0
 	// DefaultSparseGames is the in-season games below which a history is
 	// flagged sparse.

@@ -16,7 +16,9 @@ const (
 
 // simpleRates is a baseline's fixed line: a skater's share of club games
 // played and counts per game played, or a goalie's share of club starts,
-// shots against per start, save percentage and wins and shutouts per start.
+// shots against per 60 minutes (each drawn start lasts regulation, as in
+// the joint model, so it is also per start), save percentage and wins and
+// shutouts per start.
 type simpleRates struct {
 	available                                  float64
 	shots, goals, assists, powerPlay           float64

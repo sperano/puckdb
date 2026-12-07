@@ -76,3 +76,37 @@ func TestLineGoalsAgainstAverage(t *testing.T) {
 	require.True(t, ok, "time on ice and no goal against is defined")
 	require.Equal(t, 0.0, got)
 }
+
+func TestLineValueReadsEachStatFromItsNamedIndex(t *testing.T) {
+	var l Line
+	for i := range lineStatCount {
+		l[i] = int32(i) + 1
+	}
+	want := map[projection.Stat]lineStat{
+		projection.StatGamesPlayed:     lineGamesPlayed,
+		projection.StatTOISeconds:      lineTOISeconds,
+		projection.StatGoals:           lineGoals,
+		projection.StatAssists:         lineAssists,
+		projection.StatPoints:          linePoints,
+		projection.StatPlusMinus:       linePlusMinus,
+		projection.StatPenaltyMinutes:  linePenaltyMinutes,
+		projection.StatPowerPlayPoints: linePowerPlayPoints,
+		projection.StatShotsOnGoal:     lineShotsOnGoal,
+		projection.StatHits:            lineHits,
+		projection.StatBlockedShots:    lineBlockedShots,
+		projection.StatFaceoffsWon:     lineFaceoffsWon,
+		projection.StatFaceoffsLost:    lineFaceoffsLost,
+		projection.StatGamesStarted:    lineGamesStarted,
+		projection.StatWins:            lineWins,
+		projection.StatShutouts:        lineShutouts,
+		projection.StatShotsAgainst:    lineShotsAgainst,
+		projection.StatSaves:           lineSaves,
+		projection.StatGoalsAgainst:    lineGoalsAgainst,
+	}
+	require.Len(t, want, int(lineStatCount))
+	for stat, index := range want {
+		got, ok := l.Value(stat)
+		require.True(t, ok, stat)
+		require.Equal(t, int32(index)+1, got, stat)
+	}
+}

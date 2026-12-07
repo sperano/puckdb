@@ -81,8 +81,9 @@ func (s sampler) beta(a, b float64) float64 {
 	return x / (x + y)
 }
 
-// binomial draws Binomial(n, p) as a sum of Bernoulli trials (n is a game's
-// shots or points: small).
+// binomial draws Binomial(n, p) as a sum of Bernoulli trials, linear in n:
+// n is a game's shots or a window's club games, starts or shots against,
+// at most a few thousand.
 func (s sampler) binomial(n int, p float64) int {
 	k := 0
 	for range n {

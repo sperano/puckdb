@@ -203,6 +203,24 @@ func TestBuildCohortPriors(t *testing.T) {
 	require.InDelta(t, 0.92, g.savePct, 1e-12)
 }
 
+func TestBuildCohortPriorsGoalieMinimumGames(t *testing.T) {
+	goalie := func(id int64, games, shotsPer60 float64) projection.PlayerProjection {
+		return projLine(id, projection.PlayerKindGoalie, "G", map[projection.Stat]float64{
+			projection.StatGamesPlayed:  games,
+			projection.StatGamesStarted: games,
+			projection.StatTOISeconds:   games * RegulationSeconds,
+			projection.StatShotsAgainst: games * shotsPer60,
+			projection.StatSaves:        games * shotsPer60 * 0.9,
+		})
+	}
+	got := buildCohortPriors(projection.Snapshot{Config: projConfig(), Players: []projection.PlayerProjection{
+		fullGoalieLine(),                // 30 shots against per 60
+		goalie(8, cohortMinGames-1, 60), // below cohortMinGames: ignored
+		goalie(9, cohortMinGames, 40),   // exactly cohortMinGames: kept
+	}})
+	require.InDelta(t, (30.0+40.0)/2, got.goalie.shotsAgainst, 1e-9)
+}
+
 func TestBuildCohortPriorsEmpty(t *testing.T) {
 	got := buildCohortPriors(projection.Snapshot{Config: projConfig()})
 	for _, c := range []cohort{cohortForward, cohortDefense} {

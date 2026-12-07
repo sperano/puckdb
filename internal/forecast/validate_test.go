@@ -17,8 +17,8 @@ func validInput() Input {
 		Through: date(20),
 		Played:  []Game{{ID: 1, Date: date(9)}},
 		Schedule: []Game{
-			{ID: 2, Date: date(10)},
-			{ID: 3, Date: date(20)},
+			{ID: 2, Date: date(10), HomeTeamID: 10, AwayTeamID: 20},
+			{ID: 3, Date: date(20), HomeTeamID: 20, AwayTeamID: 10},
 		},
 		Skaters: []SkaterGame{{PlayerID: 1, GameID: 1, Date: date(9)}},
 		Goalies: []GoalieGame{{PlayerID: 2, GameID: 1, Date: date(9)}},
@@ -45,7 +45,7 @@ func TestValidateInputAccepts(t *testing.T) {
 		{"empty window of one day", func() Input {
 			in := validInput()
 			in.Through = in.From
-			in.Schedule = []Game{{ID: 2, Date: date(10)}}
+			in.Schedule = []Game{{ID: 2, Date: date(10), HomeTeamID: 10, AwayTeamID: 20}}
 			return in
 		}()},
 		{"empty prior of any season", func() Input {
@@ -56,7 +56,7 @@ func TestValidateInputAccepts(t *testing.T) {
 		{"from after cutoff", func() Input {
 			in := validInput()
 			in.From = date(12)
-			in.Schedule = []Game{{ID: 2, Date: date(12)}}
+			in.Schedule = []Game{{ID: 2, Date: date(12), HomeTeamID: 10, AwayTeamID: 20}}
 			return in
 		}()},
 		{"prior as of the cutoff", withPrior(validInput(), func(s *projection.Snapshot) { s.AsOf = date(10) })},
@@ -95,20 +95,29 @@ func TestValidateInputRejects(t *testing.T) {
 			in.Played = append(in.Played, Game{ID: 6, Date: date(10)})
 		}), ErrLeakage, "played game 6 on 2025-10-10"},
 		{"schedule game before the window", mutated(func(in *Input) {
-			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(9)})
+			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(9), HomeTeamID: 10, AwayTeamID: 20})
 		}), ErrWindow, "scheduled game 6 on 2025-10-09 is outside the window"},
 		{"schedule game after the window", mutated(func(in *Input) {
-			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(21)})
+			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(21), HomeTeamID: 10, AwayTeamID: 20})
 		}), ErrWindow, "scheduled game 6 on 2025-10-21 is outside the window"},
 		{"duplicate played game", mutated(func(in *Input) {
 			in.Played = append(in.Played, Game{ID: 1, Date: date(8)})
 		}), ErrWindow, "game 1 listed twice"},
 		{"game both played and scheduled", mutated(func(in *Input) {
-			in.Schedule = append(in.Schedule, Game{ID: 1, Date: date(12)})
+			in.Schedule = append(in.Schedule, Game{ID: 1, Date: date(12), HomeTeamID: 10, AwayTeamID: 20})
 		}), ErrWindow, "game 1 listed twice"},
 		{"duplicate scheduled game", mutated(func(in *Input) {
-			in.Schedule = append(in.Schedule, Game{ID: 2, Date: date(12)})
+			in.Schedule = append(in.Schedule, Game{ID: 2, Date: date(12), HomeTeamID: 10, AwayTeamID: 20})
 		}), ErrWindow, "game 2 listed twice"},
+		{"scheduled game without a home club", mutated(func(in *Input) {
+			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(12), AwayTeamID: 20})
+		}), ErrWindow, "game 6 has no club on a side"},
+		{"scheduled game without an away club", mutated(func(in *Input) {
+			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(12), HomeTeamID: 10})
+		}), ErrWindow, "game 6 has no club on a side"},
+		{"scheduled game with one club on both sides", mutated(func(in *Input) {
+			in.Schedule = append(in.Schedule, Game{ID: 6, Date: date(12), HomeTeamID: 10, AwayTeamID: 10})
+		}), ErrWindow, "game 6 has club 10 on both sides"},
 		{"prior of another season", withPrior(validInput(), func(s *projection.Snapshot) { s.TargetSeason = 20242025 }),
 			ErrPriorMismatch, "projection of season 20242025 for season 20252026"},
 		{"prior as of after the cutoff", withPrior(validInput(), func(s *projection.Snapshot) { s.AsOf = date(11) }),

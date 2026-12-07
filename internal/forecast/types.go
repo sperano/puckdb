@@ -131,8 +131,9 @@ type PlayerForecast struct {
 }
 
 // Coverage counts the players behind a forecast: forecast players by prior
-// source, sparse ones, and the players skipped because no club could be
-// assigned to them (no game before the cutoff and no projected club).
+// source, sparse ones, and the players skipped: those no club could be
+// assigned to (no game before the cutoff and no projected club) and the
+// projection rows carrying no player ID, both in SkippedNoClub.
 type Coverage struct {
 	Players         int
 	ProjectionPrior int

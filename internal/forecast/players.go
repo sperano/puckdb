@@ -61,42 +61,61 @@ func (c clubGames) availability(cfg Config, team int64, since time.Time, took ma
 }
 
 // history is what one player's in-season rows say: his latest club, the
-// date he first played for it when he played for another club this season
-// (zero otherwise), his latest position and the games counted as taken
-// (played, or started for a goalie).
+// date of his first game of his current stint with it when he played for
+// another club this season (zero otherwise), his latest position and the
+// games counted as taken (played, or started for a goalie).
 type history struct {
-	kind      projection.PlayerKind
-	team      int64
-	position  string
-	since     time.Time
-	took      map[int64]bool
-	games     int
-	latest    time.Time
-	latestID  int64
-	firstWith map[int64]time.Time
-	skater    skaterTotals
-	goalie    goalieTotals
+	kind        projection.PlayerKind
+	team        int64
+	position    string
+	since       time.Time
+	took        map[int64]bool
+	games       int
+	latest      time.Time
+	latestID    int64
+	appearances []appearance
+	skater      skaterTotals
+	goalie      goalieTotals
+}
+
+// appearance is one in-season row: the game, its date and the club.
+type appearance struct {
+	date   time.Time
+	gameID int64
+	team   int64
 }
 
 func (h *history) see(kind projection.PlayerKind, gameID, team int64, date time.Time, position string) {
 	h.kind = kind
 	h.games++
-	if first, ok := h.firstWith[team]; !ok || date.Before(first) {
-		h.firstWith[team] = date
-	}
+	h.appearances = append(h.appearances, appearance{date: date, gameID: gameID, team: team})
 	if date.After(h.latest) || (date.Equal(h.latest) && gameID > h.latestID) {
 		h.latest, h.latestID, h.team, h.position = date, gameID, team, position
 	}
 }
 
+// finish sets since to the first game of the latest club's current stint:
+// the run of the newest appearances with that club, back to his last game
+// for another club. A club's games while he played elsewhere are not his
+// to miss, so a player back with a club he left counts only the games
+// since he returned.
 func (h *history) finish() {
-	if len(h.firstWith) > 1 {
-		h.since = h.firstWith[h.team]
+	slices.SortFunc(h.appearances, func(a, b appearance) int {
+		if c := a.date.Compare(b.date); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.gameID, b.gameID)
+	})
+	for i := len(h.appearances) - 1; i >= 0; i-- {
+		if h.appearances[i].team != h.team {
+			h.since = h.appearances[i+1].date
+			return
+		}
 	}
 }
 
 func newHistory() *history {
-	return &history{took: map[int64]bool{}, firstWith: map[int64]time.Time{}}
+	return &history{took: map[int64]bool{}}
 }
 
 // histories reads every in-season row into one history per player.

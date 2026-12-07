@@ -76,10 +76,25 @@ func validateGames(input Input) error {
 		if g.Date.Before(input.From) || g.Date.After(input.Through) {
 			return fmt.Errorf("%w: scheduled game %d on %s is outside the window", ErrWindow, g.ID, day(g.Date))
 		}
+		if err := validateSides(g); err != nil {
+			return err
+		}
 		if seen[g.ID] {
 			return fmt.Errorf("%w: game %d listed twice", ErrWindow, g.ID)
 		}
 		seen[g.ID] = true
+	}
+	return nil
+}
+
+// validateSides refuses a scheduled game without two distinct clubs: one
+// club on both sides would simulate its players twice in one game.
+func validateSides(g Game) error {
+	if g.HomeTeamID == 0 || g.AwayTeamID == 0 {
+		return fmt.Errorf("%w: game %d has no club on a side", ErrWindow, g.ID)
+	}
+	if g.HomeTeamID == g.AwayTeamID {
+		return fmt.Errorf("%w: game %d has club %d on both sides", ErrWindow, g.ID, g.HomeTeamID)
 	}
 	return nil
 }

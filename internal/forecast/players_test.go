@@ -99,14 +99,16 @@ func TestHistories(t *testing.T) {
 }
 
 func TestHistoriesReturnedToFirstClub(t *testing.T) {
-	// A player back with a club he left: since is his first game with it.
+	// A player back with a club he left: since is the first game of his
+	// current stint, not his first game with the club this season.
 	got := histories(Input{Skaters: []SkaterGame{
 		{PlayerID: 1, GameID: 1, TeamID: 10, Date: date(1)},
 		{PlayerID: 1, GameID: 2, TeamID: 20, Date: date(2)},
+		{PlayerID: 1, GameID: 4, TeamID: 10, Date: date(4)},
 		{PlayerID: 1, GameID: 3, TeamID: 10, Date: date(3)},
 	}})
 	require.Equal(t, int64(10), got[1].team)
-	require.Equal(t, date(1), got[1].since)
+	require.Equal(t, date(3), got[1].since)
 }
 
 func playersInput() Input {
@@ -217,4 +219,30 @@ func TestBuildPlayersPriorsAndClubs(t *testing.T) {
 	require.Equal(t, projection.PlayerKindGoalie, p7.kind)
 	require.Equal(t, PriorCohort, p7.source, "projected as a skater, played as a goalie")
 	require.Equal(t, 0.0, p7.history.goalie.starts)
+}
+
+func TestBuildPlayersReturnedPlayerMissesOnlyHisCurrentStint(t *testing.T) {
+	// Club 10 plays on days 1 to 4; the player is with club 20 on day 2,
+	// back with club 10 from day 4. Club 10's days 2 and 3 are not his to
+	// miss.
+	input := Input{
+		Prior: projection.Snapshot{Config: projConfig()},
+		Played: []Game{
+			{ID: 1, Date: date(1), HomeTeamID: 10, AwayTeamID: 30},
+			{ID: 2, Date: date(2), HomeTeamID: 10, AwayTeamID: 30},
+			{ID: 5, Date: date(2), HomeTeamID: 20, AwayTeamID: 40},
+			{ID: 3, Date: date(3), HomeTeamID: 10, AwayTeamID: 30},
+			{ID: 4, Date: date(4), HomeTeamID: 10, AwayTeamID: 30},
+		},
+		Skaters: []SkaterGame{
+			{PlayerID: 1, GameID: 1, TeamID: 10, Date: date(1), Position: "C"},
+			{PlayerID: 1, GameID: 5, TeamID: 20, Date: date(2), Position: "C"},
+			{PlayerID: 1, GameID: 4, TeamID: 10, Date: date(4), Position: "C"},
+		},
+	}
+	players, _ := buildPlayers(DefaultConfig(), input)
+	require.Len(t, players, 1)
+	require.Equal(t, int64(10), players[0].team)
+	require.Equal(t, availability{played: 1}, players[0].avail)
+	require.Equal(t, availability{played: 1}, players[0].paceAvail)
 }

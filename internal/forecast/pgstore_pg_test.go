@@ -204,3 +204,33 @@ func TestLoadPriorProjectsFromTheSeasonsFirstDay(t *testing.T) {
 	require.Equal(t, projection.CurrentModelVersion, prior.Config.ModelVersion)
 	require.Empty(t, prior.Players, "no history before the season, no projection")
 }
+
+func TestLoadPriorReadsOnlyHistoryBeforeTheSeasonsFirstDay(t *testing.T) {
+	pool := pgOpen(t)
+	start := pgDay(10, 4)
+	pgExec(t, pool, `INSERT INTO seasons (id, standings_start, standings_end) VALUES ($1, $2, '2025-04-17')`, pgSeason, start)
+	for _, id := range []int64{pgSkaterA, pgSkaterB} {
+		pgExec(t, pool, `INSERT INTO players (id, first_name, last_name) VALUES ($1, 'P', 'Fixture')`, id)
+	}
+	// Both rows belong to the season before (the projection never reads the
+	// target season's), but only skater A's is dated by the first day:
+	// a prior loaded as of any later date would project skater B too.
+	played := func(gameID int64, season int, date time.Time, skater int64) {
+		pgExec(t, pool, `INSERT INTO games (id, season, game_type, game_date, home_team_id, away_team_id, game_state)
+			VALUES ($1, $2, 'regular_season', $3, $4, $5, 'FINAL')`, gameID, season, date, pgHome, pgAway)
+		pgExec(t, pool, `INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home, sweater_number, position, toi_seconds, goals)
+			VALUES ($1, $2, $3, TRUE, 9, 'C', 900, 1)`, gameID, skater, pgHome)
+	}
+	played(pgGameOther, pgOtherSeason, time.Date(2024, time.March, 1, 0, 0, 0, 0, time.UTC), pgSkaterA)
+	played(pgGameFinal, pgOtherSeason, start.AddDate(0, 0, 1), pgSkaterB)
+
+	prior, err := NewPGStore(pool).LoadPrior(context.Background(), projection.DefaultConfig(), pgSeason)
+	require.NoError(t, err)
+	var ids []int64
+	for _, p := range prior.Players {
+		if p.PlayerID != nil {
+			ids = append(ids, *p.PlayerID)
+		}
+	}
+	require.Equal(t, []int64{pgSkaterA}, ids)
+}

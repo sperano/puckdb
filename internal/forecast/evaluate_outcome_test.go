@@ -87,8 +87,9 @@ func TestGoalieOutcomeCountsStartsReliefAndDressedBackups(t *testing.T) {
 
 func TestWindowOutcomesSumsEachPlayersRows(t *testing.T) {
 	c := fxHoldout()
-	outcomes, err := windowOutcomes(c)
+	got, err := windowOutcomes(c)
 	require.NoError(t, err)
+	outcomes := got.players
 	require.Len(t, outcomes, 7)
 	require.Equal(t, fxLine(map[lineStat]int32{
 		lineGamesPlayed: 2, lineGoals: 1, lineAssists: 3, linePoints: 4,
@@ -107,9 +108,24 @@ func TestWindowOutcomesIncludesBothWindowEnds(t *testing.T) {
 	c.Skaters = []SkaterGame{{PlayerID: 1, Date: fxCutoff, Goals: 1}, {PlayerID: 1, Date: fxThrough, Goals: 1}}
 	outcomes, err := windowOutcomes(c)
 	require.NoError(t, err)
-	require.Equal(t, int32(2), outcomes[1][lineGoals])
+	require.Equal(t, int32(2), outcomes.players[1][lineGoals])
 
 	c.Skaters[1].Date = fxThrough.AddDate(0, 0, 1)
 	_, err = windowOutcomes(c)
 	require.ErrorIs(t, err, ErrWindow)
+}
+
+func TestWindowOutcomesSplitsATradedSkatersClubTotals(t *testing.T) {
+	c := HoldoutCase{Input: Input{From: fxCutoff, Through: fxThrough}}
+	c.Skaters = []SkaterGame{
+		{PlayerID: 1, TeamID: 10, Date: fxCutoff, Goals: 1},
+		{PlayerID: 1, TeamID: 20, Date: fxThrough, Goals: 2},
+	}
+	outcomes, err := windowOutcomes(c)
+	require.NoError(t, err)
+	require.Equal(t, int32(3), outcomes.players[1][lineGoals])
+	require.Equal(t, map[clubPlayer]Line{
+		{team: 10, player: 1}: fxLine(map[lineStat]int32{lineGamesPlayed: 1, lineGoals: 1, linePoints: 1}),
+		{team: 20, player: 1}: fxLine(map[lineStat]int32{lineGamesPlayed: 1, lineGoals: 2, linePoints: 2}),
+	}, outcomes.clubs)
 }

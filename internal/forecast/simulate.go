@@ -109,7 +109,8 @@ const (
 // draw simulates draw d: the games' environments, every player's
 // parameters, then game by game each side's skaters (simulateClubGame) and
 // its starting goalie, whose decision weighs the goals of his own club's
-// simulated skaters.
+// simulated skaters; a club with no forecast skater scores a
+// Poisson(LeagueGoalsPerGame × environment) draw instead.
 func (p *drawPlan) draw(cfg Config, s sampler, d int, lines [][]Line, acc *dateAccumulator) {
 	params := make([]drawParams, len(p.players))
 	for i, pl := range p.players {

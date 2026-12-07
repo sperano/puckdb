@@ -113,20 +113,43 @@ func TestSimpleSkaterGamesZeroGamesAndZeroShare(t *testing.T) {
 
 func TestSimpleSkaterGamesAlwaysAvailableMeans(t *testing.T) {
 	cfg := DefaultConfig()
-	rates := testSkaterRates
-	rates.available = 1
-	const draws = 2000
-	var shots, goals, gp float64
-	for stream := range uint64(draws) {
-		line := simpleSkaterGames(cfg, newSampler(5, stream), rates, 82)
-		require.Equal(t, int32(82), line[lineGamesPlayed])
-		shots += float64(line[lineShotsOnGoal])
-		goals += float64(line[lineGoals])
-		gp += float64(line[lineGamesPlayed])
+	// Distinct rates, so a statistic drawn from another's rate is caught.
+	rates := simpleRates{
+		available: 1, shots: 2.5, goals: 0.3, assists: 0.5, powerPlay: 0.2, penalties: 0.9,
+		hits: 1.5, blocks: 0.7, faceoffs: 8, foWins: 0.6, plusMinus: 0.1,
 	}
-	require.InDelta(t, 82*2.5, shots/draws, 2)
-	require.InDelta(t, 82*0.3, goals/draws, 0.6)
-	require.Equal(t, 82.0, gp/draws)
+	const draws = 2000
+	const games = 82
+	sums := map[lineStat]float64{}
+	for stream := range uint64(draws) {
+		line := simpleSkaterGames(cfg, newSampler(5, stream), rates, games)
+		require.Equal(t, int32(games), line[lineGamesPlayed])
+		for i := range lineStatCount {
+			sums[i] += float64(line[i])
+		}
+	}
+	mean := func(stat lineStat) float64 { return sums[stat] / draws }
+	// Tolerances are about five standard errors of the mean over the draws.
+	tests := []struct {
+		stat      lineStat
+		want, tol float64
+	}{
+		{lineShotsOnGoal, games * 2.5, 2},
+		{lineGoals, games * 0.3, 0.6},
+		{lineAssists, games * 0.5, 0.7},
+		{linePowerPlayPoints, games * 0.2, 0.5},
+		{linePenaltyMinutes, games * 0.9, 1.5},
+		{lineHits, games * 1.5, 1.5},
+		{lineBlockedShots, games * 0.7, 1},
+		{lineFaceoffsWon, games * 8 * 0.6, 3},
+		{lineFaceoffsLost, games * 8 * 0.4, 3},
+		{linePlusMinus, games * 0.1, 1.5},
+	}
+	for _, tt := range tests {
+		require.InDelta(t, tt.want, mean(tt.stat), tt.tol, lineStats[tt.stat])
+	}
+	require.InDelta(t, mean(lineGoals)+mean(lineAssists), mean(linePoints), 1e-9)
+	require.Equal(t, float64(games), mean(lineGamesPlayed))
 }
 
 var testGoalieRates = simpleRates{startShare: 0.6, shotsAgainst: 30, savePct: 0.92, winRate: 0.5, shutoutRate: 0.1}

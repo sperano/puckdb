@@ -9,9 +9,9 @@ import (
 
 // scorePlayers scores every model on every evaluated player's statistics,
 // and on save percentage for a goalie who faced a shot in the window.
-func scorePlayers(draws caseDraws, outcomes map[int64]Line, scores map[scoreKey]*score, pit sampler) {
+func scorePlayers(draws caseDraws, outcomes windowOutcome, scores map[scoreKey]*score, pit sampler) {
 	for j, f := range draws.players {
-		outcome := outcomes[f.PlayerID]
+		outcome := outcomes.players[f.PlayerID]
 		stats := skaterEvalStats
 		if f.Kind == projection.PlayerKindGoalie {
 			stats = goalieEvalStats
@@ -47,8 +47,9 @@ func scoreSavePct(draws caseDraws, j int, outcome Line, scores map[scoreKey]*sco
 }
 
 // scoreClubs scores each model's club totals (the sum of a club's
-// evaluated skaters in one draw) and returns the number of clubs scored.
-func scoreClubs(draws caseDraws, outcomes map[int64]Line, scores map[scoreKey]*score, pit sampler) int {
+// evaluated skaters in one draw) against the sum of those skaters' window
+// rows with that club, and returns the number of clubs scored.
+func scoreClubs(draws caseDraws, outcomes windowOutcome, scores map[scoreKey]*score, pit sampler) int {
 	members := map[int64][]int{}
 	for j, f := range draws.players {
 		if f.Kind == projection.PlayerKindSkater && f.ClubGames > 0 {
@@ -59,7 +60,8 @@ func scoreClubs(draws caseDraws, outcomes map[int64]Line, scores map[scoreKey]*s
 		for _, stat := range clubEvalStats {
 			observed := 0.0
 			for _, j := range members[team] {
-				observed += float64(outcomes[draws.players[j].PlayerID][stat])
+				key := clubPlayer{team: team, player: draws.players[j].PlayerID}
+				observed += float64(outcomes.clubs[key][stat])
 			}
 			for _, model := range evaluationModels {
 				samples := clubColumn(draws.models[model], members[team], stat)

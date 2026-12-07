@@ -63,7 +63,8 @@ func simulateClubGame(cfg Config, s sampler, plan *drawPlan, params []drawParams
 
 // assistSlotProbability is the chance r that each of a goal's two assist
 // slots is filled (the second only after the first), chosen so a goal's
-// expected assists r(1+r) equal the lineup's expected assists per goal.
+// expected assists r(1+r) equal the lineup's expected assists per goal,
+// capped at maxAssistsPerGoal (both slots always filled).
 func assistSlotProbability(dressed []dressedSkater) float64 {
 	assists, goals := 0.0, 0.0
 	for _, d := range dressed {

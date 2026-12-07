@@ -135,10 +135,10 @@ func TestPITDeviationUniform(t *testing.T) {
 	require.InDelta(t, 0.0, m.PITDeviation(), 1e-12)
 }
 
-func TestPITDeviationEmptyBinIsTheWorstGap(t *testing.T) {
+func TestPITDeviationIsTheLargestBinGapOverOrUnderFilled(t *testing.T) {
 	m := Metric{N: 10}
 	m.PIT[0], m.PIT[1] = 5, 5
-	// Bins hold 0.5 (gap 0.4); the other bins hold 0 (gap 0.1).
+	// Two bins hold 0.5 (gap 0.4, the largest); the others hold 0 (gap 0.1).
 	require.InDelta(t, 0.4, m.PITDeviation(), 1e-12)
 	m = Metric{N: 10}
 	m.PIT[3] = 10

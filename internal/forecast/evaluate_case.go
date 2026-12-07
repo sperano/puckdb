@@ -53,28 +53,48 @@ func evaluateCase(cfg Config, activeDays int, c HoldoutCase, scores map[scoreKey
 	}, nil
 }
 
+// windowOutcome is what a holdout's window observed: each player's totals
+// over all his rows, and each skater's totals by the club of the row, so a
+// skater traded mid-window counts in each club's total only for the games
+// he played for it.
+type windowOutcome struct {
+	players map[int64]Line
+	clubs   map[clubPlayer]Line
+}
+
+// clubPlayer is one skater's rows with one club.
+type clubPlayer struct {
+	team   int64
+	player int64
+}
+
 // windowOutcomes sums each player's box-score rows of the window, refusing
 // a row outside it.
-func windowOutcomes(c HoldoutCase) (map[int64]Line, error) {
-	outcomes := map[int64]Line{}
+func windowOutcomes(c HoldoutCase) (windowOutcome, error) {
+	outcomes := windowOutcome{players: map[int64]Line{}, clubs: map[clubPlayer]Line{}}
 	inWindow := func(date time.Time) bool {
 		return !date.Before(c.Input.From) && !date.After(c.Input.Through)
 	}
 	for _, g := range c.Skaters {
 		if !inWindow(g.Date) {
-			return nil, fmt.Errorf("%w: outcome of skater %d on %s is outside the window", ErrWindow, g.PlayerID, day(g.Date))
+			return windowOutcome{}, fmt.Errorf("%w: outcome of skater %d on %s is outside the window", ErrWindow, g.PlayerID, day(g.Date))
 		}
-		line := outcomes[g.PlayerID]
-		line.add(skaterOutcome(g))
-		outcomes[g.PlayerID] = line
+		row := skaterOutcome(g)
+		line := outcomes.players[g.PlayerID]
+		line.add(row)
+		outcomes.players[g.PlayerID] = line
+		key := clubPlayer{team: g.TeamID, player: g.PlayerID}
+		club := outcomes.clubs[key]
+		club.add(row)
+		outcomes.clubs[key] = club
 	}
 	for _, g := range c.Goalies {
 		if !inWindow(g.Date) {
-			return nil, fmt.Errorf("%w: outcome of goalie %d on %s is outside the window", ErrWindow, g.PlayerID, day(g.Date))
+			return windowOutcome{}, fmt.Errorf("%w: outcome of goalie %d on %s is outside the window", ErrWindow, g.PlayerID, day(g.Date))
 		}
-		line := outcomes[g.PlayerID]
+		line := outcomes.players[g.PlayerID]
 		line.add(goalieOutcome(g))
-		outcomes[g.PlayerID] = line
+		outcomes.players[g.PlayerID] = line
 	}
 	return outcomes, nil
 }
