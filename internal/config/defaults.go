@@ -479,6 +479,25 @@ const (
 	DefaultNewsEvalCorpus = ""
 )
 
+// Forecast evaluation defaults (`forecast eval`): no season (required),
+// cutoffs from the season's first day plus DefaultForecastFirstCutoffDays
+// to the last day a full window fits, one weekly forecast a week, and the
+// forecast package's own defaults for draws, seed and game shapes.
+const (
+	DefaultForecastSeason          = 0
+	DefaultForecastFirstCutoff     = ""
+	DefaultForecastFirstCutoffDays = 28
+	DefaultForecastLastCutoff      = ""
+	DefaultForecastStepDays        = 7
+	DefaultForecastWindowDays      = 7
+	DefaultForecastDraws           = 1000
+	DefaultForecastSeed            = 1
+	DefaultForecastActiveDays      = 14
+	DefaultForecastTeamGameShape   = 60.0
+	DefaultForecastPlayerGameShape = 25.0
+	DefaultForecastOutput          = ""
+)
+
 // Build version constants
 const (
 	BuildNumberNotAvailable = "n/a"

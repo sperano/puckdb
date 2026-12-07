@@ -1174,3 +1174,35 @@ func LogFlagValues() {
 		}
 	}
 }
+
+// Forecast evaluation flags (`forecast eval`).
+const (
+	FlagForecastSeason          = "forecast-season"
+	FlagForecastFirstCutoff     = "forecast-first-cutoff"
+	FlagForecastLastCutoff      = "forecast-last-cutoff"
+	FlagForecastStepDays        = "forecast-step-days"
+	FlagForecastWindowDays      = "forecast-window-days"
+	FlagForecastDraws           = "forecast-draws"
+	FlagForecastSeed            = "forecast-seed"
+	FlagForecastActiveDays      = "forecast-active-days"
+	FlagForecastTeamGameShape   = "forecast-team-game-shape"
+	FlagForecastPlayerGameShape = "forecast-player-game-shape"
+	FlagForecastOutput          = "forecast-output"
+)
+
+// ForecastEvalFlags defines the flags of `forecast eval`.
+var ForecastEvalFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagForecastSeason, "", DefaultForecastSeason, "Season start year to hold out (e.g. 2024 for 2024-25); required", false},
+		{FlagForecastFirstCutoff, "", DefaultForecastFirstCutoff, fmt.Sprintf("First cutoff, YYYY-MM-DD (default: %d days after the season's first day)", DefaultForecastFirstCutoffDays), false},
+		{FlagForecastLastCutoff, "", DefaultForecastLastCutoff, "Last cutoff, YYYY-MM-DD (default: the last day a full window fits in the season)", false},
+		{FlagForecastStepDays, "", DefaultForecastStepDays, "Days between cutoffs", false},
+		{FlagForecastWindowDays, "", DefaultForecastWindowDays, "Days each forecast covers from its cutoff", false},
+		{FlagForecastDraws, "", DefaultForecastDraws, "Monte Carlo draws per forecast", false},
+		{FlagForecastSeed, "", DefaultForecastSeed, "Seed of the draws (non-negative)", false},
+		{FlagForecastActiveDays, "", DefaultForecastActiveDays, "Score players who played within this many days before the cutoff", false},
+		{FlagForecastTeamGameShape, "", DefaultForecastTeamGameShape, "Gamma shape of a club's scoring environment in one game (0: off)", false},
+		{FlagForecastPlayerGameShape, "", DefaultForecastPlayerGameShape, "Gamma shape of a player's involvement in one game (0: off)", false},
+		{FlagForecastOutput, "", DefaultForecastOutput, "Write the report to this file instead of standard output", false},
+	},
+}
