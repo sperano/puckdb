@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/sperano/puckdb/internal/pgconv"
@@ -64,10 +63,10 @@ func eventFromRow(row sqlcdb.ListXGFeatureEventsRow) RawEvent {
 	return RawEvent{
 		EventID: row.EventID, Period: row.Period, PeriodType: string(row.PeriodType),
 		Clock: row.TimeInPeriod, SortOrder: row.SortOrder, Type: string(row.TypeDescKey),
-		OwnerTeamID: ptrInt8(row.EventOwnerTeamID), X: ptrInt4(row.XCoord), Y: ptrInt4(row.YCoord),
-		HomeTeamDefendingSide: iceSide(row.HomeTeamDefendingSide), Situation: ptrInt4(row.SituationCode),
-		ShootingPlayerID: ptrInt8(row.ShootingPlayerID), ScoringPlayerID: ptrInt8(row.ScoringPlayerID),
-		GoalieInNetID: ptrInt8(row.GoalieInNetID), ShotType: row.ShotType.String,
+		OwnerTeamID: pgconv.Int8Ptr(row.EventOwnerTeamID), X: pgconv.Int4Ptr(row.XCoord), Y: pgconv.Int4Ptr(row.YCoord),
+		HomeTeamDefendingSide: iceSide(row.HomeTeamDefendingSide), Situation: pgconv.Int4Ptr(row.SituationCode),
+		ShootingPlayerID: pgconv.Int8Ptr(row.ShootingPlayerID), ScoringPlayerID: pgconv.Int8Ptr(row.ScoringPlayerID),
+		GoalieInNetID: pgconv.Int8Ptr(row.GoalieInNetID), ShotType: row.ShotType.String,
 	}
 }
 
@@ -76,18 +75,4 @@ func iceSide(side sqlcdb.NullIceSide) string {
 		return ""
 	}
 	return string(side.IceSide)
-}
-
-func ptrInt4(value pgtype.Int4) *int32 {
-	if !value.Valid {
-		return nil
-	}
-	return &value.Int32
-}
-
-func ptrInt8(value pgtype.Int8) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	return &value.Int64
 }

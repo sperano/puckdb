@@ -103,12 +103,12 @@ func eventsFromRows(rows []sqlcdb.ListReplayEventsRow) []RawEvent {
 	for i, r := range rows {
 		e := RawEvent{
 			EventID: r.EventID, Period: r.Period, PeriodType: PeriodType(r.PeriodType), Clock: r.TimeInPeriod,
-			Situation: ptrInt4(r.SituationCode), Type: string(r.TypeDescKey), SortOrder: r.SortOrder,
-			X: ptrInt4(r.XCoord), Y: ptrInt4(r.YCoord), OwnerTeamID: ptrInt8(r.EventOwnerTeamID),
-			ShotType: r.ShotType.String, AwayScore: ptrInt4(r.AwayScore), HomeScore: ptrInt4(r.HomeScore),
-			HighlightClipID: ptrInt8(r.HighlightClipID), HighlightURL: r.HighlightClipUrl.String,
+			Situation: pgconv.Int4Ptr(r.SituationCode), Type: string(r.TypeDescKey), SortOrder: r.SortOrder,
+			X: pgconv.Int4Ptr(r.XCoord), Y: pgconv.Int4Ptr(r.YCoord), OwnerTeamID: pgconv.Int8Ptr(r.EventOwnerTeamID),
+			ShotType: r.ShotType.String, AwayScore: pgconv.Int4Ptr(r.AwayScore), HomeScore: pgconv.Int4Ptr(r.HomeScore),
+			HighlightClipID: pgconv.Int8Ptr(r.HighlightClipID), HighlightURL: r.HighlightClipUrl.String,
 			PenaltyTypeCode: r.PenaltyTypeCode.String, PenaltyDescKey: r.PenaltyDescKey.String,
-			PenaltyMinutes: ptrInt4(r.PenaltyDuration), Reason: r.Reason.String,
+			PenaltyMinutes: pgconv.Int4Ptr(r.PenaltyDuration), Reason: r.Reason.String,
 		}
 		if r.ZoneCode.Valid {
 			e.Zone = string(r.ZoneCode.ZoneCode)
@@ -157,7 +157,7 @@ func highlightsFromRows(rows []sqlcdb.ListReplayGoalHighlightsRow) []RawHighligh
 	for i, r := range rows {
 		highlights[i] = RawHighlight{
 			EventID: r.EventID, PlayerID: r.PlayerID, Period: int32(r.Period), Clock: r.TimeInPeriod,
-			ClipID: ptrInt8(r.HighlightClipID), URL: r.HighlightClipUrl.String,
+			ClipID: pgconv.Int8Ptr(r.HighlightClipID), URL: r.HighlightClipUrl.String,
 		}
 	}
 	return highlights
@@ -172,18 +172,4 @@ func attemptsFromRows(rows []sqlcdb.ListReplayShootoutAttemptsRow) []Attempt {
 		}
 	}
 	return attempts
-}
-
-func ptrInt4(v pgtype.Int4) *int32 {
-	if !v.Valid {
-		return nil
-	}
-	return &v.Int32
-}
-
-func ptrInt8(v pgtype.Int8) *int64 {
-	if !v.Valid {
-		return nil
-	}
-	return &v.Int64
 }
