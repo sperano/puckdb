@@ -2,11 +2,14 @@ package tradeeval
 
 import (
 	"errors"
+	"maps"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/forecast"
 	"github.com/sperano/puckdb/internal/planner"
 	"github.com/sperano/puckdb/internal/projection"
@@ -250,4 +253,107 @@ func TestEvaluateValuesAnUnforecastPlayerAtNothing(t *testing.T) {
 	assert.Zero(t, usage.StartsAfter, "worth nothing, the bench C 5 starts instead")
 	assert.Equal(t, 2, fxUsage(t, ev.Teams[0], 5).StartsAfter)
 	assert.Equal(t, -4.0, fxCategory(t, ev.Teams[0], statGoals).Delta.Mean)
+}
+
+func TestEvaluateMarksARatioNoDrawDefinesUndefined(t *testing.T) {
+	c, rules := fxConstraints(t, nil)
+	in := fxTradeInput([]int{4}, []int{24})
+	f := fxSkaters(newFxForecast(2))
+	f.setDays(24, projection.PlayerKindGoalie, []forecast.Line{{}, {}}, []forecast.Line{{}, {}})
+
+	ev := fxEvaluate(t, c, fxScenario(t, c, rules, in), in.Games, f)
+
+	sv := fxCategory(t, ev.Teams[0], statSavePct)
+	assert.Equal(t, 2, sv.Undefined, "A's received goalie 24 faces no shot in any draw")
+	assert.False(t, sv.Defined)
+	assert.Equal(t, forecast.Distribution{}, sv.Before)
+	assert.Equal(t, forecast.Distribution{}, sv.Delta)
+	assert.Zero(t, sv.Better)
+	assert.Zero(t, sv.Worse)
+	assert.True(t, fxCategory(t, ev.Teams[0], statGoals).Defined, "a counting category is defined in every draw")
+}
+
+func TestEvaluateCountsAReplacementOnlyFromHisJoinDay(t *testing.T) {
+	c, rules := fxConstraints(t, nil)
+	in := fxTradeInput([]int{1, 2}, []int{21})
+	in.Sides[1].Drops = []int{26}
+	in.Replacements = []planner.Candidate{
+		{Player: fxPlayer(40, "", "LW"), AvailableFrom: fxDay(7)},
+		{Player: fxPlayer(41, "", "LW"), AvailableFrom: fxDay(8)},
+	}
+	in.Games = append(in.Games, fxGames(40, 41)...)
+	s := fxScenario(t, c, rules, in)
+	sk := projection.PlayerKindSkater
+
+	both := fxSkaters(newFxForecast(1)).set(40, sk, fxSkater(3, 0)).set(41, sk, fxSkater(5, 0))
+	a := fxEvaluate(t, c, s, in.Games, both).Teams[0]
+	require.Len(t, a.Replacements, 1)
+	assert.Equal(t, 40, a.Replacements[0].Player.YahooPlayerID, "40's 3 on both days beat 41's 5 on Dec 8 only")
+	assert.InDelta(t, 6.0, a.Replacements[0].ExpectedGain, fxEpsilon)
+
+	late := fxSkaters(newFxForecast(1)).set(41, sk, fxSkater(5, 0))
+	a = fxEvaluate(t, c, s, in.Games, late).Teams[0]
+	require.Len(t, a.Replacements, 1)
+	assert.Equal(t, fxDay(8), a.Replacements[0].JoinDay)
+	assert.InDelta(t, 5.0, a.Replacements[0].ExpectedGain, fxEpsilon)
+	usage := fxUsage(t, a, 41)
+	assert.Equal(t, 1, usage.StartsAfter, "41 starts on Dec 8 only")
+	assert.Equal(t, 1.0, usage.GamesAfter)
+	assert.Equal(t, 1.0, fxCategory(t, a, statGoals).Delta.Mean, "−4 of C 1, +5 of 41 on Dec 8")
+}
+
+func TestEvaluateRefusesLeagueRulesThePlannerCannotUse(t *testing.T) {
+	c, rules := fxConstraints(t, nil)
+	f := fxSkaters(newFxForecast(1))
+	in := Input{Now: fxNow, NHLPlayerIDs: f.nhlIDs(), Forecast: f.result(), Weights: fxWeights, Draws: f.source}
+	s := fxScenario(t, c, rules, fxTradeInput([]int{1}, []int{21}))
+	snapshot := fxSnapshot(nil)
+	snapshot.Source = draft.SourceTemporaryStandIn
+	blocked := planner.ConstraintsFor(snapshot)
+
+	_, err := Evaluate(blocked, s, in)
+
+	require.ErrorIs(t, err, planner.ErrUnsupportedLeague)
+	assert.Nil(t, f.kept, "no draw is asked for")
+}
+
+func TestEvaluateRefusesAnUnusableCategoryWeight(t *testing.T) {
+	c, rules := fxConstraints(t, nil)
+	f := fxSkaters(newFxForecast(1))
+	s := fxScenario(t, c, rules, fxTradeInput([]int{1}, []int{21}))
+	for name, w := range map[string]float64{"negative": -1, "NaN": math.NaN(), "infinite": math.Inf(1)} {
+		t.Run(name, func(t *testing.T) {
+			weights := maps.Clone(fxWeights)
+			weights[statGoals] = w
+			in := Input{Now: fxNow, NHLPlayerIDs: f.nhlIDs(), Forecast: f.result(), Weights: weights, Draws: f.source}
+
+			_, err := Evaluate(c, s, in)
+
+			require.ErrorIs(t, err, ErrInvalidInput)
+			assert.ErrorContains(t, err, "category G (stat 1) has no finite non-negative weight")
+		})
+	}
+}
+
+func TestCategoriesOfRefusesACategoryWithNoForecastStatistic(t *testing.T) {
+	const unknownStat = 999
+	stats := []draft.ScoringStat{{StatID: unknownStat, Abbr: "X"}}
+
+	_, err := categoriesOf(stats, map[int]float64{unknownStat: 1})
+
+	require.ErrorIs(t, err, ErrInvalidInput)
+	assert.ErrorContains(t, err, "category X (stat 999) has no forecast statistic")
+}
+
+func TestEvaluateRefusesADrawSourceWithNoDraws(t *testing.T) {
+	c, rules := fxConstraints(t, nil)
+	f := fxSkaters(newFxForecast(1))
+	s := fxScenario(t, c, rules, fxTradeInput([]int{1}, []int{21}))
+	empty := func([]int64) (forecast.GameDraws, error) { return forecast.GameDraws{Draws: 0}, nil }
+	in := Input{Now: fxNow, NHLPlayerIDs: f.nhlIDs(), Forecast: f.result(), Weights: fxWeights, Draws: empty}
+
+	_, err := Evaluate(c, s, in)
+
+	require.ErrorIs(t, err, ErrInvalidInput)
+	assert.ErrorContains(t, err, "the draw source returned 0 draws")
 }

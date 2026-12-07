@@ -134,6 +134,7 @@ func categoryOutcome(s scoring, before, after []totals) CategoryOutcome {
 		}
 	}
 	if n := len(delta); n > 0 {
+		out.Defined = true
 		out.Better, out.Worse = float64(better)/float64(n), float64(worse)/float64(n)
 	}
 	out.Before, out.After, out.Delta = forecast.Summarize(b), forecast.Summarize(a), forecast.Summarize(delta)

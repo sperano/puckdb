@@ -84,6 +84,10 @@ type CategoryOutcome struct {
 	// after the trade (no shot against, no minute); the distributions are
 	// over the others.
 	Undefined int
+	// Defined is false when no draw defines the category (Undefined is
+	// every draw): Before, After and Delta are then zero, not a measured
+	// total, and must read as not available.
+	Defined bool
 }
 
 // ValueOutcome is a team's weighted category value (Input.Weights times
