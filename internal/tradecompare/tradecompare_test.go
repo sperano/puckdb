@@ -222,11 +222,19 @@ func TestNewServiceWaitsForAComparisonSlot(t *testing.T) {
 }
 
 func TestCompareStopsBeforeForecastingOnceCancelled(t *testing.T) {
+	// A draw count forecast.Simulate refuses: any simulation fails with its
+	// config error instead of the cancellation.
+	trap := Service{Source: newSource(t), Draws: forecast.MaxDraws + 1}
+	_, err := trap.Compare(context.Background(), twoForOne())
+	require.ErrorContains(t, err, "forecast the horizon: forecast config: draws must be in", "the trap fails any simulation")
+
 	source := newSource(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := Service{Source: source, Draws: fxDraws}.Compare(ctx, twoForOne())
+	_, err = Service{Source: source, Draws: forecast.MaxDraws + 1}.Compare(ctx, twoForOne())
 
-	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled, "no simulation ran")
+	assert.Equal(t, 1, source.loadedTrades, "the fake source ignores ctx: the inputs were read")
+	assert.Equal(t, 1, source.priorCalls, "the inputs were read")
 }

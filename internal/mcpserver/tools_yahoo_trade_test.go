@@ -174,7 +174,10 @@ func TestTradeToolReportsAComparerError(t *testing.T) {
 			"invalid trade comparison request: horizon of 0 days is outside 1..56"},
 		{"invalid trade", fmt.Errorf("%w: no player is traded", trade.ErrInvalidTrade), "invalid trade request: no player is traded"},
 		{"no rules", fmt.Errorf("season 2026 league 1001: %w", draft.ErrNoRules), "season 2026 league 1001: no league rules imported"},
+		{"no roster", fmt.Errorf("league 1001 team 2 on or before 2026-12-08: %w", planner.ErrNoRoster),
+			"league 1001 team 2 on or before 2026-12-08: no imported roster"},
 		{"cancelled", fmt.Errorf("forecast draws: %w", context.Canceled), "forecast draws: context canceled"},
+		{"deadline", fmt.Errorf("forecast draws: %w", context.DeadlineExceeded), "forecast draws: context deadline exceeded"},
 		{"database failure", fmt.Errorf("load the player pool: %w", errors.New(`dial tcp 10.0.0.5:5432: password authentication failed for user "puckdb"`)),
 			tradeInternalErrorText},
 	}
@@ -373,12 +376,12 @@ func TestTradeTextOfTheSensitivityVariants(t *testing.T) {
 	}{
 		{"no variant", nil, ` (value change mean, rises in share of draws; category change means)
 - none
-no replacement was added, so no variant without replacements`},
+no replacement was added over the requested 14 days, so no variant without replacements`},
 		{"only variants with replacements", []tradecompare.Variant{withReplacement}, ` (value change mean, rises in share of draws; category change means)
 - 28 days (legal):
   - Sellers: +2.00, 80%, 1 replacement(s); G +1.50
   - Buyers: -0.50, 30%, 0 replacement(s); G +1.50
-no replacement was added, so no variant without replacements`},
+no replacement was added over the requested 14 days, so no variant without replacements`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

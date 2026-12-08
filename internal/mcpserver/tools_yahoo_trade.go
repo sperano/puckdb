@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/sperano/puckdb/internal/draft"
+	"github.com/sperano/puckdb/internal/planner"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/trade"
 	"github.com/sperano/puckdb/internal/tradecompare"
@@ -120,10 +121,11 @@ func tradeResult(ctx context.Context, q yahooQueries, trades TradeComparer, req 
 }
 
 // tradeCallerErrors are the comparison errors whose text is meant for the
-// caller: the request, the trade, the league's rules or projection are
-// unusable, or the call was cancelled.
+// caller: the request, the trade, the league's rules, a team's roster or
+// the projection are unusable, or the call was cancelled.
 var tradeCallerErrors = []error{
 	tradecompare.ErrInvalidRequest, tradecompare.ErrNoProjection, trade.ErrInvalidTrade, draft.ErrNoRules,
+	planner.ErrNoRoster,
 	context.Canceled, context.DeadlineExceeded,
 }
 

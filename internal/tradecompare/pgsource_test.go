@@ -131,3 +131,78 @@ func TestPGSourcePriorLoadsOutsideTheLock(t *testing.T) {
 	}
 	assert.Equal(t, map[int]int{gated: 1, other: 1}, forecasts.calls, "the waiter shares the leader's load")
 }
+
+// failFirstForecasts fails the first load, once release closes, with err;
+// every later load succeeds.
+type failFirstForecasts struct {
+	err     error
+	started chan struct{}
+	release chan struct{}
+	mu      sync.Mutex
+	calls   int
+}
+
+func (f *failFirstForecasts) LoadPrior(_ context.Context, _ projection.Config, season int) (projection.Snapshot, error) {
+	f.mu.Lock()
+	f.calls++
+	first := f.calls == 1
+	f.mu.Unlock()
+	if first {
+		close(f.started)
+		<-f.release
+		return projection.Snapshot{}, f.err
+	}
+	return projection.Snapshot{TargetSeason: season}, nil
+}
+
+func (f *failFirstForecasts) LoadSeason(context.Context, int) (forecast.SeasonData, error) {
+	return forecast.SeasonData{}, nil
+}
+
+// doneSignalContext closes waiting the first time Done is called: the
+// waiter of a load has reached its select.
+type doneSignalContext struct {
+	context.Context
+	once    sync.Once
+	waiting chan struct{}
+}
+
+func (c *doneSignalContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.waiting) })
+	return c.Context.Done()
+}
+
+func TestPGSourceWaiterLoadsAgainAfterTheLeadersLoadFails(t *testing.T) {
+	const season = 20262027
+	forecasts := &failFirstForecasts{err: context.Canceled, started: make(chan struct{}), release: make(chan struct{})}
+	source := &PGSource{Forecasts: forecasts}
+	leader := make(chan error, 1)
+	go func() {
+		_, err := source.Prior(context.Background(), season)
+		leader <- err
+	}()
+	<-forecasts.started
+	waiterCtx := &doneSignalContext{Context: context.Background(), waiting: make(chan struct{})}
+	type result struct {
+		prior projection.Snapshot
+		err   error
+	}
+	waiter := make(chan result, 1)
+	go func() {
+		prior, err := source.Prior(waiterCtx, season)
+		waiter <- result{prior, err}
+	}()
+	<-waiterCtx.waiting
+	close(forecasts.release)
+
+	require.ErrorIs(t, <-leader, context.Canceled, "the leader returns its own load's error")
+	got := <-waiter
+	require.NoError(t, got.err, "the waiter never returns the leader's failure")
+	assert.Equal(t, season, got.prior.TargetSeason)
+	assert.Equal(t, 2, forecasts.calls, "the waiter loads again itself")
+
+	prior, err := source.Prior(context.Background(), season)
+	require.NoError(t, err)
+	assert.Equal(t, season, prior.TargetSeason)
+	assert.Equal(t, 2, forecasts.calls, "the successful load is cached")
+}

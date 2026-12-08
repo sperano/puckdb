@@ -217,7 +217,7 @@ func writeSensitivity(b *strings.Builder, r tradecompare.Report, names [2]string
 		}
 	}
 	if !hasNoReplacementVariant(r.Sensitivity) {
-		b.WriteString("no replacement was added, so no variant without replacements\n")
+		fmt.Fprintf(b, "no replacement was added over the requested %d days, so no variant without replacements\n", r.HorizonDays)
 	}
 }
 
