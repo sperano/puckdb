@@ -72,11 +72,11 @@ type draftToolSource interface {
 	draftRankingReader
 }
 
-func registerYahooTools(srv *server.MCPServer, q yahooQueries, guard leagueGuard, draft draftToolSource, plans WeeklyPlanner) {
-	srv.AddTools(yahooTools(q, guard, draft, plans)...)
+func registerYahooTools(srv *server.MCPServer, q yahooQueries, guard leagueGuard, draft draftToolSource, plans WeeklyPlanner, trades TradeComparer) {
+	srv.AddTools(yahooTools(q, guard, draft, plans, trades)...)
 }
 
-func yahooTools(q yahooQueries, guard leagueGuard, draft draftToolSource, plans WeeklyPlanner) []server.ServerTool {
+func yahooTools(q yahooQueries, guard leagueGuard, draft draftToolSource, plans WeeklyPlanner, trades TradeComparer) []server.ServerTool {
 	return []server.ServerTool{
 		yahooLeaguesTool(q, guard),
 		yahooTeamsTool(q, guard),
@@ -84,6 +84,7 @@ func yahooTools(q yahooQueries, guard leagueGuard, draft draftToolSource, plans 
 		yahooLeagueRostersTool(q, guard),
 		yahooTeamPlayerValuesTool(q, guard, draft),
 		yahooWeekPlanTool(q, guard, plans),
+		yahooTradeTool(q, guard, trades),
 		yahooPlayerOwnershipTool(q, guard),
 		yahooRotoStandingsTool(q, guard),
 		yahooTeamStandingsTool(q, guard),

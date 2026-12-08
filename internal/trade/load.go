@@ -3,7 +3,6 @@ package trade
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,6 +33,9 @@ type Request struct {
 	// From and To are the evaluation horizon's first and last fantasy days.
 	From, To time.Time
 	Now      time.Time
+	// Schedules gives the clubs' future games; nil, or a source without a
+	// club's schedule, leaves that club the games of imported days only.
+	Schedules planner.ScheduleSource
 }
 
 // Loaded is what the database holds for building a trade's scenario.
@@ -43,7 +45,12 @@ type Loaded struct {
 	// RosterDates are each team's imported roster date, the latest on or
 	// before the current fantasy day.
 	RosterDates [2]time.Time
-	Input       Input
+	// ReplacementRosterDate is the league roster day the unrostered players
+	// are read against; zero when no roster is imported.
+	ReplacementRosterDate time.Time
+	// Schedule says which clubs' games came from a cached schedule.
+	Schedule planner.ScheduleCoverage
+	Input    Input
 }
 
 // replacementAssumption is stated because the imported pool does not say
@@ -74,10 +81,10 @@ func Load(ctx context.Context, q Queries, req Request) (Loaded, error) {
 			TeamID: team.TeamID, Roster: week.Input.Roster, Budget: week.Budget, Sends: team.Sends, Drops: team.Drops,
 		}
 	}
-	if loaded.Input.Replacements, err = loadReplacements(ctx, q, loaded.Constraints, req, today); err != nil {
+	if loaded.ReplacementRosterDate, loaded.Input.Replacements, err = loadReplacements(ctx, q, loaded.Constraints, req, today); err != nil {
 		return Loaded{}, err
 	}
-	if err := loaded.loadSchedule(ctx, q, req.Season); err != nil {
+	if err := loaded.loadSchedule(ctx, q, req); err != nil {
 		return Loaded{}, err
 	}
 	return loaded, nil
@@ -86,6 +93,7 @@ func Load(ctx context.Context, q Queries, req Request) (Loaded, error) {
 // noSchedules is the schedule source of the LoadTeamWeek calls, which Load
 // reads only for rosters and add budgets: the horizon's games come from
 // loadSchedule, so no cached club schedule is read for a discarded week.
+// It is also the source of a request without Schedules.
 type noSchedules struct{}
 
 func (noSchedules) ClubSchedule(context.Context, int, string) (planner.ClubSchedule, error) {
@@ -93,22 +101,23 @@ func (noSchedules) ClubSchedule(context.Context, int, string) (planner.ClubSched
 }
 
 // loadReplacements reads the league's pool players on no team's roster on
-// the league's latest roster day by today; none when no roster is imported.
-func loadReplacements(ctx context.Context, q Queries, c planner.Constraints, req Request, today time.Time) ([]planner.Candidate, error) {
+// the league's latest roster day by today, and that day; none when no
+// roster is imported.
+func loadReplacements(ctx context.Context, q Queries, c planner.Constraints, req Request, today time.Time) (time.Time, []planner.Candidate, error) {
 	date, err := q.GetLatestYahooLeagueRosterDateOnOrBefore(ctx, sqlcdb.GetLatestYahooLeagueRosterDateOnOrBeforeParams{
 		LeagueID: int32(req.LeagueID), OnOrBefore: pgtype.Date{Time: today, Valid: true},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("find roster date of league %d: %w", req.LeagueID, err)
+		return time.Time{}, nil, fmt.Errorf("find roster date of league %d: %w", req.LeagueID, err)
 	}
 	if !date.Valid {
-		return nil, nil
+		return time.Time{}, nil, nil
 	}
 	rows, err := q.ListTradeReplacementPlayers(ctx, sqlcdb.ListTradeReplacementPlayersParams{
 		LeagueKey: c.LeagueKey, LeagueID: int32(req.LeagueID), RosterDate: date,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("load replacement players of league %s: %w", c.LeagueKey, err)
+		return time.Time{}, nil, fmt.Errorf("load replacement players of league %s: %w", c.LeagueKey, err)
 	}
 	// A blocking waiver rule makes Build refuse the league, so an unknown
 	// processing day leaves the candidates without one.
@@ -126,37 +135,41 @@ func loadReplacements(ctx context.Context, q Queries, c planner.Constraints, req
 			AvailableFrom: available,
 		})
 	}
-	return candidates, nil
+	return date.Time, candidates, nil
 }
 
-// loadSchedule reads the horizon's games of every club involved and how far
-// the season's imported schedule reaches.
-func (l *Loaded) loadSchedule(ctx context.Context, q Queries, season int) error {
+// loadSchedule reads the horizon's games of every club involved, from the
+// cached schedules when the request has them, and how far the schedule
+// reaches: the season's last imported regular-season game, or the cached
+// schedules' end when every club's schedule was read.
+func (l *Loaded) loadSchedule(ctx context.Context, q Queries, req Request) error {
 	var clubs []int64
-	addClub := func(player planner.RosterPlayer) {
-		if player.NHLTeamID != 0 && !slices.Contains(clubs, player.NHLTeamID) {
+	for _, side := range l.Input.Sides {
+		for _, player := range side.Roster {
 			clubs = append(clubs, player.NHLTeamID)
 		}
 	}
-	for _, side := range l.Input.Sides {
-		for _, player := range side.Roster {
-			addClub(player)
-		}
-	}
 	for _, candidate := range l.Input.Replacements {
-		addClub(candidate.Player)
+		clubs = append(clubs, candidate.Player.NHLTeamID)
 	}
-	games, err := planner.LoadClubGames(ctx, q, l.Constraints, clubs, l.Input.From, l.Input.To)
+	schedules := req.Schedules
+	if schedules == nil {
+		schedules = noSchedules{}
+	}
+	games, coverage, err := planner.LoadGames(ctx, q, schedules, l.Constraints, req.Season, clubs, l.Input.From, l.Input.To)
 	if err != nil {
 		return err
 	}
-	l.Input.Games = games
-	through, err := q.GetLatestRegularSeasonGameDate(ctx, int32(draft.NHLSeasonID(season)))
+	l.Input.Games, l.Schedule = games, coverage
+	through, err := q.GetLatestRegularSeasonGameDate(ctx, int32(draft.NHLSeasonID(req.Season)))
 	if err != nil {
-		return fmt.Errorf("find the end of season %d's imported schedule: %w", season, err)
+		return fmt.Errorf("find the end of season %d's imported schedule: %w", req.Season, err)
 	}
 	if through.Valid {
 		l.Input.ScheduledThrough = through.Time
+	}
+	if len(coverage.MissingClubs) == 0 && coverage.Through.After(l.Input.ScheduledThrough) {
+		l.Input.ScheduledThrough = coverage.Through
 	}
 	return nil
 }

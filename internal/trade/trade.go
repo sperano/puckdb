@@ -55,8 +55,10 @@ type Input struct {
 	// Games are the regular-season games of the horizon for the clubs of
 	// every player above and of the replacements.
 	Games []planner.Game
-	// ScheduledThrough is the last fantasy day the imported schedule covers;
-	// zero when none is imported. Later horizon days have unknown games.
+	// ScheduledThrough is the last fantasy day whose games are known: the
+	// last imported game's, or the cached club schedules' end when every
+	// club's schedule was read and ends later; zero when neither is
+	// imported. Later horizon days have unknown games.
 	ScheduledThrough time.Time
 	// Replacements are the players a team could add to fill an opened seat,
 	// with the first day each can play once added.

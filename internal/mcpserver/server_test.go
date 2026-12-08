@@ -117,6 +117,7 @@ var expectedYahooTools = []string{
 	"get_yahoo_league_rosters",
 	teamValuesToolName,
 	weekPlanToolName,
+	tradeToolName,
 	"get_yahoo_player_ownership",
 	"get_yahoo_roto_standings",
 	yahooTeamStandingsToolName,
@@ -176,7 +177,7 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			names := registeredToolNames(t, Options{
-				Toolsets: tt.toolsets, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}, PlayerFeatures: capturingFeatureReader{},
+				Toolsets: tt.toolsets, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}, Trades: &fakeTradeComparer{}, PlayerFeatures: capturingFeatureReader{},
 				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{}, Chemistry: capturingChemistryExplorer{},
 			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
@@ -212,6 +213,9 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetYahoo}, Draft: emptyDraftService()})
 	require.EqualError(t, err, "the yahoo toolset needs a weekly planner")
+
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetYahoo}, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}})
+	require.EqualError(t, err, "the yahoo toolset needs a trade comparer")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, UsageAlerts: alerts})
 	require.EqualError(t, err, "the nhl toolset needs a player feature reader")
