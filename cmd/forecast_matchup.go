@@ -64,7 +64,10 @@ func matchupOddsRequestFromFlags(now time.Time, currentSeason func() int) (match
 	if request.LeagueID <= 0 || request.TeamID <= 0 {
 		return request, fmt.Errorf("--%s and --%s are required", config.FlagOddsLeague, config.FlagOddsTeam)
 	}
-	if request.Season <= 0 {
+	switch {
+	case request.Season < 0:
+		return request, fmt.Errorf("--%s must not be negative, got %d", config.FlagOddsSeason, request.Season)
+	case request.Season == 0:
 		request.Season = currentSeason()
 	}
 	seed := viper.GetInt(config.FlagOddsSeed)

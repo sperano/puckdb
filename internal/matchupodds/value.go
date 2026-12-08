@@ -33,11 +33,16 @@ func (v valueTable) of(nhlID int64) float64 {
 // games), each category weighted by 1/SD of that contribution over the
 // forecast players of its kind and signed by its direction, ratio
 // categories as saves above (goals against below) the pooled forecast rate.
-// The sums are shifted so the lowest is forecastFloor: the matroid greedy
-// lineup depends only on the order of the values.
+// A player without club games, or of a kind whose categories have no
+// spread, contributes nothing (a sum of zero). The sums are shifted so the
+// lowest is forecastFloor: the matroid greedy lineup depends only on the
+// order of the values.
 func startValues(rules Rules, players []forecast.PlayerForecast) valueTable {
 	refs := poolReferences(players)
 	raw := make(map[int64]float64, len(players))
+	for _, p := range players {
+		raw[p.PlayerID] = 0
+	}
 	for _, c := range rules.Categories {
 		contributions := map[int64]float64{}
 		var values []float64
@@ -62,11 +67,8 @@ func startValues(rules Rules, players []forecast.PlayerForecast) valueTable {
 		lowest = min(lowest, v)
 	}
 	table := make(valueTable, len(players))
-	for _, p := range players {
-		table[p.PlayerID] = raw[p.PlayerID] - lowest + forecastFloor
-		if math.IsInf(lowest, 1) {
-			table[p.PlayerID] = forecastFloor
-		}
+	for id, v := range raw {
+		table[id] = v - lowest + forecastFloor
 	}
 	return table
 }

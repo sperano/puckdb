@@ -9,7 +9,7 @@ import (
 	"github.com/sperano/puckdb/internal/draft"
 )
 
-// percent formats a probability.
+// percentScale converts a probability to percent.
 const percentScale = 100
 
 // RenderMarkdown writes the report as Markdown.

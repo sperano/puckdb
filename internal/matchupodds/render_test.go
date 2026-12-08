@@ -18,8 +18,8 @@ import (
 
 var updateGolden = flag.Bool("update", false, "rewrite the golden report")
 
-// renderFixture is a report of a week with one day left: Home leads goals
-// and has one start left, a skater the forecast lacks.
+// renderFixture is a report of a week with one day left: Away leads goals
+// and Home has two starts left, one a skater the forecast lacks.
 func renderFixture(t *testing.T) Report {
 	t.Helper()
 	rules := testRules(t)

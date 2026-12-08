@@ -60,6 +60,7 @@ const (
 	WarnRosterStale        = "roster_stale"
 	WarnScheduleMissing    = "schedule_missing"
 	WarnUnforecastStarts   = "unforecast_starts"
+	WarnUnmatchedStarts    = "unmatched_starts"
 	WarnGoalieMinimum      = "goalie_minimum_unstated"
 	WarnForecastSparse     = "sparse_forecast"
 	warnDatesShown         = 7
@@ -161,13 +162,35 @@ func (r Report) teamWarnings(t int, team TeamReport, add func(code, format strin
 	if len(team.Schedule.MissingClubs) > 0 {
 		add(WarnScheduleMissing, "%s: %d NHL club(s) have no cached schedule, only their imported games count", label, len(team.Schedule.MissingClubs))
 	}
-	if starts := r.Odds.Coverage[t].UnforecastStarts; len(starts) > 0 {
-		names := make([]string, 0, min(len(starts), warnStartsShown))
-		for _, s := range starts[:min(len(starts), warnStartsShown)] {
-			names = append(names, fmt.Sprintf("%s %s", r.Name(s.YahooPlayerID), s.Date.Format(dateLayout)))
-		}
-		add(WarnUnforecastStarts, "%s has %d start(s) the forecast cannot play, counted as nothing: %s", label, len(starts), strings.Join(names, ", "))
+	unmatched, unforecast := splitUnmatched(r.Odds.Coverage[t].UnforecastStarts)
+	if len(unmatched) > 0 {
+		add(WarnUnmatchedStarts, "%s has %d start(s) of players with no NHL match, counted as nothing: %s", label, len(unmatched), r.startNames(unmatched))
 	}
+	if len(unforecast) > 0 {
+		add(WarnUnforecastStarts, "%s has %d start(s) the forecast cannot play, counted as nothing: %s", label, len(unforecast), r.startNames(unforecast))
+	}
+}
+
+// splitUnmatched separates the starts of players with no NHL match from the
+// starts of matched players the forecast has no draws for.
+func splitUnmatched(starts []Start) (unmatched, unforecast []Start) {
+	for _, s := range starts {
+		if s.NHLPlayerID == 0 {
+			unmatched = append(unmatched, s)
+		} else {
+			unforecast = append(unforecast, s)
+		}
+	}
+	return unmatched, unforecast
+}
+
+// startNames lists the first warnStartsShown starts by player and date.
+func (r Report) startNames(starts []Start) string {
+	names := make([]string, 0, min(len(starts), warnStartsShown))
+	for _, s := range starts[:min(len(starts), warnStartsShown)] {
+		names = append(names, fmt.Sprintf("%s %s", r.Name(s.YahooPlayerID), s.Date.Format(dateLayout)))
+	}
+	return strings.Join(names, ", ")
 }
 
 func dates(days []time.Time) string {

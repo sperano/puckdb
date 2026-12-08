@@ -177,9 +177,6 @@ func forecastsByID(players []forecast.PlayerForecast) map[int64]forecast.PlayerF
 	return out
 }
 
-// startsOf turns the daily lineups into starts: each started player's NHL
-// match, kind (the forecast's, else goalie when Yahoo lists him as one) and
-// the playable game of his club that day.
 // dailyLineups sets each day's lineup of the roster as it stands the way
 // the planner's optimizer does (planner.Constraints.DayLineup).
 func dailyLineups(c planner.Constraints, in planner.StartsInput, value func(yahooID int) float64) []Lineup {
@@ -190,6 +187,9 @@ func dailyLineups(c planner.Constraints, in planner.StartsInput, value func(yaho
 	return lineups
 }
 
+// startsOf turns the daily lineups into starts: each started player's NHL
+// match, kind (the forecast's, else goalie when Yahoo lists him as one) and
+// the playable game of his club that day.
 func startsOf(lineups []Lineup, in planner.StartsInput, players map[int]rosterPlayer,
 	forecasts map[int64]forecast.PlayerForecast) []Start {
 	roster := make(map[int]planner.RosterPlayer, len(in.Roster))

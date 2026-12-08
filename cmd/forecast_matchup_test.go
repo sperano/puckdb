@@ -73,6 +73,7 @@ func TestMatchupOddsRequestFromFlagsRejects(t *testing.T) {
 	}{
 		"no league":          {map[string]any{config.FlagOddsLeague: 0}, "--odds-league and --odds-team are required"},
 		"no team":            {map[string]any{config.FlagOddsTeam: 0}, "--odds-league and --odds-team are required"},
+		"negative season":    {map[string]any{config.FlagOddsSeason: -5}, "--odds-season must not be negative, got -5"},
 		"negative seed":      {map[string]any{config.FlagOddsSeed: -1}, "--odds-seed must not be negative, got -1"},
 		"malformed clock":    {map[string]any{config.FlagOddsNow: "2026-12-04"}, `--odds-now must be RFC 3339, got "2026-12-04"`},
 		"opponent alone":     {map[string]any{config.FlagOddsOpponent: 7}, "--odds-opponent, --odds-week-start and --odds-week-end go together"},
