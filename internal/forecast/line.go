@@ -103,3 +103,18 @@ func (l Line) GoalsAgainstAverage() (float64, bool) {
 	}
 	return float64(l[lineGoalsAgainst]) * RegulationSeconds / float64(l[lineTOISeconds]), true
 }
+
+// Add accumulates other into l.
+func (l *Line) Add(other Line) { l.add(other) }
+
+// Set sets the line's total of stat, and returns false (leaving the line
+// unchanged) for a statistic a Line does not count.
+func (l *Line) Set(stat projection.Stat, value int32) bool {
+	for i, s := range lineStats {
+		if s == stat {
+			l[i] = value
+			return true
+		}
+	}
+	return false
+}

@@ -58,6 +58,7 @@ func (b *builder) replacements(t *TeamScenario) {
 	}
 	slices.SortStableFunc(pool, compareReplacements)
 	t.ReplacementPool = len(pool)
+	t.ReplacementCandidates = pool
 	t.Replacements = pool[:min(len(pool), MaxReplacements)]
 }
 
