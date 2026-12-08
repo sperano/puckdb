@@ -145,21 +145,33 @@ func rosterAvailability(row sqlcdb.YahooTeamRoster) Availability {
 
 func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Constraints, season int, in StartsInput, extra []int64) ([]Game, ScheduleCoverage, error) {
 	var teams []int64
-	addTeam := func(team int64) {
+	for _, player := range in.Roster {
+		teams = append(teams, player.NHLTeamID)
+	}
+	return LoadGames(ctx, q, schedules, c, season, append(teams, extra...), in.From, in.To)
+}
+
+// ScheduleQueries is the database access LoadGames needs.
+type ScheduleQueries interface {
+	GameQueries
+	GetSeasonTeams(ctx context.Context, season int32) ([]sqlcdb.SeasonTeam, error)
+}
+
+// LoadGames returns the games of the listed NHL clubs (0 and repeats
+// ignored) whose NHL date is from from to to: the clubs' cached schedules
+// merged with the imported games no schedule lists (mergeGames), and which
+// clubs' games came from a schedule.
+func LoadGames(ctx context.Context, q ScheduleQueries, schedules ScheduleSource, c Constraints, season int, clubs []int64, from, to time.Time) ([]Game, ScheduleCoverage, error) {
+	var teams []int64
+	for _, team := range clubs {
 		if team != 0 && !slices.Contains(teams, team) {
 			teams = append(teams, team)
 		}
 	}
-	for _, player := range in.Roster {
-		addTeam(player.NHLTeamID)
-	}
-	for _, team := range extra {
-		addTeam(team)
-	}
 	if len(teams) == 0 {
 		return nil, ScheduleCoverage{}, nil
 	}
-	imported, err := loadImportedGames(ctx, q, c, teams, in.From, in.To)
+	imported, err := loadImportedGames(ctx, q, c, teams, from, to)
 	if err != nil {
 		return nil, ScheduleCoverage{}, err
 	}
@@ -167,7 +179,7 @@ func loadGames(ctx context.Context, q Queries, schedules ScheduleSource, c Const
 	if err != nil {
 		return nil, ScheduleCoverage{}, err
 	}
-	return mergeGames(c, in.From, in.To, imported, scheduled), coverage, nil
+	return mergeGames(c, from, to, imported, scheduled), coverage, nil
 }
 
 // GameQueries is the database access LoadClubGames needs.

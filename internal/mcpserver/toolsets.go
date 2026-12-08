@@ -59,6 +59,9 @@ type Options struct {
 	// (get_yahoo_weekly_plan, weekplan.Service); required with the yahoo
 	// toolset.
 	WeeklyPlans WeeklyPlanner
+	// Trades evaluates proposed trades (get_yahoo_trade_evaluation,
+	// tradecompare.Service); required with the yahoo toolset.
+	Trades TradeComparer
 	// PlayerFeatures is the precomputed player feature read path
 	// (playerfeature.PGStore) of the nhl toolset's get_player_features;
 	// required with the nhl toolset.
@@ -109,6 +112,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetYahoo) && o.WeeklyPlans == nil {
 		return fmt.Errorf("the %s toolset needs a weekly planner", ToolsetYahoo)
+	}
+	if o.HasToolset(ToolsetYahoo) && o.Trades == nil {
+		return fmt.Errorf("the %s toolset needs a trade comparer", ToolsetYahoo)
 	}
 	return nil
 }

@@ -216,6 +216,7 @@ func TestLoadTeamWeekReadsScheduledGamesPastTheLastImportedDay(t *testing.T) {
 	}, normalizeTimes(week.Input).Games)
 	assert.Equal(t, []int64{20}, week.Schedule.MissingClubs, "MTL has no cached schedule")
 	assert.Equal(t, fetchedAt, week.Schedule.FetchedAt.UTC())
+	assert.Equal(t, day(12, 15), week.Schedule.Through.UTC(), "TOR's last listed game, past the window")
 }
 
 func TestLoadTeamWeekReportsTheOldestScheduleFetchTime(t *testing.T) {
@@ -224,9 +225,11 @@ func TestLoadTeamWeekReportsTheOldestScheduleFetchTime(t *testing.T) {
 	tests := []struct {
 		name                   string
 		torFetched, mtlFetched time.Time
+		mtlDate, mtlStart      string
+		through                time.Time
 	}{
-		{"first club older", older, newer},
-		{"second club older", newer, older},
+		{"first club older", older, newer, "2026-12-09", "2026-12-10T00:00:00Z", day(12, 7)},
+		{"second club older", newer, older, "2026-12-06", "2026-12-07T00:00:00Z", day(12, 6)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -236,7 +239,7 @@ func TestLoadTeamWeekReportsTheOldestScheduleFetchTime(t *testing.T) {
 			seedSeasonTeams(t, pool)
 			storage := store.NewMemStorage()
 			writeSchedule(t, storage, clubTOR, tt.torFetched, regularGame(1, "2026-12-07", "2026-12-08T03:00:00Z", 10, 30))
-			writeSchedule(t, storage, clubMTL, tt.mtlFetched, regularGame(6, "2026-12-09", "2026-12-10T00:00:00Z", 20, 30))
+			writeSchedule(t, storage, clubMTL, tt.mtlFetched, regularGame(6, tt.mtlDate, tt.mtlStart, 20, 30))
 
 			week, err := LoadTeamWeek(context.Background(), q, CachedSchedules{Storage: storage}, TeamWeekRequest{
 				Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: day(12, 7),
@@ -245,6 +248,7 @@ func TestLoadTeamWeekReportsTheOldestScheduleFetchTime(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, week.Schedule.MissingClubs)
 			assert.Equal(t, older, week.Schedule.FetchedAt.UTC())
+			assert.Equal(t, tt.through, week.Schedule.Through.UTC(), "the earliest last game of the schedules read")
 		})
 	}
 }

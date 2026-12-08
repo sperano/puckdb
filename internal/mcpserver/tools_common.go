@@ -230,6 +230,19 @@ func requireIntSlice[T sqlInteger](req mcp.CallToolRequest, arg intArg) ([]T, *m
 	if !present {
 		return nil, mcp.NewToolResultError(arg.name + " is required")
 	}
+	return intSlice[T](arg, raw)
+}
+
+// optionalIntSlice reads an optional array of integers; absent is nil.
+func optionalIntSlice[T sqlInteger](req mcp.CallToolRequest, arg intArg) ([]T, *mcp.CallToolResult) {
+	raw, present := argument(req, arg.name)
+	if !present {
+		return nil, nil
+	}
+	return intSlice[T](arg, raw)
+}
+
+func intSlice[T sqlInteger](arg intArg, raw any) ([]T, *mcp.CallToolResult) {
 	items, isArray := raw.([]any)
 	if !isArray {
 		return nil, mcp.NewToolResultError(fmt.Sprintf("invalid %s %s: want an array of integers", arg.name, formatRaw(raw)))
