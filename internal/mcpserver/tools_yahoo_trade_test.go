@@ -370,14 +370,18 @@ func TestTradeTextOfTheSensitivityVariants(t *testing.T) {
 			{Value: tradeeval.ValueOutcome{Delta: dist(-0.5, 0, 0, 0), Gain: 0.3}, Categories: goals},
 		}}
 	tests := []struct {
-		name     string
-		variants []tradecompare.Variant
-		want     string
+		name        string
+		horizonDays int
+		variants    []tradecompare.Variant
+		want        string
 	}{
-		{"no variant", nil, ` (value change mean, rises in share of draws; category change means)
+		{"no variant", 14, nil, ` (value change mean, rises in share of draws; category change means)
 - none
 no replacement was added over the requested 14 days, so no variant without replacements`},
-		{"only variants with replacements", []tradecompare.Variant{withReplacement}, ` (value change mean, rises in share of draws; category change means)
+		{"another requested horizon", 7, nil, ` (value change mean, rises in share of draws; category change means)
+- none
+no replacement was added over the requested 7 days, so no variant without replacements`},
+		{"only variants with replacements", 14, []tradecompare.Variant{withReplacement}, ` (value change mean, rises in share of draws; category change means)
 - 28 days (legal):
   - Sellers: +2.00, 80%, 1 replacement(s); G +1.50
   - Buyers: -0.50, 30%, 0 replacement(s); G +1.50
@@ -386,6 +390,7 @@ no replacement was added over the requested 14 days, so no variant without repla
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			report := evaluatedTradeReport()
+			report.HorizonDays = tt.horizonDays
 			report.Sensitivity = tt.variants
 
 			text, isError := callTrade(t, &fakeTradeComparer{report: report}, nil, tradeArgs(nil))
