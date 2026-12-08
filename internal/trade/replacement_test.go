@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/sperano/puckdb/internal/planner"
 )
@@ -73,4 +74,7 @@ func TestBuildCapsReplacementsByTheAddBudgetAndTheListLength(t *testing.T) {
 	assert.Equal(t, 2, s.Teams[1].AddsAllowed, "an unstated budget leaves the open seats")
 	assert.Equal(t, MaxReplacements+5, s.Teams[1].ReplacementPool)
 	assert.Len(t, s.Teams[1].Replacements, MaxReplacements)
+	require.Len(t, s.Teams[1].ReplacementCandidates, MaxReplacements+5, "every candidate is kept")
+	assert.Equal(t, s.Teams[1].Replacements, s.Teams[1].ReplacementCandidates[:MaxReplacements], "in the listed order")
+	assert.Equal(t, 100+MaxReplacements+4, s.Teams[1].ReplacementCandidates[MaxReplacements+4].Player.YahooPlayerID)
 }
