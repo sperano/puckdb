@@ -197,3 +197,36 @@ func playedBefore(data forecast.SeasonData, cutoff time.Time) forecast.SeasonDat
 	}
 	return out
 }
+
+func TestNewServiceWaitsForAComparisonSlot(t *testing.T) {
+	source := newSource(t)
+	s := NewService(source)
+	s.Draws = fxDraws
+	require.Equal(t, MaxConcurrentComparisons, cap(s.slots))
+	for range MaxConcurrentComparisons {
+		s.slots <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := s.Compare(ctx, twoForOne())
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Zero(t, source.loadedTrades, "a comparison waiting for a slot reads nothing")
+
+	<-s.slots
+	report, err := s.Compare(context.Background(), twoForOne())
+	require.NoError(t, err)
+	require.NotNil(t, report.Evaluation)
+	assert.Len(t, s.slots, MaxConcurrentComparisons-1, "the comparison gives its slot back")
+}
+
+func TestCompareStopsBeforeForecastingOnceCancelled(t *testing.T) {
+	source := newSource(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := Service{Source: source, Draws: fxDraws}.Compare(ctx, twoForOne())
+
+	require.ErrorIs(t, err, context.Canceled)
+}

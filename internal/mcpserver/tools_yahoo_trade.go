@@ -10,7 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/rs/zerolog/log"
+
+	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/trade"
 	"github.com/sperano/puckdb/internal/tradecompare"
 )
 
@@ -105,7 +109,7 @@ func tradeResult(ctx context.Context, q yahooQueries, trades TradeComparer, req 
 	}
 	report, err := trades.Compare(ctx, request)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return compareErrorResult(err, leagueID), nil
 	}
 	text := tradeText(report, names)
 	if len(text) > maxTradeOutputBytes {
@@ -113,6 +117,28 @@ func tradeResult(ctx context.Context, q yahooQueries, trades TradeComparer, req 
 			len(text), maxTradeOutputBytes)), nil
 	}
 	return mcp.NewToolResultText(text), nil
+}
+
+// tradeCallerErrors are the comparison errors whose text is meant for the
+// caller: the request, the trade, the league's rules or projection are
+// unusable, or the call was cancelled.
+var tradeCallerErrors = []error{
+	tradecompare.ErrInvalidRequest, tradecompare.ErrNoProjection, trade.ErrInvalidTrade, draft.ErrNoRules,
+	context.Canceled, context.DeadlineExceeded,
+}
+
+// tradeInternalErrorText answers any other comparison error, whose text
+// (a database error, say) stays in the server's log.
+const tradeInternalErrorText = "the trade evaluation failed on the server; try again later"
+
+func compareErrorResult(err error, leagueID int32) *mcp.CallToolResult {
+	for _, callerErr := range tradeCallerErrors {
+		if errors.Is(err, callerErr) {
+			return mcp.NewToolResultError(err.Error())
+		}
+	}
+	log.Error().Err(err).Str("tool", tradeToolName).Int32("league_id", leagueID).Msg("trade evaluation failed")
+	return mcp.NewToolResultError(tradeInternalErrorText)
 }
 
 // tradeRequestOf reads the arguments besides league_id.

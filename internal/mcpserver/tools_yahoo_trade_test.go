@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ const (
 	tradeSentID    = 31
 	tradeGotID     = 41
 	tradeAddedID   = 51
+	tradeDroppedID = 33
 )
 
 var tradeNow = time.Date(2026, 12, 8, 17, 0, 0, 0, time.UTC)
@@ -161,11 +163,29 @@ func TestTradeToolRefusesALeagueOutsideTheAllowlist(t *testing.T) {
 }
 
 func TestTradeToolReportsAComparerError(t *testing.T) {
-	err := errors.New("season 20262027: no preseason projection: the season is not imported")
-	text, isError := callTrade(t, &fakeTradeComparer{err: err}, nil, tradeArgs(nil))
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"no projection", fmt.Errorf("season 20262027: %w: the season is not imported", tradecompare.ErrNoProjection),
+			"season 20262027: no preseason projection: the season is not imported"},
+		{"invalid request", fmt.Errorf("%w: horizon of 0 days is outside 1..56", tradecompare.ErrInvalidRequest),
+			"invalid trade comparison request: horizon of 0 days is outside 1..56"},
+		{"invalid trade", fmt.Errorf("%w: no player is traded", trade.ErrInvalidTrade), "invalid trade request: no player is traded"},
+		{"no rules", fmt.Errorf("season 2026 league 1001: %w", draft.ErrNoRules), "season 2026 league 1001: no league rules imported"},
+		{"cancelled", fmt.Errorf("forecast draws: %w", context.Canceled), "forecast draws: context canceled"},
+		{"database failure", fmt.Errorf("load the player pool: %w", errors.New(`dial tcp 10.0.0.5:5432: password authentication failed for user "puckdb"`)),
+			tradeInternalErrorText},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text, isError := callTrade(t, &fakeTradeComparer{err: tt.err}, nil, tradeArgs(nil))
 
-	assert.True(t, isError)
-	assert.Equal(t, err.Error(), text)
+			assert.True(t, isError)
+			assert.Equal(t, tt.want, text)
+		})
+	}
 }
 
 func TestTradeToolRefusesAnOversizedResult(t *testing.T) {
@@ -245,6 +265,7 @@ func dist(mean, p10, p50, p90 float64) forecast.Distribution {
 func evaluatedTradeReport() tradecompare.Report {
 	r := infeasibleTradeReport()
 	r.Scenario.Status, r.Scenario.Infeasible, r.NotEvaluable = trade.StatusUnknown, nil, ""
+	r.Teams[0].Drops = []int{tradeDroppedID}
 	r.Scenario.Unknown = []trade.Problem{{Code: trade.ProblemCantCutUnverified, TeamID: tradeTeamA, Detail: "the can't-cut list is not imported"}}
 	r.Schedule = planner.ScheduleCoverage{FetchedAt: time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)}
 	r.LatestGame, r.Projection, r.Forecast = tradeDay(7), tradecompare.ProjectionInfo{AsOf: tradeDay(1), Players: 900}, forecast.Coverage{Players: 850}
@@ -268,7 +289,10 @@ func evaluatedTradeReport() tradecompare.Report {
 		},
 	}
 	teamB := tradeeval.TeamEvaluation{TeamID: tradeTeamB, Value: tradeeval.ValueOutcome{Delta: dist(-1, -2, -1, 0), Gain: 0.1},
-		Categories: []tradeeval.CategoryOutcome{{Category: goals, Delta: dist(0.5, 0, 0.5, 1), Better: 0.5, Worse: 0.1, Defined: true}}}
+		Categories: []tradeeval.CategoryOutcome{
+			{Category: goals, Delta: dist(0.5, 0, 0.5, 1), Better: 0.5, Worse: 0.1, Defined: true},
+			{Category: gaa, Before: dist(2.5, 0, 0, 0), After: dist(2.75, 0, 0, 0), Delta: dist(0.25, 0, 0.25, 0.5), Better: 0.2, Worse: 0.6, Defined: true},
+		}}
 	r.Evaluation = &tradeeval.Evaluation{Status: trade.StatusUnknown, Draws: 500, Teams: [2]tradeeval.TeamEvaluation{teamA, teamB},
 		Assumptions: []string{"every claim succeeds"}}
 	r.WeightNotes = []string{"category GAA does not vary over the pool: weight 0"}
@@ -289,7 +313,7 @@ func TestTradeTextOfAnEvaluatedTrade(t *testing.T) {
 ## warnings
 - roster_stale: team 3's roster is old
 ## trade
-- Sellers sends Sent Skater [Yahoo 31; C; TOR]
+- Sellers sends Sent Skater [Yahoo 31; C; TOR]; drops Yahoo 33
 - Buyers sends Got Goalie [Yahoo 41; G; MTL]
 ## problems
 - unknown cant_cut_unverified (Sellers): the can't-cut list is not imported
@@ -309,11 +333,12 @@ players (starts before -> after, expected games before -> after):
 value change: mean -1.00 (P10 -2.00, P50 -1.00, P90 0.00), rises in 10% of draws
 categories (before -> after mean, change mean [P10, P90], share of draws better/worse):
 - G 0.00 -> 0.00, +0.50 [0.00, +1.00], better 50%, worse 10%
+- GAA 2.500 -> 2.750, +0.250 [0.000, +0.500], better 20%, worse 60% (lower is better)
 players (starts before -> after, expected games before -> after):
 ## sensitivity (value change mean, rises in share of draws; category change means)
 - 14 days without replacements (unknown):
   - Sellers: +0.80, 60%, 0 replacement(s); G -0.50, SV% +0.006, GAA n/a
-  - Buyers: -1.00, 10%, 0 replacement(s); G +0.50
+  - Buyers: -1.00, 10%, 0 replacement(s); G +0.50, GAA +0.250
 - 7 days: not evaluated: trade scenario cannot be evaluated
 ## assumptions
 - every claim succeeds
@@ -321,4 +346,49 @@ players (starts before -> after, expected games before -> after):
 ## rule_issues
 - none
 `, text)
+}
+
+// sensitivitySection is the text's sensitivity section, up to the next one.
+func sensitivitySection(t *testing.T, text string) string {
+	t.Helper()
+	_, after, ok := strings.Cut(text, "## sensitivity")
+	require.True(t, ok, text)
+	section, _, ok := strings.Cut(after, "\n## assumptions")
+	require.True(t, ok, text)
+	return section
+}
+
+func TestTradeTextOfTheSensitivityVariants(t *testing.T) {
+	goals := []tradeeval.CategoryOutcome{{Category: tradeeval.Category{StatID: 1, Abbr: "G", Direction: draft.HigherIsBetter},
+		Delta: dist(1.5, 0, 0, 0), Defined: true}}
+	withReplacement := tradecompare.Variant{HorizonDays: 28, Replacements: true, Status: trade.StatusLegal,
+		Teams: [2]tradecompare.VariantTeam{
+			{Value: tradeeval.ValueOutcome{Delta: dist(2, 0, 0, 0), Gain: 0.8}, Categories: goals, Replacements: 1},
+			{Value: tradeeval.ValueOutcome{Delta: dist(-0.5, 0, 0, 0), Gain: 0.3}, Categories: goals},
+		}}
+	tests := []struct {
+		name     string
+		variants []tradecompare.Variant
+		want     string
+	}{
+		{"no variant", nil, ` (value change mean, rises in share of draws; category change means)
+- none
+no replacement was added, so no variant without replacements`},
+		{"only variants with replacements", []tradecompare.Variant{withReplacement}, ` (value change mean, rises in share of draws; category change means)
+- 28 days (legal):
+  - Sellers: +2.00, 80%, 1 replacement(s); G +1.50
+  - Buyers: -0.50, 30%, 0 replacement(s); G +1.50
+no replacement was added, so no variant without replacements`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			report := evaluatedTradeReport()
+			report.Sensitivity = tt.variants
+
+			text, isError := callTrade(t, &fakeTradeComparer{report: report}, nil, tradeArgs(nil))
+
+			require.False(t, isError)
+			assert.Equal(t, tt.want, sensitivitySection(t, text))
+		})
+	}
 }

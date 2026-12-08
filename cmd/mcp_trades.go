@@ -17,5 +17,5 @@ func newTradeComparer(queries *sqlcdb.Queries, pool *pgxpool.Pool, dataPath stri
 	if dataPath != "" {
 		source.Schedules = planner.CachedSchedules{Storage: store.NewDefaultStorage(dataPath)}
 	}
-	return &tradecompare.Service{Source: source}
+	return tradecompare.NewService(source)
 }

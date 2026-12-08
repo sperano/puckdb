@@ -253,6 +253,30 @@ func TestLoadTeamWeekReportsTheOldestScheduleFetchTime(t *testing.T) {
 	}
 }
 
+func TestLoadTeamWeekCountsAScheduleListingNoGameAsMissing(t *testing.T) {
+	pool, q := openLoadDB(t)
+	seedRules(t, q)
+	seedTeamWeek(t, pool)
+	seedSeasonTeams(t, pool)
+	storage := store.NewMemStorage()
+	torFetched := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	writeSchedule(t, storage, clubTOR, torFetched, regularGame(4, "2026-12-15", "2026-12-16T00:00:00Z", 10, 40))
+	writeSchedule(t, storage, clubMTL, time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), []scheduleGame{}...)
+
+	week, err := LoadTeamWeek(context.Background(), q, CachedSchedules{Storage: storage}, TeamWeekRequest{
+		Season: 2026, LeagueID: loadLeagueID, TeamID: loadTeamID, From: day(12, 7), To: day(12, 13), Now: day(12, 7),
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, ScheduleCoverage{MissingClubs: []int64{20}, FetchedAt: torFetched, Through: day(12, 15)},
+		normalizeCoverage(week.Schedule), "MTL's empty schedule neither covers a day nor counts as read")
+}
+
+func normalizeCoverage(c ScheduleCoverage) ScheduleCoverage {
+	c.FetchedAt, c.Through = c.FetchedAt.UTC(), c.Through.UTC()
+	return c
+}
+
 func TestLoadTeamWeekReportsClubsWithoutASeasonTeam(t *testing.T) {
 	pool, q := openLoadDB(t)
 	seedRules(t, q)

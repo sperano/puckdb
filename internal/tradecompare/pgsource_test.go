@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -66,4 +67,67 @@ func TestPGSourcePriorErrors(t *testing.T) {
 			assert.Equal(t, 2, forecasts.calls[20262027], "a failure is not cached")
 		})
 	}
+}
+
+// gatedForecasts blocks the load of season gated until release closes.
+type gatedForecasts struct {
+	gated   int
+	started chan struct{}
+	release chan struct{}
+	mu      sync.Mutex
+	calls   map[int]int
+}
+
+func (f *gatedForecasts) LoadPrior(_ context.Context, _ projection.Config, season int) (projection.Snapshot, error) {
+	f.mu.Lock()
+	f.calls[season]++
+	f.mu.Unlock()
+	if season == f.gated {
+		close(f.started)
+		<-f.release
+	}
+	return projection.Snapshot{TargetSeason: season}, nil
+}
+
+func (f *gatedForecasts) LoadSeason(context.Context, int) (forecast.SeasonData, error) {
+	return forecast.SeasonData{}, nil
+}
+
+func TestPGSourcePriorLoadsOutsideTheLock(t *testing.T) {
+	const gated, other = 20262027, 20252026
+	forecasts := &gatedForecasts{gated: gated, started: make(chan struct{}), release: make(chan struct{}), calls: map[int]int{}}
+	source := &PGSource{Forecasts: forecasts}
+	type result struct {
+		prior projection.Snapshot
+		err   error
+	}
+	leader := make(chan result, 1)
+	go func() {
+		prior, err := source.Prior(context.Background(), gated)
+		leader <- result{prior, err}
+	}()
+	<-forecasts.started
+
+	otherPrior, err := source.Prior(context.Background(), other)
+	require.NoError(t, err, "another season loads while the gated one is loading")
+	assert.Equal(t, other, otherPrior.TargetSeason)
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = source.Prior(cancelled, gated)
+	require.ErrorIs(t, err, context.Canceled, "a waiter returns once its context ends")
+
+	waiter := make(chan result, 1)
+	go func() {
+		prior, err := source.Prior(context.Background(), gated)
+		waiter <- result{prior, err}
+	}()
+	close(forecasts.release)
+
+	for _, ch := range []chan result{leader, waiter} {
+		got := <-ch
+		require.NoError(t, got.err)
+		assert.Equal(t, gated, got.prior.TargetSeason)
+	}
+	assert.Equal(t, map[int]int{gated: 1, other: 1}, forecasts.calls, "the waiter shares the leader's load")
 }

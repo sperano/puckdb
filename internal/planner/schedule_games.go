@@ -15,16 +15,16 @@ import (
 // cached schedule.
 type ScheduleCoverage struct {
 	// MissingClubs lists the roster's and the extra NHL clubs (ascending IDs) with no
-	// cached schedule or no season_teams row for the season: their games
-	// come from imported days only, so a window past the last imported day
-	// has none of them.
+	// cached schedule, a cached schedule listing no regular-season game, or
+	// no season_teams row for the season: their games come from imported
+	// days only, so a window past the last imported day has none of them.
 	MissingClubs []int64
 	// FetchedAt is the oldest fetch time of the schedules read: a game
 	// postponed or rescheduled since is not seen. Zero when none was read.
 	FetchedAt time.Time
-	// Through is the earliest last game date among the schedules read that
-	// list a game: every club read has its games listed up to it. Zero when
-	// none was read.
+	// Through is the earliest last game date among the schedules read:
+	// every club read has its games listed up to it. Zero when none was
+	// read.
 	Through time.Time
 }
 
@@ -61,6 +61,12 @@ func loadSchedules(ctx context.Context, q ScheduleQueries, schedules ScheduleSou
 		if err != nil {
 			return nil, ScheduleCoverage{}, err
 		}
+		if len(schedule.Games) == 0 {
+			// A schedule listing no game says nothing of the club's games
+			// (a short fetch): it covers no day.
+			coverage.MissingClubs = append(coverage.MissingClubs, team)
+			continue
+		}
 		if coverage.FetchedAt.IsZero() || schedule.FetchedAt.Before(coverage.FetchedAt) {
 			coverage.FetchedAt = schedule.FetchedAt
 		}
@@ -71,7 +77,7 @@ func loadSchedules(ctx context.Context, q ScheduleQueries, schedules ScheduleSou
 				last = game.Date
 			}
 		}
-		if !last.IsZero() && (coverage.Through.IsZero() || last.Before(coverage.Through)) {
+		if coverage.Through.IsZero() || last.Before(coverage.Through) {
 			coverage.Through = last
 		}
 	}

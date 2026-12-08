@@ -35,8 +35,13 @@ const (
 var SensitivityHorizonDays = []int{7, 14, 28}
 
 // DefaultDraws is the forecast draws of a comparison: fewer than the
-// forecast's default, since every variant simulates the horizon again.
+// forecast's default, so the horizon's forecast and the one simulation whose
+// per-game draws every variant reads stay fast enough for a chat turn.
 const DefaultDraws = 500
+
+// MaxConcurrentComparisons bounds the comparisons a Service from NewService
+// runs at once: each simulates the horizon, seconds of CPU.
+const MaxConcurrentComparisons = 2
 
 // ErrInvalidRequest means the request is unusable.
 var ErrInvalidRequest = errors.New("invalid trade comparison request")
@@ -92,6 +97,28 @@ type Service struct {
 	Source Source
 	// Draws overrides DefaultDraws when positive.
 	Draws int
+	// slots bounds the comparisons running at once; nil leaves them
+	// unbounded.
+	slots chan struct{}
+}
+
+// NewService returns a Service running at most MaxConcurrentComparisons
+// comparisons at once; a further one waits for a slot or its context.
+func NewService(source Source) *Service {
+	return &Service{Source: source, slots: make(chan struct{}, MaxConcurrentComparisons)}
+}
+
+// acquire takes a comparison slot; release gives it back.
+func (s Service) acquire(ctx context.Context) (release func(), err error) {
+	if s.slots == nil {
+		return func() {}, nil
+	}
+	select {
+	case s.slots <- struct{}{}:
+		return func() { <-s.slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // Variant is the requested trade evaluated over another horizon or without
@@ -160,12 +187,19 @@ type ProjectionInfo struct {
 
 // Compare evaluates the trade over the requested horizon and its
 // sensitivity variants. A league whose rules block planning returns a
-// report with Blocking only; an infeasible trade one with its scenario and
-// no evaluation.
+// report with those Blocking rules and the other rule Issues, and no
+// scenario or evaluation; an infeasible trade, or one with no processing
+// day, one with its scenario and no evaluation. It waits for a comparison
+// slot (NewService) and stops before any simulation once ctx ends.
 func (s Service) Compare(ctx context.Context, req Request) (Report, error) {
 	if req.HorizonDays < 1 || req.HorizonDays > MaxHorizonDays {
 		return Report{}, fmt.Errorf("%w: horizon of %d days is outside 1..%d", ErrInvalidRequest, req.HorizonDays, MaxHorizonDays)
 	}
+	release, err := s.acquire(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	defer release()
 	c, err := s.Source.Constraints(ctx, req.Season, req.LeagueID)
 	if err != nil {
 		return Report{}, err

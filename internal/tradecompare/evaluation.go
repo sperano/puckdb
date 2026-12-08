@@ -37,6 +37,8 @@ var errDrawsPending = errors.New("forecast draws pending")
 // SimulateGames keeps them all. A later request for a player not recorded
 // simulates again, correct but slower.
 type sharedDraws struct {
+	// ctx ends the comparison: no simulation starts once it is done.
+	ctx       context.Context
 	cfg       forecast.Config
 	input     forecast.Input
 	recording bool
@@ -54,6 +56,9 @@ func (d *sharedDraws) source(keep []int64) (forecast.GameDraws, error) {
 		return forecast.GameDraws{}, errDrawsPending
 	}
 	if slices.ContainsFunc(keep, func(id int64) bool { return !d.covered[id] }) {
+		if err := d.ctx.Err(); err != nil {
+			return forecast.GameDraws{}, err
+		}
 		d.simulations++
 		_, draws, err := forecast.SimulateGames(d.cfg, d.input, keep)
 		return draws, err
@@ -64,6 +69,9 @@ func (d *sharedDraws) source(keep []int64) (forecast.GameDraws, error) {
 // simulate ends the recording: one simulation keeps every recorded player.
 func (d *sharedDraws) simulate() error {
 	d.recording = false
+	if err := d.ctx.Err(); err != nil {
+		return err
+	}
 	d.simulations++
 	_, draws, err := forecast.SimulateGames(d.cfg, d.input, slices.Sorted(maps.Keys(d.covered)))
 	if err != nil {
@@ -110,7 +118,10 @@ func (s Service) evaluationInput(ctx context.Context, loaded trade.Loaded, repor
 	cfg.Draws = s.draws()
 	input := data.Input(prior, today, today, loaded.Input.To)
 	input.Schedule = scheduleOf(loaded.Input.Games, input)
-	e.draws = &sharedDraws{cfg: cfg, input: input, recording: true, covered: map[int64]bool{}}
+	e.draws = &sharedDraws{ctx: ctx, cfg: cfg, input: input, recording: true, covered: map[int64]bool{}}
+	if err := ctx.Err(); err != nil {
+		return evalInput{}, err
+	}
 	if e.result, err = forecast.Simulate(cfg, input); err != nil {
 		return evalInput{}, fmt.Errorf("forecast the horizon: %w", err)
 	}

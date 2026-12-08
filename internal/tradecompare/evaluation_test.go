@@ -82,3 +82,19 @@ func TestSharedDrawsSimulateAgainForAPlayerNotRecorded(t *testing.T) {
 	assert.Contains(t, other.Players, int64(201+fxNHLOffset))
 	assert.NotContains(t, other.Players, int64(101+fxNHLOffset), "the extra simulation keeps the requested players only")
 }
+
+func TestEvaluateAllSimulatesNothingOnceCancelled(t *testing.T) {
+	loaded, base, e := fxEvalInput(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	e.draws.ctx = ctx
+
+	_, _, err := evaluateAll(loaded.Constraints, base, horizonVariants(loaded, DefaultHorizonDays, fxToday), e)
+	require.ErrorIs(t, err, context.Canceled)
+	const notRecorded = int64(999_999)
+	require.False(t, e.draws.covered[notRecorded])
+	_, err = e.draws.source([]int64{notRecorded})
+	require.ErrorIs(t, err, context.Canceled, "no later simulation for a player not recorded")
+
+	assert.Zero(t, e.draws.simulations)
+}
