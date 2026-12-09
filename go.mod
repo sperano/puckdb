@@ -33,8 +33,8 @@ require (
 	github.com/subosito/gotenv v1.6.0
 	github.com/uber-go/tally/v4 v4.1.17
 	github.com/vektah/gqlparser/v2 v2.5.64
-	go.temporal.io/api v1.64.3
-	go.temporal.io/sdk v1.52.0
+	go.temporal.io/api v1.64.4
+	go.temporal.io/sdk v1.53.0
 	go.temporal.io/sdk/contrib/tally v0.2.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
