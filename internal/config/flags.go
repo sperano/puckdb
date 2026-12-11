@@ -1190,6 +1190,36 @@ const (
 	FlagForecastOutput          = "forecast-output"
 )
 
+// Matchup odds flag names (`forecast matchup`).
+const (
+	FlagOddsSeason    = "odds-season"
+	FlagOddsLeague    = "odds-league"
+	FlagOddsTeam      = "odds-team"
+	FlagOddsNow       = "odds-now"
+	FlagOddsOpponent  = "odds-opponent"
+	FlagOddsWeekStart = "odds-week-start"
+	FlagOddsWeekEnd   = "odds-week-end"
+	FlagOddsDraws     = "odds-draws"
+	FlagOddsSeed      = "odds-seed"
+	FlagOddsOutput    = "odds-output"
+)
+
+// MatchupOddsFlags defines the flags of `forecast matchup`.
+var MatchupOddsFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagOddsSeason, "", DefaultOddsSeason, "Season start year of the league (default: the current season, July rollover)", false},
+		{FlagOddsLeague, "", DefaultOddsLeague, "Numeric Yahoo league ID; required", false},
+		{FlagOddsTeam, "", DefaultOddsTeam, "Yahoo team ID the odds are for; required", false},
+		{FlagOddsNow, "", DefaultOddsNow, "Clock, RFC 3339 (default: now)", false},
+		{FlagOddsOpponent, "", DefaultOddsOpponent, "Opponent team ID, with --odds-week-start and --odds-week-end, instead of the imported matchup covering today", false},
+		{FlagOddsWeekStart, "", DefaultOddsWeekStart, "First day of the matchup week, YYYY-MM-DD (with --odds-opponent)", false},
+		{FlagOddsWeekEnd, "", DefaultOddsWeekEnd, "Last day of the matchup week, YYYY-MM-DD (with --odds-opponent)", false},
+		{FlagOddsDraws, "", DefaultOddsDraws, "Monte Carlo draws", false},
+		{FlagOddsSeed, "", DefaultOddsSeed, "Seed of the draws (non-negative)", false},
+		{FlagOddsOutput, "", DefaultOddsOutput, "Write the report to this file instead of standard output", false},
+	},
+}
+
 // ForecastEvalFlags defines the flags of `forecast eval`.
 var ForecastEvalFlags = FlagGroup{
 	Flags: []FlagDef{

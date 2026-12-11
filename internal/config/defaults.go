@@ -498,6 +498,22 @@ const (
 	DefaultForecastOutput          = ""
 )
 
+// Matchup odds defaults (`forecast matchup`): no league or team (required),
+// the current season and clock, the imported matchup covering today, 2000
+// draws, seed 1, standard output.
+const (
+	DefaultOddsSeason    = 0
+	DefaultOddsLeague    = 0
+	DefaultOddsTeam      = 0
+	DefaultOddsNow       = ""
+	DefaultOddsOpponent  = 0
+	DefaultOddsWeekStart = ""
+	DefaultOddsWeekEnd   = ""
+	DefaultOddsDraws     = 2000
+	DefaultOddsSeed      = 1
+	DefaultOddsOutput    = ""
+)
+
 // Build version constants
 const (
 	BuildNumberNotAvailable = "n/a"

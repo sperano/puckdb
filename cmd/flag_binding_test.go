@@ -52,6 +52,7 @@ func commandFlagGroups() map[string][]*config.FlagGroup {
 		"puckdb draft session undo":       session(slot),
 		"puckdb draft session resolve":    session(slot, &config.DraftResolutionFlags),
 		"puckdb forecast eval":            forecastEvalFlagGroups,
+		"puckdb forecast matchup":         forecastMatchupFlagGroups,
 		"puckdb news report":              newsReportFlagGroups,
 		"puckdb news events":              newsEventsFlagGroups,
 		"puckdb news eval":                newsEvalFlagGroups,
