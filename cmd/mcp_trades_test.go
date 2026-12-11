@@ -12,11 +12,10 @@ import (
 	"github.com/sperano/puckdb/internal/planner"
 	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/store"
-	"github.com/sperano/puckdb/internal/tradecompare"
 )
 
-func TestNewTradeComparerReadsSchedulesOnlyWithADataPath(t *testing.T) {
-	withoutPath := newTradeComparer(nil, nil, "").Source.(*tradecompare.PGSource)
+func TestNewForecastSourceReadsSchedulesOnlyWithADataPath(t *testing.T) {
+	withoutPath := newForecastSource(nil, nil, "")
 	assert.Nil(t, withoutPath.Schedules, "no data path: the games of imported days only")
 
 	const season, club = 2026, "TOR"
@@ -26,7 +25,7 @@ func TestNewTradeComparerReadsSchedulesOnlyWithADataPath(t *testing.T) {
 	res := resource.ClubScheduleSeason{Season: nhl.NewSeason(season), TeamAbbrev: club}
 	require.NoError(t, resource.Write(context.Background(), store.NewFSStorage(dataPath), res, []byte(game)))
 
-	withPath := newTradeComparer(nil, nil, dataPath).Source.(*tradecompare.PGSource)
+	withPath := newForecastSource(nil, nil, dataPath)
 	require.NotNil(t, withPath.Schedules)
 	schedule, err := withPath.Schedules.ClubSchedule(context.Background(), season, club)
 

@@ -117,8 +117,15 @@ type Odds struct {
 // then the teams are compared category by category. The same input always
 // gives the same odds.
 func Simulate(in Input) (Odds, error) {
+	odds, _, err := simulate(in, false)
+	return odds, err
+}
+
+// simulate plays the week; with record it also returns each draw's
+// results, to pair two inputs sharing the same draws.
+func simulate(in Input, record bool) (Odds, *drawResults, error) {
 	if err := validate(in); err != nil {
-		return Odds{}, err
+		return Odds{}, nil, err
 	}
 	odds := Odds{Draws: in.Draws}
 	var sources [2][]startSource
@@ -126,6 +133,9 @@ func Simulate(in Input) (Odds, error) {
 		sources[t], odds.Coverage[t] = resolveStarts(team, in.Games)
 	}
 	acc := newAccumulator(in.Rules, in.Draws)
+	if record {
+		acc.record = newDrawResults(len(in.Rules.Categories), in.Draws)
+	}
 	for d := range in.Draws {
 		var totals [2]Totals
 		for t, team := range in.Teams {
@@ -137,7 +147,7 @@ func Simulate(in Input) (Odds, error) {
 		acc.add(in.Rules, totals)
 	}
 	acc.finish(in, &odds)
-	return odds, nil
+	return odds, acc.record, nil
 }
 
 func validate(in Input) error {
