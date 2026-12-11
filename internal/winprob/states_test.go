@@ -77,7 +77,45 @@ func TestXGIsTurningPointEvidenceNotWinProbability(t *testing.T) {
 	with, err := BuildStory(storyModel(), timeline, map[int64]XGEvidence{1: {ExpectedGoal: 0.91, Goal: true}}, XGCoverage{Available: true})
 	require.NoError(t, err)
 	assert.Equal(t, without.Points, with.Points)
-	require.NotEmpty(t, with.TurningPoints)
-	require.NotNil(t, with.TurningPoints[0].XG)
-	assert.Equal(t, 0.91, with.TurningPoints[0].XG.ExpectedGoal)
+	require.Len(t, with.TurningPoints, 1)
+	turn := with.TurningPoints[0]
+	assert.Equal(t, 0, turn.Seq)
+	assert.Equal(t, 0.5, turn.BeforeHome)
+	assert.Equal(t, 0.8, turn.AfterHome)
+	assert.InDelta(t, 0.3, turn.ChangeHome, 1e-12)
+	require.NotNil(t, turn.XG)
+	assert.Equal(t, 0.91, turn.XG.ExpectedGoal)
+}
+
+func TestSegmentAtUsesHalfOpenBoundariesAndPeriodEnd(t *testing.T) {
+	timeline := replay.Timeline{
+		Periods: []replay.Period{{Number: 1, Start: 0, End: 1200}},
+		Segments: []replay.Segment{
+			{Period: 1, Start: 0, End: 300},
+			{Period: 1, Start: 300, End: 1200},
+		},
+	}
+	assert.Same(t, &timeline.Segments[0], segmentAt(timeline, 1, 299))
+	assert.Same(t, &timeline.Segments[1], segmentAt(timeline, 1, 300))
+	assert.Same(t, &timeline.Segments[1], segmentAt(timeline, 1, 1200))
+	assert.Nil(t, segmentAt(timeline, 1, 1201))
+}
+
+func TestEventStatePrefersAssignedSegmentStrength(t *testing.T) {
+	timeline := replay.Timeline{
+		Game:    replay.Game{ID: 1},
+		Periods: []replay.Period{{Number: 1, Start: 0, End: 1200, Length: 1200}},
+		Segments: []replay.Segment{{Period: 1,
+			Home: replay.OnIce{Skaters: []int64{1, 2, 3, 4, 5}},
+			Away: replay.OnIce{Skaters: []int64{6, 7, 8, 9}}}},
+	}
+	event := replay.Event{Period: 1, Segment: 0, Situation: &replay.Situation{HomeSkaters: 4, AwaySkaters: 5}}
+	state := eventState(timeline, event)
+	assert.True(t, state.StrengthKnown)
+	assert.Equal(t, int32(1), state.StrengthDiff)
+
+	event.Segment = -1
+	state = eventState(timeline, event)
+	assert.True(t, state.StrengthKnown)
+	assert.Equal(t, int32(-1), state.StrengthDiff)
 }

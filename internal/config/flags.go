@@ -1284,6 +1284,6 @@ var WinProbFlags = FlagGroup{
 		{FlagWinProbLastHoldoutSeason, "", DefaultWinProbLastHoldoutSeason, "Last season start year held out (default: first holdout)", false},
 		{FlagWinProbGameType, "", DefaultWinProbGameType, "Game type: regular_season or playoffs", false},
 		{FlagWinProbRidge, "", DefaultWinProbRidge, "Logistic-regression ridge penalty", false},
-		{FlagWinProbOutput, "", DefaultWinProbOutput, "Write the report to this file instead of standard output", false},
+		{FlagWinProbOutput, "", DefaultWinProbOutput, "For winprob eval, write the report to this file instead of standard output", false},
 	},
 }

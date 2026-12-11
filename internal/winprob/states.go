@@ -126,18 +126,30 @@ func remaining(timeline replay.Timeline, period replay.Period, second int32) int
 
 func segmentAt(timeline replay.Timeline, period int32, second int32) *replay.Segment {
 	periodStart := int32(0)
+	periodEnd := int32(0)
 	for _, item := range timeline.Periods {
 		if item.Number == period {
 			periodStart = item.Start
+			periodEnd = item.End
 			break
 		}
 	}
 	clock := second - periodStart
+	var ending *replay.Segment
 	for i := range timeline.Segments {
 		segment := &timeline.Segments[i]
-		if segment.Period == period && clock >= segment.Start && (clock < segment.End || clock == segment.End) {
+		if segment.Period != period {
+			continue
+		}
+		if clock >= segment.Start && clock < segment.End {
 			return segment
 		}
+		if segment.End == clock {
+			ending = segment
+		}
+	}
+	if clock == periodEnd {
+		return ending
 	}
 	return nil
 }
@@ -149,12 +161,12 @@ func eventState(timeline replay.Timeline, event replay.Event) State {
 	if period := periodByNumber(timeline, event.Period); period != nil {
 		state.Remaining = remaining(timeline, *period, event.GameSecond)
 	}
-	if event.Situation != nil {
-		state.StrengthDiff = event.Situation.HomeSkaters - event.Situation.AwaySkaters
-		state.StrengthKnown = true
-	} else if event.Segment >= 0 && event.Segment < len(timeline.Segments) {
+	if event.Segment >= 0 && event.Segment < len(timeline.Segments) {
 		segment := timeline.Segments[event.Segment]
 		state.StrengthDiff = int32(len(segment.Home.Skaters) - len(segment.Away.Skaters))
+		state.StrengthKnown = true
+	} else if event.Situation != nil {
+		state.StrengthDiff = event.Situation.HomeSkaters - event.Situation.AwaySkaters
 		state.StrengthKnown = true
 	}
 	return state

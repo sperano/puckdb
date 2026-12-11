@@ -1,6 +1,7 @@
 package winprob
 
 import (
+	"math"
 	"testing"
 
 	"github.com/sperano/puckdb/internal/replay"
@@ -62,11 +63,32 @@ func TestFitRejectsInvalidAndMissingInputs(t *testing.T) {
 }
 
 func TestEvaluateScoresCalibratedModelAndBaselineExactly(t *testing.T) {
-	model, err := Fit([]SeasonDataset{testRows(20212022)}, testRows(20222023), DefaultRidge)
+	rows := []State{{Overtime: true, HomeWin: true}, {Overtime: true}}
+	metric, baseline, err := Evaluate(storyModel(), rows)
 	require.NoError(t, err)
-	metric, baseline, err := Evaluate(model, testRows(20232024).Rows)
-	require.NoError(t, err)
-	assert.Equal(t, 24, metric.N)
-	assert.Equal(t, 12, metric.HomeWins)
-	assert.LessOrEqual(t, metric.Brier, baseline.Brier)
+	for _, got := range []Metric{metric, baseline} {
+		assert.Equal(t, 2, got.N)
+		assert.Equal(t, 1, got.HomeWins)
+		assert.InDelta(t, 0.25, got.Brier, 1e-12)
+		assert.InDelta(t, math.Ln2, got.LogLoss, 1e-12)
+		assert.InDelta(t, 0, got.ECE, 1e-12)
+	}
+}
+
+func TestFitLogisticRejectsNonConvergence(t *testing.T) {
+	const noIterations = 0
+	_, err := fitLogisticIterations(testRows(20232024).Rows, DefaultRidge, noIterations)
+	assert.ErrorIs(t, err, ErrInvalidModel)
+}
+
+func TestIsotonicPoolsTiedScoresBeforeMerging(t *testing.T) {
+	raw := []float64{0.2, 0.2, 0.8}
+	rows := []State{{HomeWin: true}, {}, {HomeWin: true}}
+	assert.Equal(t, []CalibrationStep{{Upper: 0.2, Value: 0.5}, {Upper: 1, Value: 1}}, isotonic(raw, rows))
+
+	permuted := []State{{}, {HomeWin: true}, {HomeWin: true}}
+	assert.Equal(t, isotonic(raw, rows), isotonic(raw, permuted))
+
+	merged := []State{{HomeWin: true}, {HomeWin: true}, {}}
+	assert.Equal(t, []CalibrationStep{{Upper: 1, Value: 2.0 / 3.0}}, isotonic(raw, merged))
 }

@@ -87,6 +87,10 @@ func features(row State) []float64 {
 }
 
 func fitLogistic(rows []State, ridge float64) ([]float64, error) {
+	return fitLogisticIterations(rows, ridge, maxFitIterations)
+}
+
+func fitLogisticIterations(rows []State, ridge float64, iterations int) ([]float64, error) {
 	if len(rows) == 0 {
 		return nil, ErrNoTrainingRows
 	}
@@ -103,7 +107,7 @@ func fitLogistic(rows []State, ridge float64) ([]float64, error) {
 	rate := float64(homeWins) / float64(len(rows))
 	beta[0] = math.Log(rate / (1 - rate))
 	penalty := ridge * float64(len(rows))
-	for range maxFitIterations {
+	for range iterations {
 		gradient, hessian := normalEquation(rows, beta, penalty)
 		delta, err := solve(hessian, gradient)
 		if err != nil {
@@ -115,10 +119,10 @@ func fitLogistic(rows []State, ridge float64) ([]float64, error) {
 			largest = max(largest, math.Abs(delta[i]))
 		}
 		if largest < fitTolerance {
-			break
+			return beta, nil
 		}
 	}
-	return beta, nil
+	return nil, fmt.Errorf("%w: fit did not converge after %d iterations", ErrInvalidModel, iterations)
 }
 
 func normalEquation(rows []State, beta []float64, penalty float64) ([]float64, [][]float64) {
@@ -227,12 +231,16 @@ func isotonic(raw []float64, rows []State) []CalibrationStep {
 		return a - b
 	})
 	blocks := make([]calibrationBlock, 0, len(order))
-	for position, index := range order {
-		value := 0.0
-		if rows[index].HomeWin {
-			value = 1
+	for position := 0; position < len(order); {
+		end := position
+		sum := 0.0
+		for end < len(order) && raw[order[end]] == raw[order[position]] {
+			if rows[order[end]].HomeWin {
+				sum++
+			}
+			end++
 		}
-		blocks = append(blocks, calibrationBlock{lower: position, upper: position, count: 1, sum: value})
+		blocks = append(blocks, calibrationBlock{lower: position, upper: end - 1, count: end - position, sum: sum})
 		for len(blocks) > 1 && blocks[len(blocks)-2].sum/float64(blocks[len(blocks)-2].count) > blocks[len(blocks)-1].sum/float64(blocks[len(blocks)-1].count) {
 			last := blocks[len(blocks)-1]
 			blocks = blocks[:len(blocks)-1]
@@ -240,6 +248,7 @@ func isotonic(raw []float64, rows []State) []CalibrationStep {
 			blocks[len(blocks)-1].count += last.count
 			blocks[len(blocks)-1].sum += last.sum
 		}
+		position = end
 	}
 	steps := make([]CalibrationStep, len(blocks))
 	for i, block := range blocks {

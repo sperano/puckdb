@@ -1,9 +1,10 @@
 "use strict";
-// The rink replay page: loads one game's replayTimeline (and its box score
-// for names) from GraphQL and plays it back. The time logic lives in
+// The rink replay page: loads one game's replayTimeline, gameStory and box
+// score from GraphQL and plays them back. The time logic lives in
 // model.js (ReplayModel) and the spoiler-free horizon and recap logic in
 // recap.js (ReplayRecap); the recap and fantasy panels render in panels.js.
-// This file owns the state, reads the DOM and renders the rest.
+// story.js renders calibrated win probability. This file owns the state,
+// reads the DOM and renders the rest.
 
 const GRAPHQL_URL = "/graphql/query";
 const GAME_PARAM = "game";
@@ -254,7 +255,7 @@ function render() {
   renderEvents(events);
   renderShootout();
   panels.render(limit(), playerSet());
-  storyPanel.render(limit());
+  storyPanel.render(limit(), R.scrubLimit(timeline, state.spoilerFree, state.revealed, state.seen));
   byId("reveal").hidden = !spoilersHidden();
 }
 
@@ -468,7 +469,7 @@ const panels = globalThis.ReplayPanels.create({
   },
 });
 
-const storyPanel = globalThis.ReplayStory.create({ byId, node, teamName, scoreText, seek, duration: () => state.timeline?.duration ?? 0 });
+const storyPanel = globalThis.ReplayStory.create({ byId, node, teamName, scoreText, seek });
 
 const validGameId = (value) => GAME_PATTERN.test(value) && Number.isSafeInteger(Number(value));
 

@@ -44,7 +44,8 @@ func TestGameStoryGraphQLErrors(t *testing.T) {
 			response := postGraphQL(t, server, nil, `query { gameStory(gameId: 1) { modelHash } }`, nil)
 			assert.JSONEq(t, `{"gameStory":null}`, string(response.Data))
 			if errors.Is(err, winprob.ErrNotPublished) {
-				require.Equal(t, ErrorCodeWinProbabilityNotPublished, response.Errors[0].Extensions["code"])
+				require.Len(t, response.Errors, 1)
+				require.Equal(t, "WIN_PROBABILITY_NOT_PUBLISHED", response.Errors[0].Extensions["code"])
 			} else {
 				require.Empty(t, response.Errors)
 			}

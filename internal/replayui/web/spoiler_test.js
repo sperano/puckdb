@@ -89,6 +89,8 @@ test("win probability and turning points obey the spoiler horizon", async () => 
   assert.ok(!pageText(page).includes("fell 20.0 points"));
   scrubTo(page, 3000);
   assert.equal(texts(page, "turning-points").length, 2);
+  assert.match(texts(page, "turning-points")[0], /Home chance rose 22\.0 points/);
+  assert.match(texts(page, "turning-points")[1], /Home chance fell 20\.0 points/);
 });
 
 test("what was watched stays revealed after scrubbing back, and overtime appears once reached", async () => {

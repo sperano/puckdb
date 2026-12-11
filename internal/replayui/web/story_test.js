@@ -17,14 +17,17 @@ const story = {
   ],
 };
 
-test("spoiler horizon removes future probabilities and turning points before chart scaling", () => {
+test("spoiler horizon removes future values without rescaling visible points", () => {
   const shown = S.visible(story, 600);
   assert.deepEqual(shown.points.map((point) => point.gameSecond), [0, 600]);
   assert.deepEqual(shown.turningPoints.map((point) => point.gameSecond), [600]);
-  assert.deepEqual(S.chartCoordinates(shown.points, 600), [
+  const coordinates = S.chartCoordinates(shown.points, 3600);
+  assert.deepEqual(coordinates, [
     { x: 0, y: 60 },
-    { x: 400, y: 36.00000000000001 },
+    { x: 66.66666666666666, y: 36.00000000000001 },
   ]);
+  const later = S.visible(story, 1200);
+  assert.deepEqual(S.chartCoordinates(later.points, 3600), coordinates);
 });
 
 test("overtime final stays hidden until its horizon is reached", () => {

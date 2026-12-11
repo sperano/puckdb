@@ -39,8 +39,8 @@ func BuildStory(model Model, timeline replay.Timeline, xg map[int64]XGEvidence, 
 				Period: event.Period, EventType: event.Type, TeamID: event.TeamID, Score: event.Score,
 				BeforeHome: beforeProbability, AfterHome: afterProbability, ChangeHome: change}
 			if evidence, ok := xg[event.EventID]; ok {
-				copy := evidence
-				turn.XG = &copy
+				evidenceCopy := evidence
+				turn.XG = &evidenceCopy
 			}
 			story.TurningPoints = append(story.TurningPoints, turn)
 		}

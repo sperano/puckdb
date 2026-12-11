@@ -1,7 +1,7 @@
 "use strict";
-// Rendering and spoiler boundaries for calibrated win probability. Filtering
-// happens before chart scaling and turning-point ranking, so hidden future
-// states cannot affect the visible shape or ordering.
+// Rendering and spoiler boundaries for calibrated win probability. The client
+// filters the server's strongest turning points and curve to the visible
+// horizon; the server ranks turning points over the whole game.
 (function (root) {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const CHART_WIDTH = 400;
@@ -32,22 +32,22 @@
       deps.byId("story-panel").hidden = !value;
     }
 
-    function render(horizon) {
+    function render(horizon, span) {
       if (!story) return;
       const shown = visible(story, horizon);
-      renderChart(shown.points, horizon);
+      renderChart(shown.points, span);
       deps.byId("turning-points").replaceChildren(...shown.turningPoints.map(turningItem));
       deps.byId("story-note").textContent = story.xg.available
         ? `Calibrated win probability. xG (${story.xg.modelVersion}) is shot-quality evidence, not win probability.${story.xg.truncated ? " xG evidence is truncated." : ""}`
         : "Calibrated win probability. Published xG evidence is unavailable for this game.";
     }
 
-    function renderChart(points, horizon) {
+    function renderChart(points, span) {
       const chart = deps.byId("story-chart");
       const line = document.createElementNS(SVG_NS, "polyline");
       line.setAttribute("class", "probability-line");
       line.setAttribute("fill", "none");
-      line.setAttribute("points", chartCoordinates(points, Math.min(horizon, deps.duration()))
+      line.setAttribute("points", chartCoordinates(points, span)
         .map((point) => `${point.x},${point.y}`).join(" "));
       chart.replaceChildren(line);
     }
