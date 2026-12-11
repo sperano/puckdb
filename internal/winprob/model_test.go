@@ -1,7 +1,6 @@
 package winprob
 
 import (
-	"math"
 	"testing"
 
 	"github.com/sperano/puckdb/internal/replay"
@@ -63,16 +62,28 @@ func TestFitRejectsInvalidAndMissingInputs(t *testing.T) {
 }
 
 func TestEvaluateScoresCalibratedModelAndBaselineExactly(t *testing.T) {
-	rows := []State{{Overtime: true, HomeWin: true}, {Overtime: true}}
+	const (
+		expectedModelBrier        = 0.34
+		expectedModelLogLoss      = 0.916290731874155
+		expectedModelECE          = 0.3
+		expectedBaselineBrier     = 0.2919208008487255
+		expectedBaselineLogLoss   = 0.7849182533015573
+		expectedBaselineECE       = 0.20474569799809106
+		metricComparisonTolerance = 1e-12
+	)
+	rows := []State{{Score: score(1), HomeWin: true}, {Score: score(1)}}
 	metric, baseline, err := Evaluate(storyModel(), rows)
 	require.NoError(t, err)
-	for _, got := range []Metric{metric, baseline} {
-		assert.Equal(t, 2, got.N)
-		assert.Equal(t, 1, got.HomeWins)
-		assert.InDelta(t, 0.25, got.Brier, 1e-12)
-		assert.InDelta(t, math.Ln2, got.LogLoss, 1e-12)
-		assert.InDelta(t, 0, got.ECE, 1e-12)
-	}
+	assert.Equal(t, 2, metric.N)
+	assert.Equal(t, 1, metric.HomeWins)
+	assert.InDelta(t, expectedModelBrier, metric.Brier, metricComparisonTolerance)
+	assert.InDelta(t, expectedModelLogLoss, metric.LogLoss, metricComparisonTolerance)
+	assert.InDelta(t, expectedModelECE, metric.ECE, metricComparisonTolerance)
+	assert.Equal(t, 2, baseline.N)
+	assert.Equal(t, 1, baseline.HomeWins)
+	assert.InDelta(t, expectedBaselineBrier, baseline.Brier, metricComparisonTolerance)
+	assert.InDelta(t, expectedBaselineLogLoss, baseline.LogLoss, metricComparisonTolerance)
+	assert.InDelta(t, expectedBaselineECE, baseline.ECE, metricComparisonTolerance)
 }
 
 func TestFitLogisticRejectsNonConvergence(t *testing.T) {

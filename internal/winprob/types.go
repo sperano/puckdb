@@ -16,7 +16,6 @@ const (
 	SnapshotSeconds    = int32(60)
 	DefaultRidge       = 0.001
 	DefaultTurningMin  = 0.03
-	DefaultTurningMax  = 5
 )
 
 var (

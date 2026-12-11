@@ -1,18 +1,25 @@
 "use strict";
 // Rendering and spoiler boundaries for calibrated win probability. The client
-// filters the server's strongest turning points and curve to the visible
-// horizon; the server ranks turning points over the whole game.
+// filters the curve and turning-point candidates to the visible horizon,
+// then ranks only the visible turning points.
 (function (root) {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const CHART_WIDTH = 400;
   const CHART_HEIGHT = 120;
   const PERCENT = 100;
+  const TURNING_POINT_MAX = 5;
+
+  function strongest(points) {
+    return points.toSorted((a, b) => Math.abs(b.changeHome) - Math.abs(a.changeHome) || a.seq - b.seq)
+      .slice(0, TURNING_POINT_MAX)
+      .toSorted((a, b) => a.seq - b.seq);
+  }
 
   function visible(story, horizon) {
     if (!story) return { points: [], turningPoints: [] };
     return {
       points: story.points.filter((point) => point.gameSecond <= horizon),
-      turningPoints: story.turningPoints.filter((point) => point.gameSecond <= horizon),
+      turningPoints: strongest(story.turningPoints.filter((point) => point.gameSecond <= horizon)),
     };
   }
 

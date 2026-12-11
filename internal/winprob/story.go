@@ -1,9 +1,7 @@
 package winprob
 
 import (
-	"cmp"
 	"math"
-	"slices"
 
 	"github.com/sperano/puckdb/internal/replay"
 )
@@ -47,7 +45,6 @@ func BuildStory(model Model, timeline replay.Timeline, xg map[int64]XGEvidence, 
 		previous = after
 	}
 	appendTerminal(&story, timeline)
-	story.TurningPoints = strongest(story.TurningPoints, DefaultTurningMax)
 	return story, nil
 }
 
@@ -67,19 +64,4 @@ func appendTerminal(story *Story, timeline replay.Timeline) {
 	}
 	story.Points = append(story.Points, Point{Seq: len(timeline.Events), GameSecond: timeline.Duration,
 		Period: timeline.Game.LastPeriod, EventType: "final", Score: final, HomeProbability: probability, Terminal: true})
-}
-
-func strongest(points []TurningPoint, limit int) []TurningPoint {
-	ordered := slices.Clone(points)
-	slices.SortFunc(ordered, func(a, b TurningPoint) int {
-		if order := cmp.Compare(math.Abs(b.ChangeHome), math.Abs(a.ChangeHome)); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.Seq, b.Seq)
-	})
-	if len(ordered) > limit {
-		ordered = ordered[:limit]
-	}
-	slices.SortFunc(ordered, func(a, b TurningPoint) int { return cmp.Compare(a.Seq, b.Seq) })
-	return ordered
 }

@@ -87,6 +87,26 @@ func TestXGIsTurningPointEvidenceNotWinProbability(t *testing.T) {
 	assert.Equal(t, 0.91, turn.XG.ExpectedGoal)
 }
 
+func TestStoryReturnsEveryTurningPointCandidateForHorizonRanking(t *testing.T) {
+	home, away := int64(10), int64(20)
+	timeline := replay.Timeline{Game: replay.Game{ID: 1, State: "LIVE", HomeTeamID: home, AwayTeamID: away}}
+	for i := range 6 {
+		homeScore := int32(i/2 + 1)
+		awayScore := int32((i + 1) / 2)
+		timeline.Events = append(timeline.Events, replay.Event{
+			Seq: i, EventID: int64(i + 1), Period: 1, Clock: int32((i + 1) * 60),
+			GameSecond: int32((i + 1) * 60), Type: "goal", Score: replay.Score{Home: homeScore, Away: awayScore},
+		})
+	}
+	story, err := BuildStory(storyModel(), timeline, nil, XGCoverage{})
+	require.NoError(t, err)
+	require.Len(t, story.TurningPoints, 6)
+	assert.Equal(t, []int{0, 1, 2, 3, 4, 5}, []int{
+		story.TurningPoints[0].Seq, story.TurningPoints[1].Seq, story.TurningPoints[2].Seq,
+		story.TurningPoints[3].Seq, story.TurningPoints[4].Seq, story.TurningPoints[5].Seq,
+	})
+}
+
 func TestSegmentAtUsesHalfOpenBoundariesAndPeriodEnd(t *testing.T) {
 	timeline := replay.Timeline{
 		Periods: []replay.Period{{Number: 1, Start: 0, End: 1200}},

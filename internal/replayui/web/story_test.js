@@ -12,15 +12,20 @@ const story = {
     { gameSecond: 3900, homeProbability: 1, terminal: true },
   ],
   turningPoints: [
-    { gameSecond: 600, changeHome: 0.2 },
-    { gameSecond: 3600, changeHome: -0.6 },
+    { seq: 0, gameSecond: 300, changeHome: 0.04 },
+    { seq: 1, gameSecond: 600, changeHome: 0.2 },
+    { seq: 2, gameSecond: 1800, changeHome: 0.3 },
+    { seq: 3, gameSecond: 2100, changeHome: -0.4 },
+    { seq: 4, gameSecond: 2400, changeHome: 0.5 },
+    { seq: 5, gameSecond: 3000, changeHome: -0.6 },
+    { seq: 6, gameSecond: 3600, changeHome: 0.7 },
   ],
 };
 
 test("spoiler horizon removes future values without rescaling visible points", () => {
   const shown = S.visible(story, 600);
   assert.deepEqual(shown.points.map((point) => point.gameSecond), [0, 600]);
-  assert.deepEqual(shown.turningPoints.map((point) => point.gameSecond), [600]);
+  assert.deepEqual(shown.turningPoints.map((point) => point.gameSecond), [300, 600]);
   const coordinates = S.chartCoordinates(shown.points, 3600);
   assert.deepEqual(coordinates, [
     { x: 0, y: 60 },
@@ -28,6 +33,11 @@ test("spoiler horizon removes future values without rescaling visible points", (
   ]);
   const later = S.visible(story, 1200);
   assert.deepEqual(S.chartCoordinates(later.points, 3600), coordinates);
+});
+
+test("turning points are ranked after the spoiler horizon is applied", () => {
+  assert.deepEqual(S.visible(story, 600).turningPoints.map((point) => point.seq), [0, 1]);
+  assert.deepEqual(S.visible(story, 3600).turningPoints.map((point) => point.seq), [2, 3, 4, 5, 6]);
 });
 
 test("overtime final stays hidden until its horizon is reached", () => {
