@@ -66,6 +66,9 @@ func (s *BarRangesSuite) TestIncrementBarsAndTotals() {
 
 // Item 0 owns bars 0-1 and succeeds; item 1 owns bar 2 and fails. Item 0's
 // handler resizes bar 0 before completion, so it completes at the new Total.
+// One item at a time: with both in flight, the test environment's activities
+// finish in either order, and item 1 failing first ends the pool before item
+// 0 is handled.
 func (s *BarRangesSuite) TestRunWorkerPoolBarsPerItemOnlyOnSuccess() {
 	report := threeBarReport()
 	ranges := []BarRange{{Start: 0, Count: 2}, {Start: 2, Count: 1}}
@@ -74,7 +77,7 @@ func (s *BarRangesSuite) TestRunWorkerPoolBarsPerItemOnlyOnSuccess() {
 		tracker, err := InitTracker(ctx, report)
 		s.Require().NoError(err)
 		return tracker.RunWorkerPool(ctx, PoolOptions{
-			Total: len(ranges), Concurrency: len(ranges),
+			Total: len(ranges), Concurrency: 1,
 			Progress:      BarsPerItem{Group: 0, Ranges: ranges},
 			OnlyOnSuccess: true,
 			Start: func(ctx workflow.Context, index int) workflow.Future {
