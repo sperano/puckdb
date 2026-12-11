@@ -71,8 +71,8 @@ func prepare(train []SeasonDataset, holdout SeasonDataset) ([]SeasonDataset, []o
 		if seen[season.Season] {
 			return nil, nil, nil, fmt.Errorf("duplicate training season %d", season.Season)
 		}
-		if len(season.Dataset.Rows) == 0 {
-			return nil, nil, nil, fmt.Errorf("%w: season %d has no candidate rows", ErrNoTrainingRows, season.Season)
+		if !slices.ContainsFunc(season.Dataset.Rows, func(row xgfeature.Row) bool { return row.Eligible }) {
+			return nil, nil, nil, fmt.Errorf("%w: season %d has no eligible rows", ErrNoTrainingRows, season.Season)
 		}
 		seen[season.Season] = true
 	}

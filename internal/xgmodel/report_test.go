@@ -36,3 +36,16 @@ func TestRenderMarkdownMarksUncomputedBootstrapIntervals(t *testing.T) {
 	require.Contains(t, output.String(), "(n/a)")
 	require.NotContains(t, output.String(), "(0.00000–0.00000)")
 }
+
+func TestRenderMarkdownIncludesBootstrapIntervals(t *testing.T) {
+	metric := Metric{
+		Model: modelFull, N: 10, Goals: 2,
+		Brier: 0.12345, BrierCI: Interval{Low: 0.1, High: 0.15}, BootstrapOK: 5,
+	}
+	var output bytes.Buffer
+	require.NoError(t, RenderMarkdown(&output, Report{
+		Config: DefaultConfig(), GameType: "regular_season",
+		Evaluations: []Evaluation{{HoldoutSeason: 20232024, Metrics: []Metric{metric}}},
+	}))
+	require.Contains(t, output.String(), "0.12345 (0.10000–0.15000)")
+}

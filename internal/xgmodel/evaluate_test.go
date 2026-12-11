@@ -59,12 +59,28 @@ func TestConfigRejectsZeroRidge(t *testing.T) {
 }
 
 func TestEvaluateRejectsEmptyTrainingSeason(t *testing.T) {
-	_, err := Evaluate([]SeasonDataset{
-		testDataset(20212022, 40),
-		testDataset(20222023, 0),
-	}, testDataset(20232024, 30), DefaultConfig())
-	require.ErrorIs(t, err, ErrNoTrainingRows)
-	require.ErrorContains(t, err, "season 20222023 has no candidate rows")
+	tests := map[string]SeasonDataset{
+		"empty":          testDataset(20222023, 0),
+		"all ineligible": ineligibleTestDataset(20222023, 2),
+	}
+	for name, season := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := Evaluate([]SeasonDataset{
+				testDataset(20212022, 40),
+				season,
+			}, testDataset(20232024, 30), DefaultConfig())
+			require.ErrorIs(t, err, ErrNoTrainingRows)
+			require.EqualError(t, err, "xg model has no eligible training rows: season 20222023 has no eligible rows")
+		})
+	}
+}
+
+func ineligibleTestDataset(season int32, rows int) SeasonDataset {
+	dataset := testDataset(season, rows)
+	for index := range dataset.Dataset.Rows {
+		dataset.Dataset.Rows[index].Eligible = false
+	}
+	return dataset
 }
 
 func TestEvaluateRejectsSingleClassAndScoresSparseTypes(t *testing.T) {
