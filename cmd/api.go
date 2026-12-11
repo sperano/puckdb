@@ -39,6 +39,7 @@ import (
 	"github.com/sperano/puckdb/internal/replayui"
 	"github.com/sperano/puckdb/internal/simreport"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/xgpublish"
 	"github.com/sperano/puckdb/internal/yahoolink"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -162,6 +163,7 @@ func cmdAPI() *cobra.Command {
 				ReplayFantasy: replayfantasy.NewService(yahoolink.NewPGStore(pool), replayfantasy.NewPGStore(pool), yahooLeagues),
 				Documentary:   documentaryview.NewService(yahoolink.NewPGStore(pool), documentaryview.NewPGStore(pool), yahooLeagues),
 				SimReports:    simreport.NewPGStore(pool),
+				XG:            xgpublish.NewPGStore(pool),
 			}
 
 			// Initialize Maurice AI chat

@@ -138,6 +138,40 @@ func fitModel(kind string, train []observation, seasons []SeasonDataset, ridge f
 	return model, nil
 }
 
+// FitEvent fits the production event model from complete, ordered seasons.
+// The caller chooses the scoring season; this function records the latest
+// training cutoff so a publisher can enforce that the model predates it.
+func FitEvent(train []SeasonDataset, ridge float64) (Model, error) {
+	if math.IsNaN(ridge) || math.IsInf(ridge, 0) || ridge <= 0 {
+		return Model{}, fmt.Errorf("%w: ridge must be positive and finite", ErrInvalidConfig)
+	}
+	ordered := slices.Clone(train)
+	slices.SortFunc(ordered, func(a, b SeasonDataset) int { return cmp.Compare(a.Season, b.Season) })
+	seen := make(map[int32]bool, len(ordered))
+	for _, season := range ordered {
+		if seen[season.Season] {
+			return Model{}, fmt.Errorf("duplicate training season %d", season.Season)
+		}
+		seen[season.Season] = true
+		if season.Dataset.Version != xgfeature.Version {
+			return Model{}, fmt.Errorf("%w: season %d has %q", ErrFeatureVersion, season.Season, season.Dataset.Version)
+		}
+		if season.Dataset.SourceHash == "" {
+			return Model{}, fmt.Errorf("season %d has no feature source hash", season.Season)
+		}
+		for _, row := range season.Dataset.Rows {
+			if row.Season != season.Season {
+				return Model{}, fmt.Errorf("season %d contains row from season %d", season.Season, row.Season)
+			}
+		}
+	}
+	rows := observations(ordered)
+	if len(rows) == 0 {
+		return Model{}, ErrNoTrainingRows
+	}
+	return fitModel(modelFull, rows, ordered, ridge)
+}
+
 func logisticIRLS(x [][]float64, rows []observation, ridge float64) ([]float64, error) {
 	p := len(x[0])
 	beta := make([]float64, p)
