@@ -66,15 +66,18 @@ func TestCheckBudgetCountsOnlyThisWeeksClaimsAgainstTheWeek(t *testing.T) {
 	cases := []struct {
 		name       string
 		seasonLeft int
+		weekLeft   int
 		claims     []planner.PendingClaim
 		want       []string
 	}{
-		{"post-week add with the weekly limit used up", 5, []planner.PendingClaim{afterWeek}, nil},
-		{"in-week add with the weekly limit used up", 5, []planner.PendingClaim{inWeek},
+		{"post-week add with the weekly limit used up", 5, 0, []planner.PendingClaim{afterWeek}, nil},
+		{"in-week add with the weekly limit used up", 5, 0, []planner.PendingClaim{inWeek},
 			[]string{"1 add(s), but the team has 0 left"}},
-		{"post-week adds beyond the season's limit", 1, []planner.PendingClaim{afterWeek, afterWeek},
+		{"post-week adds beyond the season's limit", 1, 0, []planner.PendingClaim{afterWeek, afterWeek},
 			[]string{"2 add(s) this season, but the team has 1 left"}},
-		{"post-week add within the season's limit", 1, []planner.PendingClaim{afterWeek}, nil},
+		{"post-week add within the season's limit", 1, 0, []planner.PendingClaim{afterWeek}, nil},
+		{"in-week and post-week adds beyond the season's limit", 1, 1, []planner.PendingClaim{inWeek, afterWeek},
+			[]string{"2 add(s) this season, but the team has 1 left"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,7 +85,7 @@ func TestCheckBudgetCountsOnlyThisWeeksClaimsAgainstTheWeek(t *testing.T) {
 			base := scenarioBase{report: &Report{WeekEnd: weekEnd}}
 			base.c.Acquisitions.Season = planner.Limit{Value: seasonLimit, Stated: true}
 			base.rem.weeks[0].SeasonAdds = seasonLimit - tc.seasonLeft + seasonAdds
-			base.rem.weeks[0].Budget = planner.AddBudget{Limited: true, Remaining: 0}
+			base.rem.weeks[0].Budget = planner.AddBudget{Limited: true, Remaining: tc.weekLeft}
 			var result ScenarioResult
 
 			base.checkBudget(tc.claims, &result)
@@ -100,6 +103,33 @@ func TestEvaluateAllStopsOnceTheContextEnds(t *testing.T) {
 
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, results)
+}
+
+// cancelAfterContext reports no error for its first live checks, then
+// context.Canceled.
+type cancelAfterContext struct {
+	context.Context
+	live int
+}
+
+func (c *cancelAfterContext) Err() error {
+	if c.live > 0 {
+		c.live--
+		return nil
+	}
+	return context.Canceled
+}
+
+func TestEvaluateAllStopsBetweenScenariosOnceTheContextEnds(t *testing.T) {
+	ctx := &cancelAfterContext{Context: context.Background(), live: 1}
+	notOnRoster := []LineupChange{{YahooPlayerID: 1}}
+	base := scenarioBase{report: &Report{}}
+
+	results, err := base.evaluateAll(ctx, []Scenario{{Name: "first", Bench: notOnRoster}, {Name: "second", Bench: notOnRoster}})
+
+	require.ErrorIs(t, err, context.Canceled, "the context ended after the first scenario")
+	assert.Nil(t, results)
+	assert.Zero(t, ctx.live, "checked before the first scenario, then before the second")
 }
 
 func TestUnhonoredExplainsEachLineupChangeTheDayCannotMake(t *testing.T) {

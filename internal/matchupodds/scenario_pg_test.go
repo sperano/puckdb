@@ -250,3 +250,43 @@ func TestStartValuesDoNotDependOnTheRequestSeedOrDraws(t *testing.T) {
 	assert.Equal(t, valuation, other, "the lineups are valued by the valuation forecast")
 	assert.NotEqual(t, odds, again, "the outcomes still follow the request's seed")
 }
+
+// cancellingSource cancels its context once the season is loaded: the
+// last database read before the forecast simulates.
+type cancellingSource struct {
+	ForecastSource
+	cancel context.CancelFunc
+}
+
+func (c cancellingSource) LoadSeason(ctx context.Context, season int) (forecast.SeasonData, error) {
+	data, err := c.ForecastSource.LoadSeason(ctx, season)
+	c.cancel()
+	return data, err
+}
+
+func TestScenariosStopBeforeSimulatingOnceTheContextEnds(t *testing.T) {
+	s := seedScenarios(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.Forecasts = cancellingSource{ForecastSource: s.Forecasts, cancel: cancel}
+	req := scenarioRequest()
+	req.Draws, req.Seed = ValuationDraws, ValuationSeed // the forecast runs once, so no check inside it
+
+	_, err := s.Scenarios(ctx, req)
+
+	require.ErrorIs(t, err, context.Canceled, "no scenario: only the check before the baseline simulation stops it")
+}
+
+func TestForecastStopsBeforeTheValuationForecastOnceTheContextEnds(t *testing.T) {
+	s := seedScenarios(t)
+	req := oddsRequest()
+	c, report, err := s.prepare(context.Background(), req)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.Forecasts = cancellingSource{ForecastSource: s.Forecasts, cancel: cancel}
+
+	_, _, err = s.load(ctx, c, req, &report, nil)
+
+	require.ErrorIs(t, err, context.Canceled, "the request's draws differ from the valuation's: a second forecast was due")
+}
