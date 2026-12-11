@@ -1236,3 +1236,33 @@ var ForecastEvalFlags = FlagGroup{
 		{FlagForecastOutput, "", DefaultForecastOutput, "Write the report to this file instead of standard output", false},
 	},
 }
+
+// Expected-goals evaluation flags (`xg eval`).
+const (
+	FlagXGFirstTrainingSeason = "xg-first-training-season"
+	FlagXGFirstHoldoutSeason  = "xg-first-holdout-season"
+	FlagXGLastHoldoutSeason   = "xg-last-holdout-season"
+	FlagXGGameType            = "xg-game-type"
+	FlagXGBootstrapSamples    = "xg-bootstrap-samples"
+	FlagXGSeed                = "xg-seed"
+	FlagXGRidge               = "xg-ridge"
+	FlagXGCalibrationBins     = "xg-calibration-bins"
+	FlagXGSparseThreshold     = "xg-sparse-threshold"
+	FlagXGOutput              = "xg-output"
+)
+
+// XGEvalFlags defines the flags of `xg eval`.
+var XGEvalFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagXGFirstTrainingSeason, "", DefaultXGFirstTrainingSeason, "First season start year included in training; required", false},
+		{FlagXGFirstHoldoutSeason, "", DefaultXGFirstHoldoutSeason, "First season start year held out; required", false},
+		{FlagXGLastHoldoutSeason, "", DefaultXGLastHoldoutSeason, "Last season start year held out (default: first holdout)", false},
+		{FlagXGGameType, "", DefaultXGGameType, "Game type: regular_season or playoffs", false},
+		{FlagXGBootstrapSamples, "", DefaultXGBootstrapSamples, "Game-cluster bootstrap samples", false},
+		{FlagXGSeed, "", DefaultXGSeed, "Bootstrap seed (non-negative)", false},
+		{FlagXGRidge, "", DefaultXGRidge, "Logistic-regression ridge penalty", false},
+		{FlagXGCalibrationBins, "", DefaultXGCalibrationBins, "Equal-width calibration bins", false},
+		{FlagXGSparseThreshold, "", DefaultXGSparseThreshold, "Rows below which a shot-type/strength cell is sparse", false},
+		{FlagXGOutput, "", DefaultXGOutput, "Write the report to this file instead of standard output", false},
+	},
+}

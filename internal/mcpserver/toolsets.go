@@ -78,6 +78,8 @@ type Options struct {
 	Similarity SimilarityExplorer
 	// Chemistry is the descriptive teammate-network explorer of the nhl toolset.
 	Chemistry ChemistryExplorer
+	// XG is the precomputed shot-map and quality read path.
+	XG XGReader
 	// NewsSources are the enabled news sources the news toolset's news
 	// coverage tool reports on; empty registers the tool with no sources,
 	// so it reports no rows.
@@ -110,6 +112,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetNHL) && o.Chemistry == nil {
 		return fmt.Errorf("the %s toolset needs a chemistry explorer", ToolsetNHL)
+	}
+	if o.HasToolset(ToolsetNHL) && o.XG == nil {
+		return fmt.Errorf("the %s toolset needs an xg reader", ToolsetNHL)
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Draft == nil {
 		return fmt.Errorf("the %s toolset needs a draft ranking service", ToolsetYahoo)

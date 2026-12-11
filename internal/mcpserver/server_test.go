@@ -20,6 +20,7 @@ import (
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/usagealert"
 	"github.com/sperano/puckdb/internal/usagechange"
+	"github.com/sperano/puckdb/internal/xgpublish"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -106,6 +107,8 @@ var expectedNHLTools = []string{
 	playerSimilarityToolName,
 	// Descriptive teammate chemistry network (1)
 	playerChemistryToolName,
+	xgShotMapToolName,
+	xgQualityToolName,
 }
 
 // expectedYahooTools lists every tool the yahoo toolset registers.
@@ -179,7 +182,7 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			names := registeredToolNames(t, Options{
 				Toolsets: tt.toolsets, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}, Trades: &fakeTradeComparer{}, MatchupScenarios: &fakeScenarioRunner{}, PlayerFeatures: capturingFeatureReader{},
-				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{}, Chemistry: capturingChemistryExplorer{},
+				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{}, Chemistry: capturingChemistryExplorer{}, XG: capturingXGReader{},
 			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
 		})
@@ -208,7 +211,7 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 
 	features, alerts, explorer, chemistryExplorer := capturingFeatureReader{}, capturingAlertReader{}, capturingSimilarityExplorer{}, capturingChemistryExplorer{}
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{
-		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer,
+		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer, XG: capturingXGReader{},
 	})
 	require.ErrorContains(t, err, "the yahoo toolset needs a draft ranking service")
 
@@ -235,6 +238,8 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	require.EqualError(t, err, "the nhl toolset needs a chemistry explorer")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer})
+	require.EqualError(t, err, "the nhl toolset needs an xg reader")
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer, XG: capturingXGReader{}})
 	require.NoError(t, err, "the nhl toolset alone needs no draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNews}})
@@ -346,6 +351,21 @@ func (e capturingSimilarityExplorer) Explore(_ context.Context, req similarity.R
 
 type capturingChemistryExplorer struct{ db *capturingDB }
 
+type capturingXGReader struct{ db *capturingDB }
+
+func (r capturingXGReader) ReadShots(_ context.Context, req xgpublish.ShotRequest) (xgpublish.ShotResult, error) {
+	if r.db != nil {
+		r.db.record("xg shots read", []any{req.Season, req.GameType, req.GameID, req.PlayerID, int32(req.Limit)})
+	}
+	return xgpublish.ShotResult{Metadata: xgpublish.Metadata{Season: req.Season, GameType: req.GameType}}, nil
+}
+func (r capturingXGReader) ReadQuality(_ context.Context, req xgpublish.QualityRequest) (xgpublish.QualityResult, error) {
+	if r.db != nil {
+		r.db.record("xg quality read", []any{req.Season, req.GameType, req.GameID, req.PlayerID, int32(req.Limit)})
+	}
+	return xgpublish.QualityResult{Metadata: xgpublish.Metadata{Season: req.Season, GameType: req.GameType}}, nil
+}
+
 func (e capturingChemistryExplorer) Explore(_ context.Context, req chemistry.Request) (chemistry.Result, error) {
 	if e.db != nil {
 		e.db.record("chemistry explore", []any{req.PlayerID, int32(req.Season), req.AsOf, int32(req.Limit)})
@@ -361,7 +381,7 @@ func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest
 // nhlTestServer registers the nhl toolset over db.
 func nhlTestServer(db *capturingDB) *server.MCPServer {
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db}, capturingChemistryExplorer{db: db})
+	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db}, capturingChemistryExplorer{db: db}, capturingXGReader{db: db})
 	return srv
 }
 

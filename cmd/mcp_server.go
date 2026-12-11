@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/puckdb/internal/similarity"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 	"github.com/sperano/puckdb/internal/usagealert"
+	"github.com/sperano/puckdb/internal/xgpublish"
 
 	mcpserversdk "github.com/mark3labs/mcp-go/server"
 	"github.com/spf13/cobra"
@@ -254,6 +255,7 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 	opts.UsageAlerts = usagealert.NewPGStore(pool)
 	opts.Similarity = &similarity.Service{Source: similarity.NewPGSource(pool)}
 	opts.Chemistry = &chemistry.Service{Source: chemistry.NewPGSource(pool)}
+	opts.XG = xgpublish.NewPGStore(pool)
 	if opts.HasToolset(mcpserver.ToolsetNews) {
 		sources, err := news.LoadSources(viper.GetString(config.FlagNewsSourcesFile))
 		if err != nil {
