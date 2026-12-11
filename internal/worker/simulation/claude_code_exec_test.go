@@ -41,7 +41,7 @@ func fakeClaude(t *testing.T, body string) (ExecClaudeCodeRunner, string) {
 	recordDir := filepath.Join(dir, "record")
 	require.NoError(t, os.Mkdir(recordDir, 0o700))
 	bin := filepath.Join(dir, "claude")
-	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\n"+body), 0o700))
+	writeExecutable(t, bin, "#!/bin/sh\n"+body)
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
 		"TMPDIR=" + recordDir,
@@ -49,6 +49,19 @@ func fakeClaude(t *testing.T, body string) (ExecClaudeCodeRunner, string) {
 		"PUCKDB_SECRET=db-password",
 	}
 	return ExecClaudeCodeRunner{Binary: bin, Environ: func() []string { return env }}, recordDir
+}
+
+// writeExecutable writes an executable file holding syscall.ForkLock for
+// reading, as the standard library does around creating a descriptor; a fork
+// (os/exec) holds it for writing. Otherwise a parallel test forking while the file
+// is still open for writing would leak the descriptor into its child, and
+// executing the file would then fail with ETXTBSY ("text file busy") until
+// that child execs (golang/go#22315).
+func writeExecutable(t *testing.T, path, content string) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o700))
 }
 
 // recordingScript records argv (one per line), cwd, its listing, stdin,
