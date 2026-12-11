@@ -2,6 +2,7 @@ package xgmodel
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -28,8 +29,8 @@ type observation struct {
 }
 
 func (c Config) validate() error {
-	if math.IsNaN(c.Ridge) || math.IsInf(c.Ridge, 0) || c.Ridge < 0 {
-		return fmt.Errorf("%w: ridge must be non-negative and finite", ErrInvalidConfig)
+	if math.IsNaN(c.Ridge) || math.IsInf(c.Ridge, 0) || c.Ridge <= 0 {
+		return fmt.Errorf("%w: ridge must be positive and finite", ErrInvalidConfig)
 	}
 	if c.CalibrationBins < 2 || c.CalibrationBins > 50 {
 		return fmt.Errorf("%w: calibration bins must be in [2, 50]", ErrInvalidConfig)
@@ -69,6 +70,9 @@ func prepare(train []SeasonDataset, holdout SeasonDataset) ([]SeasonDataset, []o
 		}
 		if seen[season.Season] {
 			return nil, nil, nil, fmt.Errorf("duplicate training season %d", season.Season)
+		}
+		if len(season.Dataset.Rows) == 0 {
+			return nil, nil, nil, fmt.Errorf("%w: season %d has no candidate rows", ErrNoTrainingRows, season.Season)
 		}
 		seen[season.Season] = true
 	}
@@ -266,7 +270,7 @@ func solve(matrix [][]float64, right []float64) ([]float64, error) {
 			}
 		}
 		if math.Abs(a[pivot][column]) < minPivot {
-			return nil, errorsNewSingular()
+			return nil, errors.New("singular information matrix")
 		}
 		a[column], a[pivot] = a[pivot], a[column]
 		for row := column + 1; row < n; row++ {
@@ -286,8 +290,6 @@ func solve(matrix [][]float64, right []float64) ([]float64, error) {
 	}
 	return result, nil
 }
-
-func errorsNewSingular() error { return fmt.Errorf("singular information matrix") }
 
 func (m Model) Predict(featureVersion string, row xgfeature.Row) (float64, error) {
 	if featureVersion != m.FeatureVersion {

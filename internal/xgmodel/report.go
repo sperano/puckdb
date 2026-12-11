@@ -51,14 +51,23 @@ func (p *reportPrinter) evaluation(e Evaluation) {
 	p.printf("\n| Model | N | Goals | Brier (95%% CI) | Log loss (95%% CI) | ROC AUC (95%% CI) | ECE | Bootstrap |\n")
 	p.printf("|---|---:|---:|---:|---:|---:|---:|---:|\n")
 	for _, metric := range e.Metrics {
-		p.printf("| %s | %d | %d | %.5f (%.5f–%.5f) | %.5f (%.5f–%.5f) | %.5f (%.5f–%.5f) | %.5f | %d ok, %d failed |\n",
-			metric.Model, metric.N, metric.Goals, metric.Brier, metric.BrierCI.Low, metric.BrierCI.High,
-			metric.LogLoss, metric.LogLossCI.Low, metric.LogLossCI.High, metric.AUC, metric.AUCCI.Low,
-			metric.AUCCI.High, metric.ECE, metric.BootstrapOK, metric.BootstrapFailed)
+		p.printf("| %s | %d | %d | %s | %s | %s | %.5f | %d ok, %d failed |\n",
+			metric.Model, metric.N, metric.Goals,
+			formatMetricInterval(metric.Brier, metric.BrierCI, metric),
+			formatMetricInterval(metric.LogLoss, metric.LogLossCI, metric),
+			formatMetricInterval(metric.AUC, metric.AUCCI, metric),
+			metric.ECE, metric.BootstrapOK, metric.BootstrapFailed)
 	}
 	p.coverageExclusions(e.HoldoutCoverage.Exclusions)
 	p.calibration(e.Calibration)
 	p.sparse(e.Sparse)
+}
+
+func formatMetricInterval(point float64, interval Interval, metric Metric) string {
+	if metric.BootstrapOK+metric.BootstrapFailed == 0 {
+		return fmt.Sprintf("%.5f (n/a)", point)
+	}
+	return fmt.Sprintf("%.5f (%.5f–%.5f)", point, interval.Low, interval.High)
 }
 
 func (p *reportPrinter) coverageExclusions(exclusions map[xgfeature.Exclusion]int) {

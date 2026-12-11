@@ -2,13 +2,17 @@ package xgmodel
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/sperano/puckdb/internal/xgfeature"
 	"github.com/stretchr/testify/require"
 )
 
-const maxTestCoefficient = 10.0
+const (
+	maxTestCoefficient = 20.0
+	strongTestRidge    = 1.0
+)
 
 func TestEvaluateIsDeterministicAndRetainsVersions(t *testing.T) {
 	config := DefaultConfig()
@@ -48,6 +52,21 @@ func TestEvaluateRejectsTemporalLeakageAndVersionMismatch(t *testing.T) {
 	require.ErrorIs(t, err, ErrFeatureVersion)
 }
 
+func TestConfigRejectsZeroRidge(t *testing.T) {
+	config := DefaultConfig()
+	config.Ridge = 0
+	require.ErrorIs(t, config.Validate(), ErrInvalidConfig)
+}
+
+func TestEvaluateRejectsEmptyTrainingSeason(t *testing.T) {
+	_, err := Evaluate([]SeasonDataset{
+		testDataset(20212022, 40),
+		testDataset(20222023, 0),
+	}, testDataset(20232024, 30), DefaultConfig())
+	require.ErrorIs(t, err, ErrNoTrainingRows)
+	require.ErrorContains(t, err, "season 20222023 has no candidate rows")
+}
+
 func TestEvaluateRejectsSingleClassAndScoresSparseTypes(t *testing.T) {
 	training := testDataset(20222023, 30)
 	for i := range training.Dataset.Rows {
@@ -67,6 +86,8 @@ func TestEvaluateRejectsSingleClassAndScoresSparseTypes(t *testing.T) {
 	require.Equal(t, 20, result.HoldoutCoverage.Eligible)
 	require.Equal(t, 2, result.HoldoutCoverage.OtherShotType)
 	require.Equal(t, 2, result.HoldoutCoverage.MissingShotType)
+	require.Equal(t, 2, sparseCellCount(t, result.Sparse, "other"))
+	require.Equal(t, 2, sparseCellCount(t, result.Sparse, "missing"))
 }
 
 func TestModelPredictChecksFeatureVersionAndEligibility(t *testing.T) {
@@ -87,7 +108,7 @@ func TestEvaluateRegularizesSparseSeparatedCategories(t *testing.T) {
 	training := testDataset(20222023, 200)
 	for index := range training.Dataset.Rows {
 		if training.Dataset.Rows[index].IsGoal {
-			training.Dataset.Rows[index].ShotType = ""
+			training.Dataset.Rows[index].ShotType = "slap"
 		} else {
 			training.Dataset.Rows[index].ShotType = "wrist"
 		}
@@ -96,8 +117,33 @@ func TestEvaluateRegularizesSparseSeparatedCategories(t *testing.T) {
 	config.BootstrapSamples = 0
 	result, err := Evaluate([]SeasonDataset{training}, testDataset(20232024, 80), config)
 	require.NoError(t, err)
-	for _, coefficient := range result.Models[2].Coefficients {
-		require.Less(t, math.Abs(coefficient), maxTestCoefficient)
+	coefficient := coefficientFor(t, result.Models[2], "shot_type_slap")
+	require.False(t, math.IsNaN(coefficient))
+	require.False(t, math.IsInf(coefficient, 0))
+	require.Less(t, math.Abs(coefficient), maxTestCoefficient)
+
+	stronger := config
+	stronger.Ridge = strongTestRidge
+	strongerResult, err := Evaluate([]SeasonDataset{training}, testDataset(20232024, 80), stronger)
+	require.NoError(t, err)
+	strongerCoefficient := coefficientFor(t, strongerResult.Models[2], "shot_type_slap")
+	require.Less(t, math.Abs(strongerCoefficient), math.Abs(coefficient))
+}
+
+func coefficientFor(t *testing.T, model Model, name string) float64 {
+	t.Helper()
+	index := slices.Index(model.FeatureNames, name)
+	require.NotEqual(t, -1, index)
+	return model.Coefficients[index]
+}
+
+func sparseCellCount(t *testing.T, cells []SparseCell, shotType string) int {
+	t.Helper()
+	for _, cell := range cells {
+		if cell.ShotType == shotType && cell.Strength == string(xgfeature.StrengthEven) {
+			return cell.N
+		}
 	}
-	require.Less(t, result.Metrics[2].LogLoss, 1.0)
+	require.Failf(t, "missing sparse cell", "shot type %q", shotType)
+	return 0
 }

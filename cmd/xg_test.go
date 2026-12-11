@@ -62,6 +62,7 @@ func TestXGEvalRequestRejectsInvalidFlags(t *testing.T) {
 		{"last before first", config.FlagXGLastHoldoutSeason, 2021, "--xg-last-holdout-season must not precede --xg-first-holdout-season"},
 		{"game type", config.FlagXGGameType, "all", `--xg-game-type must be regular_season or playoffs, got "all"`},
 		{"seed", config.FlagXGSeed, -1, "--xg-seed must not be negative, got -1"},
+		{"ridge", config.FlagXGRidge, 0.0, "invalid xg model configuration: ridge must be positive and finite"},
 		{"bootstrap", config.FlagXGBootstrapSamples, -1, "invalid xg model configuration: bootstrap samples must be in [0, 10000]"},
 		{"bins", config.FlagXGCalibrationBins, 1, "invalid xg model configuration: calibration bins must be in [2, 50]"},
 		{"sparse", config.FlagXGSparseThreshold, 0, "invalid xg model configuration: sparse threshold must be positive"},

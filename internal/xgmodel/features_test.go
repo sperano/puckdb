@@ -1,6 +1,7 @@
 package xgmodel
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,26 @@ func TestFeaturesGiveMissingAndUnknownShotTypesNeutralEncoding(t *testing.T) {
 	require.Equal(t, missingFeatures, otherFeatures)
 	for _, value := range missingFeatures[5 : 5+len(encodedShotTypes)] {
 		require.Zero(t, value)
+	}
+}
+
+func TestFeaturesEncodeKnownShotTypeAndUseWristAsReference(t *testing.T) {
+	slap := testRow(20222023, 1, false)
+	slap.ShotType = " Slap "
+	wrist := slap
+	wrist.ShotType = "wrist"
+
+	slapFeatures, err := features(slap, modelFull)
+	require.NoError(t, err)
+	wristFeatures, err := features(wrist, modelFull)
+	require.NoError(t, err)
+	shotTypeStart := slices.Index(fullFeatureNames(), "shot_type_backhand")
+	slapIndex := slices.Index(fullFeatureNames(), "shot_type_slap")
+	require.NotEqual(t, -1, shotTypeStart)
+	require.NotEqual(t, -1, slapIndex)
+	for index := shotTypeStart; index < shotTypeStart+len(encodedShotTypes); index++ {
+		require.Equal(t, boolFloat(index == slapIndex), slapFeatures[index])
+		require.Zero(t, wristFeatures[index])
 	}
 }
 

@@ -23,3 +23,16 @@ func TestRenderMarkdownNamesVersionsCoverageAndDataLimits(t *testing.T) {
 	require.Contains(t, report, "no screen or defender-position features")
 	require.False(t, strings.Contains(report, "screens caused"))
 }
+
+func TestRenderMarkdownMarksUncomputedBootstrapIntervals(t *testing.T) {
+	config := DefaultConfig()
+	config.BootstrapSamples = 0
+	evaluation, err := Evaluate([]SeasonDataset{testDataset(20222023, 40)}, testDataset(20232024, 20), config)
+	require.NoError(t, err)
+	var output bytes.Buffer
+	require.NoError(t, RenderMarkdown(&output, Report{
+		Config: config, GameType: "regular_season", Evaluations: []Evaluation{evaluation},
+	}))
+	require.Contains(t, output.String(), "(n/a)")
+	require.NotContains(t, output.String(), "(0.00000–0.00000)")
+}
