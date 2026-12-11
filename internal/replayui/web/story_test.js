@@ -40,6 +40,17 @@ test("turning points are ranked after the spoiler horizon is applied", () => {
   assert.deepEqual(S.visible(story, 3600).turningPoints.map((point) => point.seq), [2, 3, 4, 5, 6]);
 });
 
+test("equal-strength turning points prefer earlier sequences across the cutoff", () => {
+  const lastCandidateSeq = 5;
+  const turningPoints = [5, 4, 3, 2, 1, 0].map((seq) => ({
+    seq,
+    gameSecond: seq,
+    changeHome: seq % 2 ? -0.2 : 0.2,
+  }));
+  const shown = S.visible({ points: [], turningPoints }, lastCandidateSeq);
+  assert.deepEqual(shown.turningPoints.map((point) => point.seq), [0, 1, 2, 3, 4]);
+});
+
 test("overtime final stays hidden until its horizon is reached", () => {
   assert.equal(S.visible(story, 3899).points.some((point) => point.terminal), false);
   assert.equal(S.visible(story, 3900).points.some((point) => point.terminal), true);
