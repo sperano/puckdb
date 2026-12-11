@@ -1,0 +1,25 @@
+package xgmodel
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestRenderMarkdownNamesVersionsCoverageAndDataLimits(t *testing.T) {
+	config := DefaultConfig()
+	config.BootstrapSamples = 5
+	evaluation, err := Evaluate([]SeasonDataset{testDataset(20222023, 40)}, testDataset(20232024, 20), config)
+	require.NoError(t, err)
+	var output bytes.Buffer
+	err = RenderMarkdown(&output, Report{Config: config, GameType: "regular_season", Evaluations: []Evaluation{evaluation}})
+	require.NoError(t, err)
+	report := output.String()
+	for _, text := range []string{Version, "xgfeature-v1", "Training coverage", "ROC AUC", "game-cluster", "Sparse holdout situations"} {
+		require.Contains(t, report, text)
+	}
+	require.Contains(t, report, "no screen or defender-position features")
+	require.False(t, strings.Contains(report, "screens caused"))
+}

@@ -498,6 +498,21 @@ const (
 	DefaultForecastOutput          = ""
 )
 
+// Expected-goals evaluation defaults (`xg eval`). Seasons are start years;
+// the first training and holdout seasons are required.
+const (
+	DefaultXGFirstTrainingSeason = 0
+	DefaultXGFirstHoldoutSeason  = 0
+	DefaultXGLastHoldoutSeason   = 0
+	DefaultXGGameType            = "regular_season"
+	DefaultXGBootstrapSamples    = 500
+	DefaultXGSeed                = 1
+	DefaultXGRidge               = 0.0001
+	DefaultXGCalibrationBins     = 10
+	DefaultXGSparseThreshold     = 30
+	DefaultXGOutput              = ""
+)
+
 // Build version constants
 const (
 	BuildNumberNotAvailable = "n/a"
