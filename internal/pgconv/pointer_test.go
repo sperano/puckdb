@@ -4,8 +4,27 @@ import (
 	"math"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestInt4Ptr(t *testing.T) {
+	t.Parallel()
+
+	assert.Nil(t, Int4Ptr(pgtype.Int4{Int32: 42}))
+	for _, value := range []int32{math.MinInt32, 0, math.MaxInt32} {
+		assert.Equal(t, value, *Int4Ptr(pgtype.Int4{Int32: value, Valid: true}))
+	}
+}
+
+func TestInt8Ptr(t *testing.T) {
+	t.Parallel()
+
+	assert.Nil(t, Int8Ptr(pgtype.Int8{Int64: 42}))
+	for _, value := range []int64{math.MinInt64, 0, math.MaxInt64} {
+		assert.Equal(t, value, *Int8Ptr(pgtype.Int8{Int64: value, Valid: true}))
+	}
+}
 
 func TestPtrToInt2(t *testing.T) {
 	t.Parallel()
