@@ -34,50 +34,50 @@ func TestStartValuesOrderPlayersByWeightedPerGameContribution(t *testing.T) {
 			projection.StatShotsAgainst: 30, projection.StatSaves: 26, projection.StatGoalsAgainst: 4, projection.StatTOISeconds: 3600}),
 	}
 
-	values := startValues(rules, players)
+	values := StartValues(rules.Categories, players)
 
-	assert.Greater(t, values.of(1), values.of(2))
-	assert.Greater(t, values.of(2), values.of(3))
-	assert.Greater(t, values.of(5), values.of(6), "fewer goals against, better GAA and SV%")
+	assert.Greater(t, values.Of(1), values.Of(2))
+	assert.Greater(t, values.Of(2), values.Of(3))
+	assert.Greater(t, values.Of(5), values.Of(6), "fewer goals against, better GAA and SV%")
 	for id := int64(1); id <= 6; id++ {
-		assert.GreaterOrEqual(t, values.of(id), forecastFloor, "player %d", id)
+		assert.GreaterOrEqual(t, values.Of(id), forecastFloor, "player %d", id)
 	}
-	assert.Equal(t, forecastFloor, values.of(6), "the below-reference goalie is the lowest: shifted to the floor")
-	assert.Equal(t, unforecastValue, values.of(99), "a player the forecast lacks")
+	assert.Equal(t, forecastFloor, values.Of(6), "the below-reference goalie is the lowest: shifted to the floor")
+	assert.Equal(t, unforecastValue, values.Of(99), "a player the forecast lacks")
 	assert.Less(t, unforecastValue, forecastFloor)
 }
 
 func TestStartValuesWithoutSpreadGiveEveryoneTheFloor(t *testing.T) {
-	values := startValues(testRules(t), []forecast.PlayerForecast{
+	values := StartValues(testRules(t).Categories, []forecast.PlayerForecast{
 		forecastOf(1, projection.PlayerKindSkater, 1, map[projection.Stat]float64{projection.StatGoals: 1}),
 	})
-	assert.Equal(t, valueTable{1: forecastFloor}, values)
+	assert.Equal(t, ValueTable{1: forecastFloor}, values)
 }
 
 func TestStartValuesKeepPlayersWithoutContributionAtTheFloor(t *testing.T) {
 	skater := projection.PlayerKindSkater
-	values := startValues(testRules(t), []forecast.PlayerForecast{
+	values := StartValues(testRules(t).Categories, []forecast.PlayerForecast{
 		forecastOf(1, skater, 1, map[projection.Stat]float64{projection.StatGoals: 1}),
 		forecastOf(2, skater, 1, map[projection.Stat]float64{projection.StatGoals: 2}),
 		forecastOf(3, skater, 0, map[projection.Stat]float64{projection.StatGoals: 9}),
 	})
 
-	assert.Equal(t, forecastFloor, values.of(3), "no club games: no contribution, the lowest sum")
-	assert.Greater(t, values.of(1), forecastFloor)
-	assert.Greater(t, values.of(2), values.of(1))
+	assert.Equal(t, forecastFloor, values.Of(3), "no club games: no contribution, the lowest sum")
+	assert.Greater(t, values.Of(1), forecastFloor)
+	assert.Greater(t, values.Of(2), values.Of(1))
 }
 
 func TestStartValuesWeighCategoriesByTheirSpread(t *testing.T) {
 	skater := projection.PlayerKindSkater
 	// Goals spread widely, PIM barely: player 1's PIM edge outweighs
 	// player 2's goals edge only once each category is divided by its SD.
-	values := startValues(testRules(t), []forecast.PlayerForecast{
+	values := StartValues(testRules(t).Categories, []forecast.PlayerForecast{
 		forecastOf(1, skater, 1, map[projection.Stat]float64{projection.StatGoals: 1.0, projection.StatPenaltyMinutes: 0.2}),
 		forecastOf(2, skater, 1, map[projection.Stat]float64{projection.StatGoals: 1.2, projection.StatPenaltyMinutes: 0.1}),
 		forecastOf(3, skater, 1, map[projection.Stat]float64{projection.StatPenaltyMinutes: 0.15}),
 	})
 
-	assert.Greater(t, values.of(1), values.of(2))
+	assert.Greater(t, values.Of(1), values.Of(2))
 }
 
 func TestStartValuesCompareRatiosWithThePooledRate(t *testing.T) {
@@ -114,11 +114,11 @@ func TestStartValuesCompareRatiosWithThePooledRate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rules := Rules{Categories: []Category{categoryByID(t, all, tt.statID)}}
-			values := startValues(rules, tt.players)
+			values := StartValues(rules.Categories, tt.players)
 
-			assert.Greater(t, values.of(1), values.of(2))
-			assert.Greater(t, values.of(2), values.of(3))
-			assert.Equal(t, forecastFloor, values.of(3))
+			assert.Greater(t, values.Of(1), values.Of(2))
+			assert.Greater(t, values.Of(2), values.Of(3))
+			assert.Equal(t, forecastFloor, values.Of(3))
 		})
 	}
 }

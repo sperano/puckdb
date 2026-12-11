@@ -2,6 +2,7 @@ package matchupodds
 
 import (
 	"math"
+	"slices"
 
 	"github.com/sperano/puckdb/internal/forecast"
 	"github.com/sperano/puckdb/internal/projection"
@@ -75,21 +76,52 @@ func (t *Totals) Add(other Totals) {
 	}
 }
 
+// lineComponent is a component and the index of its statistic in a
+// forecast.Line.
+type lineComponent struct {
+	component Component
+	index     int
+}
+
+// skaterLines and goalieLines are each kind's components by Line index,
+// read once so that converting a line costs one array read per component.
+var (
+	skaterLines = lineComponents(skaterComponents)
+	goalieLines = lineComponents(goalieComponents)
+)
+
+func lineComponents(components map[projection.Stat]Component) []lineComponent {
+	out := make([]lineComponent, 0, len(components))
+	for stat, c := range components {
+		var probe forecast.Line
+		if !probe.Set(stat, 1) {
+			continue
+		}
+		out = append(out, lineComponent{component: c, index: slices.Index(probe[:], 1)})
+	}
+	slices.SortFunc(out, func(a, b lineComponent) int { return int(a.component) - int(b.component) })
+	return out
+}
+
 // TotalsOf converts one player's forecast line into team components: a
 // skater's line counts only skater statistics, a goalie's only goalie ones
 // (his games played are appearances, his time on ice the GAA denominator).
 func TotalsOf(kind projection.PlayerKind, line forecast.Line) Totals {
 	var t Totals
-	components := skaterComponents
-	if kind == projection.PlayerKindGoalie {
-		components = goalieComponents
-	}
-	for stat, c := range components {
-		if v, ok := line.Value(stat); ok {
-			t[c] = int64(v)
-		}
-	}
+	t.AddLine(kind, line)
 	return t
+}
+
+// AddLine accumulates one player's forecast line into t, as TotalsOf
+// converts it.
+func (t *Totals) AddLine(kind projection.PlayerKind, line forecast.Line) {
+	components := skaterLines
+	if kind == projection.PlayerKindGoalie {
+		components = goalieLines
+	}
+	for _, c := range components {
+		t[c.component] += int64(line[c.index])
+	}
 }
 
 // Value is a category's value for one team, and false for a ratio without
@@ -111,8 +143,8 @@ func (c Category) Value(t Totals) (float64, bool) {
 	return float64(t[component]), true
 }
 
-// displayed rounds a value to the category's compared precision.
-func (c Category) displayed(v float64) float64 {
+// Displayed rounds a value to the category's compared precision.
+func (c Category) Displayed(v float64) float64 {
 	scale := math.Pow(10, float64(c.Decimals))
 	return math.Round(v*scale) / scale
 }

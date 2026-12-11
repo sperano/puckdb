@@ -49,7 +49,7 @@ func Compare(rules Rules, c Category, totals [2]Totals) Result {
 	case !bOK:
 		return Win
 	}
-	a, b = c.displayed(a), c.displayed(b)
+	a, b = c.Displayed(a), c.Displayed(b)
 	if c.Direction == draft.LowerIsBetter {
 		a, b = -a, -b
 	}

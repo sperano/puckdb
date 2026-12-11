@@ -40,7 +40,7 @@ type rosterPlayer struct {
 type remaining struct {
 	weeks     [2]planner.TeamWeek
 	players   map[int]rosterPlayer
-	values    valueTable
+	values    ValueTable
 	forecasts map[int64]forecast.PlayerForecast
 }
 
@@ -110,7 +110,7 @@ func (s Service) loadRemaining(ctx context.Context, c planner.Constraints, req R
 	}
 	in.Games = games.Players
 	report.Forecast = result.Coverage
-	rem.values = startValues(report.Rules, result.Players)
+	rem.values = StartValues(report.Rules.Categories, result.Players)
 	rem.forecasts = forecastsByID(result.Players)
 	for t, week := range rem.weeks {
 		lineups := dailyLineups(c, week.Input, rem.value(nil))
@@ -125,7 +125,7 @@ func (s Service) loadRemaining(ctx context.Context, c planner.Constraints, req R
 // replace it.
 func (rem remaining) value(override func(yahooID int, value float64) float64) func(int) float64 {
 	return func(yahooID int) float64 {
-		v := rem.values.of(rem.players[yahooID].nhlID)
+		v := rem.values.Of(rem.players[yahooID].nhlID)
 		if override != nil {
 			return override(yahooID, v)
 		}

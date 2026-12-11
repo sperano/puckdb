@@ -18,17 +18,19 @@ const (
 	unforecastValue = forecastFloor / 2
 )
 
-// valueTable is each forecast player's start value by NHL ID.
-type valueTable map[int64]float64
+// ValueTable is each forecast player's start value by NHL ID.
+type ValueTable map[int64]float64
 
-func (v valueTable) of(nhlID int64) float64 {
+// Of is a player's start value; a player the forecast lacks is worth
+// unforecastValue, below every forecast player.
+func (v ValueTable) Of(nhlID int64) float64 {
 	if value, ok := v[nhlID]; ok {
 		return value
 	}
 	return unforecastValue
 }
 
-// startValues values a start of each forecast player: his expected
+// StartValues values a start of each forecast player: his expected
 // per-club-game contribution to each category (window mean over his club's
 // games), each category weighted by 1/SD of that contribution over the
 // forecast players of its kind and signed by its direction, ratio
@@ -37,13 +39,13 @@ func (v valueTable) of(nhlID int64) float64 {
 // spread, contributes nothing (a sum of zero). The sums are shifted so the
 // lowest is forecastFloor: the matroid greedy lineup depends only on the
 // order of the values.
-func startValues(rules Rules, players []forecast.PlayerForecast) valueTable {
+func StartValues(categories []Category, players []forecast.PlayerForecast) ValueTable {
 	refs := poolReferences(players)
 	raw := make(map[int64]float64, len(players))
 	for _, p := range players {
 		raw[p.PlayerID] = 0
 	}
-	for _, c := range rules.Categories {
+	for _, c := range categories {
 		contributions := map[int64]float64{}
 		var values []float64
 		for _, p := range players {
@@ -66,7 +68,7 @@ func startValues(rules Rules, players []forecast.PlayerForecast) valueTable {
 	for _, v := range raw {
 		lowest = min(lowest, v)
 	}
-	table := make(valueTable, len(players))
+	table := make(ValueTable, len(players))
 	for id, v := range raw {
 		table[id] = v - lowest + forecastFloor
 	}

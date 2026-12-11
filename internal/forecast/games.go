@@ -29,12 +29,12 @@ func (p PlayerGameDraws) Game(id int64) ([]Line, bool) {
 }
 
 // keep allocates the per-game draws of the listed players the plan
-// forecasts; nil keep keeps none.
-func (a *dateAccumulator) keep(cfg Config, plan *drawPlan, keep []int64) GameDraws {
+// forecasts, draws draws of them from draw a.first on; nil keep keeps none.
+func (a *dateAccumulator) keep(draws int, plan *drawPlan, keep []int64) GameDraws {
 	if keep == nil {
 		return GameDraws{}
 	}
-	result := GameDraws{Draws: cfg.Draws, Players: make(map[int64]PlayerGameDraws, len(keep))}
+	result := GameDraws{Draws: draws, Players: make(map[int64]PlayerGameDraws, len(keep))}
 	a.kept = make(map[int][][]Line, len(keep))
 	for i, p := range plan.players {
 		if !slices.Contains(keep, p.id) {
@@ -43,7 +43,7 @@ func (a *dateAccumulator) keep(cfg Config, plan *drawPlan, keep []int64) GameDra
 		games := PlayerGameDraws{GameIDs: make([]int64, len(plan.sides[i])), Lines: make([][]Line, len(plan.sides[i]))}
 		for k, sd := range plan.sides[i] {
 			games.GameIDs[k] = plan.games[sd.game].ID
-			games.Lines[k] = make([]Line, cfg.Draws)
+			games.Lines[k] = make([]Line, draws)
 		}
 		a.kept[i] = games.Lines
 		result.Players[p.id] = games

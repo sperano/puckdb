@@ -65,3 +65,16 @@ func TestRulesForKeepsAnUnstatedGoalieMinimumAsAnIssue(t *testing.T) {
 	assert.False(t, rules.MinGoalieGames.Stated)
 	assert.Contains(t, rules.Issues, planner.RuleIssue{Rule: planner.RuleMinGoalieGames, Kind: planner.IssueMissing, Detail: "not stated"})
 }
+
+func TestCategoriesOfListsTheStatsItCannotCount(t *testing.T) {
+	const unknownStat = 999
+	categories, unknown := CategoriesOf([]draft.ScoringStat{
+		{StatID: statGoals, Abbr: "G", Direction: draft.HigherIsBetter},
+		{StatID: unknownStat, Abbr: "XX", Direction: draft.HigherIsBetter},
+	})
+
+	assert.Equal(t, []Category{
+		{StatID: statGoals, Abbr: "G", Kind: projection.PlayerKindSkater, Stat: projection.StatGoals, Direction: draft.HigherIsBetter},
+	}, categories)
+	assert.Equal(t, []string{"stat 999 (XX)"}, unknown)
+}

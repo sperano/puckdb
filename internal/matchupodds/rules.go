@@ -106,19 +106,27 @@ func RulesFor(c planner.Constraints) (Rules, error) {
 		}
 	}
 	var unknown []string
-	for _, stat := range c.Scoring.Stats {
+	if rules.Categories, unknown = CategoriesOf(c.Scoring.Stats); len(unknown) > 0 {
+		return Rules{}, fmt.Errorf("season %d league %s: %w: no forecast for %s",
+			c.Season, c.LeagueKey, planner.ErrUnsupportedLeague, strings.Join(unknown, ", "))
+	}
+	return rules, nil
+}
+
+// CategoriesOf reads the scoring stats a simulation can count, and lists
+// the others ("stat <id> (<abbr>)").
+func CategoriesOf(stats []draft.ScoringStat) ([]Category, []string) {
+	var categories []Category
+	var unknown []string
+	for _, stat := range stats {
 		category, ok := categoryOf(stat)
 		if !ok {
 			unknown = append(unknown, fmt.Sprintf("stat %d (%s)", stat.StatID, stat.Abbr))
 			continue
 		}
-		rules.Categories = append(rules.Categories, category)
+		categories = append(categories, category)
 	}
-	if len(unknown) > 0 {
-		return Rules{}, fmt.Errorf("season %d league %s: %w: no forecast for %s",
-			c.Season, c.LeagueKey, planner.ErrUnsupportedLeague, strings.Join(unknown, ", "))
-	}
-	return rules, nil
+	return categories, unknown
 }
 
 func categoryOf(stat draft.ScoringStat) (Category, bool) {

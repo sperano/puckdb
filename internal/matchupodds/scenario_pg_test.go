@@ -231,7 +231,7 @@ func sortedLineups(lineups []Lineup) []Lineup {
 
 func TestStartValuesDoNotDependOnTheRequestSeedOrDraws(t *testing.T) {
 	s := seedScenarios(t)
-	values := func(draws int, seed uint64) (valueTable, Odds) {
+	values := func(draws int, seed uint64) (ValueTable, Odds) {
 		req := oddsRequest()
 		req.Draws, req.Seed = draws, seed
 		c, report, err := s.prepare(context.Background(), req)

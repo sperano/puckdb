@@ -1220,6 +1220,45 @@ var MatchupOddsFlags = FlagGroup{
 	},
 }
 
+// Roto odds flag names (`forecast roto`, `forecast roto-backtest`).
+const (
+	FlagRotoSeason   = "roto-season"
+	FlagRotoLeague   = "roto-league"
+	FlagRotoMaxGames = "roto-max-games"
+	FlagRotoDraws    = "roto-draws"
+	FlagRotoSeed     = "roto-seed"
+	FlagRotoOutput   = "roto-output"
+	FlagRotoNow      = "roto-now"
+	FlagRotoCutoffs  = "roto-cutoffs"
+)
+
+// RotoOddsFlags defines the flags `forecast roto` and `forecast
+// roto-backtest` share.
+var RotoOddsFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagRotoSeason, "", DefaultRotoSeason, "Season start year of the league (default: the current season, July rollover)", false},
+		{FlagRotoLeague, "", DefaultRotoLeague, "Numeric Yahoo league ID of a rotisserie league; required", false},
+		{FlagRotoMaxGames, "", DefaultRotoMaxGames, "Maximum games played per starting slot, replacing the league's (0: no limit; -1: the league's max_games_played setting, none when unstated)", false},
+		{FlagRotoDraws, "", DefaultRotoDraws, "Monte Carlo draws", false},
+		{FlagRotoSeed, "", DefaultRotoSeed, "Seed of the draws (non-negative)", false},
+		{FlagRotoOutput, "", DefaultRotoOutput, "Write the report to this file instead of standard output", false},
+	},
+}
+
+// RotoClockFlags defines the clock flag of `forecast roto`.
+var RotoClockFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagRotoNow, "", DefaultRotoNow, "Clock, RFC 3339 (default: now)", false},
+	},
+}
+
+// RotoBacktestFlags defines the cutoff flag of `forecast roto-backtest`.
+var RotoBacktestFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagRotoCutoffs, "", DefaultRotoCutoffs, "Comma-separated fantasy days (YYYY-MM-DD) to forecast at, each at 16:00 UTC (08:00 Pacific standard time, 09:00 daylight); required", false},
+	},
+}
+
 // ForecastEvalFlags defines the flags of `forecast eval`.
 var ForecastEvalFlags = FlagGroup{
 	Flags: []FlagDef{

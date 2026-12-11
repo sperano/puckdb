@@ -529,6 +529,20 @@ const (
 	DefaultOddsOutput    = ""
 )
 
+// Roto odds defaults (`forecast roto`, `forecast roto-backtest`): no league
+// (required), the current season and clock, the league's games limit, 1000
+// draws, seed 1, standard output, no cutoff (required by the backtest).
+const (
+	DefaultRotoSeason   = 0
+	DefaultRotoLeague   = 0
+	DefaultRotoMaxGames = -1
+	DefaultRotoDraws    = 1000
+	DefaultRotoSeed     = 1
+	DefaultRotoOutput   = ""
+	DefaultRotoNow      = ""
+	DefaultRotoCutoffs  = ""
+)
+
 // Build version constants
 const (
 	BuildNumberNotAvailable = "n/a"
