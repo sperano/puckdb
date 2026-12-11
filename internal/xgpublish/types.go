@@ -19,6 +19,7 @@ const (
 var (
 	ErrTemporalLeakage = errors.New("xg publication model does not predate scoring season")
 	ErrInvalidLimit    = errors.New("xg publication limit is out of bounds")
+	ErrNotPublished    = errors.New("xg publication is not available")
 )
 
 type Coverage struct {
@@ -94,8 +95,9 @@ type QualityRequest struct {
 	Limit            int
 }
 type ShotResult struct {
-	Metadata Metadata
-	Shots    []Shot
+	Metadata  Metadata
+	Shots     []Shot
+	Truncated bool
 }
 type QualityResult struct {
 	Metadata Metadata

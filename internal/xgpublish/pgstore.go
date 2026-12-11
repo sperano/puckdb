@@ -3,6 +3,7 @@ package xgpublish
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,8 @@ import (
 )
 
 type PGStore struct{ pool *pgxpool.Pool }
+
+var readSnapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
@@ -95,15 +98,28 @@ func (s *PGStore) ReadShots(ctx context.Context, req ShotRequest) (ShotResult, e
 	if req.Limit <= 0 || req.Limit > MaxReadShots {
 		return ShotResult{}, ErrInvalidLimit
 	}
-	meta, err := s.metadata(ctx, req.Season, req.GameType)
+	var result ShotResult
+	err := pgx.BeginTxFunc(ctx, s.pool, readSnapshot, func(tx pgx.Tx) error {
+		var err error
+		result, err = readShots(ctx, tx, req)
+		return err
+	})
 	if err != nil {
 		return ShotResult{}, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT game_id,event_id,game_date::text,period,clock,team_id,shooter_id,goalie_id,
+	return result, nil
+}
+
+func readShots(ctx context.Context, tx pgx.Tx, req ShotRequest) (ShotResult, error) {
+	meta, err := metadata(ctx, tx, req.Season, req.GameType)
+	if err != nil {
+		return ShotResult{}, err
+	}
+	rows, err := tx.Query(ctx, `SELECT game_id,event_id,game_date::text,period,clock,team_id,shooter_id,goalie_id,
         shot_type,x,y,goal,empty_net,expected_goal,exclusions FROM xg_shots
         WHERE publication_id=$1 AND ($2::bigint=0 OR game_id=$2)
           AND ($3::bigint=0 OR shooter_id=$3 OR goalie_id=$3)
-        ORDER BY game_id,event_id LIMIT $4`, meta.ID, req.GameID, req.PlayerID, req.Limit)
+		ORDER BY game_id,event_id LIMIT $4`, meta.ID, req.GameID, req.PlayerID, req.Limit+1)
 	if err != nil {
 		return ShotResult{}, err
 	}
@@ -125,18 +141,38 @@ func (s *PGStore) ReadShots(ctx context.Context, req ShotRequest) (ShotResult, e
 		}
 		result.Shots = append(result.Shots, shot)
 	}
-	return result, rows.Err()
+	if err = rows.Err(); err != nil {
+		return ShotResult{}, err
+	}
+	if len(result.Shots) > req.Limit {
+		result.Shots = result.Shots[:req.Limit]
+		result.Truncated = true
+	}
+	return result, nil
 }
 
 func (s *PGStore) ReadQuality(ctx context.Context, req QualityRequest) (QualityResult, error) {
 	if req.Limit <= 0 || req.Limit > MaxReadPlayers {
 		return QualityResult{}, ErrInvalidLimit
 	}
-	meta, err := s.metadata(ctx, req.Season, req.GameType)
+	var result QualityResult
+	err := pgx.BeginTxFunc(ctx, s.pool, readSnapshot, func(tx pgx.Tx) error {
+		var err error
+		result, err = readQuality(ctx, tx, req)
+		return err
+	})
 	if err != nil {
 		return QualityResult{}, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT game_id,player_id,team_id,role,attempts,goals,expected_goals,goals_above_expected
+	return result, nil
+}
+
+func readQuality(ctx context.Context, tx pgx.Tx, req QualityRequest) (QualityResult, error) {
+	meta, err := metadata(ctx, tx, req.Season, req.GameType)
+	if err != nil {
+		return QualityResult{}, err
+	}
+	rows, err := tx.Query(ctx, `SELECT game_id,player_id,team_id,role,attempts,goals,expected_goals,goals_above_expected
         FROM xg_quality WHERE publication_id=$1 AND ($2::bigint=0 OR game_id=$2)
           AND ($3::bigint=0 OR player_id=$3) AND ($3::bigint<>0 OR scope='game')
         ORDER BY game_id,role,player_id NULLS FIRST LIMIT $4`, meta.ID, req.GameID, req.PlayerID, req.Limit)
@@ -155,13 +191,20 @@ func (s *PGStore) ReadQuality(ctx context.Context, req QualityRequest) (QualityR
 	return result, rows.Err()
 }
 
-func (s *PGStore) metadata(ctx context.Context, season int32, gameType string) (Metadata, error) {
+type rowQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func metadata(ctx context.Context, q rowQuerier, season int32, gameType string) (Metadata, error) {
 	var m Metadata
 	var coverage []byte
-	err := s.pool.QueryRow(ctx, `SELECT id,season,game_type,calculation_version,feature_version,feature_hash,
+	err := q.QueryRow(ctx, `SELECT id,season,game_type,calculation_version,feature_version,feature_hash,
         model_version,model_hash,COALESCE(training_cutoff::text,''),COALESCE(source_max_game_date::text,''),coverage,built_at
         FROM xg_publications WHERE season=$1 AND game_type=$2`, season, gameType).Scan(&m.ID, &m.Season, &m.GameType,
 		&m.Version, &m.FeatureVersion, &m.FeatureHash, &m.ModelVersion, &m.ModelHash, &m.TrainingCutoff, &m.SourceMaxGameDate, &coverage, &m.BuiltAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Metadata{}, fmt.Errorf("%w: season %d, game type %s", ErrNotPublished, season, gameType)
+	}
 	if err != nil {
 		return Metadata{}, err
 	}

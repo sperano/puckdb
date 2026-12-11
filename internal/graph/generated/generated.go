@@ -1744,8 +1744,9 @@ type ComplexityRoot struct {
 	}
 
 	XGShotMap struct {
-		Metadata func(childComplexity int) int
-		Shots    func(childComplexity int) int
+		Metadata  func(childComplexity int) int
+		Shots     func(childComplexity int) int
+		Truncated func(childComplexity int) int
 	}
 
 	YahooTokenStatus struct {
@@ -10084,6 +10085,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.XGShotMap.Shots(childComplexity), true
+	case "XGShotMap.truncated":
+		if e.ComplexityRoot.XGShotMap.Truncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShotMap.Truncated(childComplexity), true
 
 	case "YahooTokenStatus.loginURL":
 		if e.ComplexityRoot.YahooTokenStatus.LoginURL == nil {
@@ -13183,7 +13190,7 @@ type XGShot {
   expectedGoal: Float
   exclusions: [String!]!
 }
-type XGShotMap { metadata: XGMetadata!, shots: [XGShot!]! }
+type XGShotMap { metadata: XGMetadata!, shots: [XGShot!]!, truncated: Boolean! }
 type XGQuality {
   gameId: Int64!
   playerId: Int64
@@ -16301,6 +16308,8 @@ func (ec *executionContext) childFields_XGShotMap(ctx context.Context, field gra
 		return ec.fieldContext_XGShotMap_metadata(ctx, field)
 	case "shots":
 		return ec.fieldContext_XGShotMap_shots(ctx, field)
+	case "truncated":
+		return ec.fieldContext_XGShotMap_truncated(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type XGShotMap", field.Name)
 }
@@ -51028,6 +51037,29 @@ func (ec *executionContext) fieldContext_XGShotMap_shots(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _XGShotMap_truncated(ctx context.Context, field graphql.CollectedField, obj *model.XGShotMap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShotMap_truncated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Truncated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShotMap_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShotMap", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _YahooTokenStatus_valid(ctx context.Context, field graphql.CollectedField, obj *model.YahooTokenStatus) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -64887,6 +64919,11 @@ func (ec *executionContext) _XGShotMap(ctx context.Context, sel ast.SelectionSet
 			}
 		case "shots":
 			out.Values[i] = ec._XGShotMap_shots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "truncated":
+			out.Values[i] = ec._XGShotMap_truncated(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

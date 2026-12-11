@@ -40,7 +40,7 @@ type XGShot {
   expectedGoal: Float
   exclusions: [String!]!
 }
-type XGShotMap { metadata: XGMetadata!, shots: [XGShot!]! }
+type XGShotMap { metadata: XGMetadata!, shots: [XGShot!]!, truncated: Boolean! }
 type XGQuality {
   gameId: Int64!
   playerId: Int64

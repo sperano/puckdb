@@ -1977,8 +1977,9 @@ type XGShot struct {
 }
 
 type XGShotMap struct {
-	Metadata *XGMetadata `json:"metadata"`
-	Shots    []*XGShot   `json:"shots"`
+	Metadata  *XGMetadata `json:"metadata"`
+	Shots     []*XGShot   `json:"shots"`
+	Truncated bool        `json:"truncated"`
 }
 
 type YahooTokenStatus struct {
