@@ -90,7 +90,7 @@ func yahooMatchupScenariosTool(q yahooQueries, guard leagueGuard, runner Matchup
 // scenarioSchema is the JSON schema of one scenario object.
 func scenarioSchema() map[string]any {
 	ids := map[string]any{"type": "integer", "minimum": minimumPositiveInteger}
-	dates := map[string]any{"type": "array", "maxItems": planner.MaxWindowDays,
+	dates := map[string]any{"type": "array", "minItems": 1, "maxItems": planner.MaxWindowDays,
 		"items":       map[string]any{"type": "string", "format": "date"},
 		"description": "Days (YYYY-MM-DD) left in the week; omit for every day left"}
 	lineup := func(description string) map[string]any {
@@ -121,7 +121,7 @@ func matchupScenariosResult(ctx context.Context, q yahooQueries, runner MatchupS
 		return unknownLeagueResult(leagueID), nil
 	}
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return scenarioErrorResult(err, leagueID), nil
 	}
 	request, errResult := matchupScenarioRequestOf(req, league)
 	if errResult != nil {
@@ -346,6 +346,9 @@ func lineupChangeOf(path string, raw any) (matchupodds.LineupChange, *mcp.CallTo
 	items, isArray := dates.([]any)
 	if !isArray {
 		return change, mcp.NewToolResultError(fmt.Sprintf("invalid %s.dates %s: want an array of dates", path, formatRaw(dates)))
+	}
+	if len(items) == 0 {
+		return change, mcp.NewToolResultError(fmt.Sprintf("%s.dates is empty; omit it for every day left", path))
 	}
 	if len(items) > planner.MaxWindowDays {
 		return change, mcp.NewToolResultError(fmt.Sprintf("%s.dates lists %d dates; at most %d", path, len(items), planner.MaxWindowDays))

@@ -47,6 +47,9 @@ func (s Service) Scenarios(ctx context.Context, req ScenarioRequest) (ScenarioRe
 			report.Players[p.YahooPlayerID] = p.Name
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return ScenarioReport{}, err
+	}
 	odds, draws, err := simulate(in, true)
 	if err != nil {
 		return ScenarioReport{}, err
@@ -56,14 +59,28 @@ func (s Service) Scenarios(ctx context.Context, req ScenarioRequest) (ScenarioRe
 	out := ScenarioReport{Report: report,
 		PointsStdErr: meanStdErr(len(draws.overall), func(d int) float64 { return points(draws.overall[d]) })}
 	base := scenarioBase{c: c, rem: rem, in: in, draws: draws, report: &out.Report, pool: pool, now: req.Now}
-	for _, scenario := range req.Scenarios {
-		result, err := base.evaluate(scenario)
-		if err != nil {
-			return ScenarioReport{}, err
-		}
-		out.Scenarios = append(out.Scenarios, result)
+	if out.Scenarios, err = base.evaluateAll(ctx, req.Scenarios); err != nil {
+		return ScenarioReport{}, err
 	}
 	return out, nil
+}
+
+// evaluateAll plays each scenario in turn, stopping before the next one
+// once ctx ends: a caller that went away frees its Limited slot after the
+// simulation under way, not after every scenario.
+func (b scenarioBase) evaluateAll(ctx context.Context, scenarios []Scenario) ([]ScenarioResult, error) {
+	var results []ScenarioResult
+	for _, scenario := range scenarios {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		result, err := b.evaluate(scenario)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, result)
+	}
+	return results, nil
 }
 
 // loadPickups reads the players the scenarios add among the league's pool

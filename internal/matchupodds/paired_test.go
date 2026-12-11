@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPairedChangeIsTheMeanDifferenceAndItsStandardError(t *testing.T) {
@@ -95,10 +96,38 @@ func TestSimulateRecordsTheResultsItCounts(t *testing.T) {
 	}
 	assert.Len(t, draws.overall, in.Draws)
 	assert.Equal(t, odds.Win, float64(wins)/float64(in.Draws))
+	assert.Len(t, draws.won, in.Draws)
+	assert.Len(t, draws.lost, in.Draws)
+	assert.InDelta(t, odds.ExpectedWon, mean(draws.won), floatTolerance, "won counts are Teams[0]'s categories won")
+	assert.InDelta(t, odds.ExpectedLost, mean(draws.lost), floatTolerance, "lost counts are Teams[0]'s categories lost")
 	for c := range in.Rules.Categories {
-		assert.Len(t, draws.categories[c], in.Draws)
+		require.Len(t, draws.categories[c], in.Draws)
+		assert.InDelta(t, odds.Categories[c].Win, share(draws.categories[c], Win), floatTolerance, "category %d wins", c)
+		assert.InDelta(t, odds.Categories[c].Loss, share(draws.categories[c], Loss), floatTolerance, "category %d losses", c)
 	}
 	_, none, err := simulate(in, false)
 	assert.NoError(t, err)
 	assert.Nil(t, none)
+}
+
+// floatTolerance absorbs summation-order differences between the
+// accumulator's probabilities and the recorded draws.
+const floatTolerance = 1e-12
+
+func mean(values []int) float64 {
+	sum := 0
+	for _, v := range values {
+		sum += v
+	}
+	return float64(sum) / float64(len(values))
+}
+
+func share(results []Result, want Result) float64 {
+	n := 0
+	for _, r := range results {
+		if r == want {
+			n++
+		}
+	}
+	return float64(n) / float64(len(results))
 }

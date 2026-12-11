@@ -52,10 +52,6 @@ Moves:
 
 Goalie appearances of Home: 1.0 expected (baseline 1.0), below the minimum in 100.0% of draws (baseline 100.0%).
 
-Notes:
-
-- Home Skater stays in the lineup on 2026-12-09: locked in a starting seat by a game already started
-
 Lineups of Home:
 
 - 2026-12-09: Yahoo player 8009
@@ -84,7 +80,7 @@ Not simulated:
 
 - every scenario plays the baseline's draws: a change is the moves' effect on the same simulated games, not different luck
 - ± is the Monte Carlo standard error of the paired change; a change within 2 of them is marked `noise` and could vanish with more draws
-- the standard error leaves out the forecast's own error: a change under 1 percentage point is marked `negligible` and never called better or worse, and every probability is an estimate whose calibration was checked on few weeks
+- the standard error leaves out the forecast's own error: a change beyond noise but under 1 percentage point is marked `negligible`; neither a `noise` nor a `negligible` change is called better or worse, and every probability is an estimate whose calibration was checked on few weeks
 - the verdict reads the change of matchup points: P(win) plus half P(tie)
 
 ## Rule issues

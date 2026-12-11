@@ -1,6 +1,7 @@
 package matchupodds
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -52,10 +53,53 @@ func TestCheckBudgetNotesUnstatedLimits(t *testing.T) {
 	base.rem.weeks[0].Budget = planner.AddBudget{Unstated: []string{planner.RuleMaxAdds}}
 	var result ScenarioResult
 
-	base.checkBudget(3, &result)
+	base.checkBudget(make([]planner.PendingClaim, 3), &result)
 
 	assert.Empty(t, result.Problems, "no stated limit refuses the adds")
 	assert.Equal(t, []string{"add limits not stated ([max_adds]): the team may have fewer adds left"}, result.Notes)
+}
+
+func TestCheckBudgetCountsOnlyThisWeeksClaimsAgainstTheWeek(t *testing.T) {
+	weekEnd := testDay.AddDate(0, 0, 2)
+	inWeek := planner.PendingClaim{ProcessDate: weekEnd}
+	afterWeek := planner.PendingClaim{ProcessDate: weekEnd.AddDate(0, 0, 1)}
+	cases := []struct {
+		name       string
+		seasonLeft int
+		claims     []planner.PendingClaim
+		want       []string
+	}{
+		{"post-week add with the weekly limit used up", 5, []planner.PendingClaim{afterWeek}, nil},
+		{"in-week add with the weekly limit used up", 5, []planner.PendingClaim{inWeek},
+			[]string{"1 add(s), but the team has 0 left"}},
+		{"post-week adds beyond the season's limit", 1, []planner.PendingClaim{afterWeek, afterWeek},
+			[]string{"2 add(s) this season, but the team has 1 left"}},
+		{"post-week add within the season's limit", 1, []planner.PendingClaim{afterWeek}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			const seasonLimit, seasonAdds = 10, 0
+			base := scenarioBase{report: &Report{WeekEnd: weekEnd}}
+			base.c.Acquisitions.Season = planner.Limit{Value: seasonLimit, Stated: true}
+			base.rem.weeks[0].SeasonAdds = seasonLimit - tc.seasonLeft + seasonAdds
+			base.rem.weeks[0].Budget = planner.AddBudget{Limited: true, Remaining: 0}
+			var result ScenarioResult
+
+			base.checkBudget(tc.claims, &result)
+
+			assert.Equal(t, tc.want, result.Problems)
+		})
+	}
+}
+
+func TestEvaluateAllStopsOnceTheContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	results, err := scenarioBase{}.evaluateAll(ctx, []Scenario{{Name: "never played"}})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, results)
 }
 
 func TestUnhonoredExplainsEachLineupChangeTheDayCannotMake(t *testing.T) {

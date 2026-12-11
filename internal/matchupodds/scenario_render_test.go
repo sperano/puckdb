@@ -29,7 +29,7 @@ func scenarioFixture(t *testing.T) ScenarioReport {
 		Report:       base,
 		PointsStdErr: meanStdErr(len(baseDraws.overall), func(d int) float64 { return points(baseDraws.overall[d]) }),
 		Scenarios: []ScenarioResult{
-			{Scenario: bench, Notes: []string{"Home Skater stays in the lineup on 2026-12-09: locked in a starting seat by a game already started"}, Lineups: []Lineup{{Date: testDay, Started: []int{8009}}}, Coverage: odds.Coverage[0],
+			{Scenario: bench, Lineups: []Lineup{{Date: testDay, Started: []int{8009}}}, Coverage: odds.Coverage[0],
 				Odds: odds, Change: change, Verdict: verdictOf(change.Points)},
 			{Scenario: Scenario{Pickups: []Pickup{{AddYahooPlayerID: 77, DropYahooPlayerID: int(fixtureSkater), From: testDay}}},
 				Problems: []string{"Yahoo player 77 is not an unrostered player of the league's pool on its latest imported roster day"}},

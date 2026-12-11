@@ -141,6 +141,8 @@ func TestMatchupScenariosToolRejectsBadArguments(t *testing.T) {
 			`invalid scenarios[0].bench[0].dates "2026-12-10": want an array of dates`},
 		{"too many dates", one(map[string]any{"bench": []any{map[string]any{"player_id": float64(1), "dates": dates}}}),
 			"scenarios[0].bench[0].dates lists 15 dates; at most 14"},
+		{"empty dates", one(map[string]any{"bench": []any{map[string]any{"player_id": float64(1), "dates": []any{}}}}),
+			"scenarios[0].bench[0].dates is empty; omit it for every day left"},
 		{"bad date", one(map[string]any{"start": []any{map[string]any{"player_id": float64(1), "dates": []any{"Dec 10"}}}}),
 			`invalid scenarios[0].start[0].dates[0] "Dec 10": want a date as YYYY-MM-DD`},
 		{"unknown team", map[string]any{"team_id": float64(9)}, "team 9 not found in league 1001 (use get_yahoo_teams_by_league)"},
@@ -174,6 +176,20 @@ func TestMatchupScenariosToolRefusesALeagueOutsideTheAllowlist(t *testing.T) {
 
 	assert.True(t, isError)
 	assert.Equal(t, "unknown league_id 2002", text)
+	assert.Empty(t, runner.requests)
+}
+
+func TestMatchupScenariosToolHidesALeagueLookupFailure(t *testing.T) {
+	inner := newFakeYahooQueries()
+	inner.lookupErr = errors.New(`dial tcp 10.0.0.5:5432: password authentication failed`)
+	q := tradeQueries{inner}
+	runner := &fakeScenarioRunner{}
+	tool := yahooMatchupScenariosTool(q, newLeagueGuard(q, nil), runner)
+
+	result := callTool(t, tool.Handler, scenarioArgs(nil))
+
+	assert.True(t, result.IsError)
+	assert.Equal(t, scenarioInternalErrorText, resultText(t, result), "the database error stays in the server log")
 	assert.Empty(t, runner.requests)
 }
 

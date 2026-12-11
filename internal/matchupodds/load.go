@@ -210,6 +210,9 @@ func (s Service) forecast(ctx context.Context, req Request, report *Report,
 	if cfg.Draws == ValuationDraws && cfg.Seed == ValuationSeed {
 		return result, games, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return forecast.Result{}, forecast.GameDraws{}, err
+	}
 	cfg.Draws, cfg.Seed = ValuationDraws, ValuationSeed
 	valuation, err := forecast.Simulate(cfg, input)
 	if err != nil {

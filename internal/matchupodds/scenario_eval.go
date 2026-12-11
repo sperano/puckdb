@@ -81,7 +81,7 @@ func (b scenarioBase) plan(s Scenario, result *ScenarioResult) scenarioPlan {
 		plan.roster = append(plan.roster, claim.Add)
 	}
 	if len(claims) > 0 {
-		b.checkBudget(len(claims), result)
+		b.checkBudget(claims, result)
 	}
 	for _, change := range s.Bench {
 		b.addActions(plan, change, actionBench, result)
@@ -147,11 +147,25 @@ func (b scenarioBase) pickupNotes(p Pickup, player planner.RosterPlayer, from ti
 }
 
 // checkBudget refuses more adds than the team has left and notes an
-// unstated limit.
-func (b scenarioBase) checkBudget(adds int, result *ScenarioResult) {
-	budget := b.rem.weeks[0].Budget
-	if budget.Limited && adds > budget.Remaining {
-		result.Problems = append(result.Problems, fmt.Sprintf("%d add(s), but the team has %d left", adds, budget.Remaining))
+// unstated limit. Only the claims processing by the week's end count
+// against this week's budget; one processing after it counts against the
+// season's limit alone (a later week's weekly limit is not checked).
+func (b scenarioBase) checkBudget(claims []planner.PendingClaim, result *ScenarioResult) {
+	week := b.rem.weeks[0]
+	budget := week.Budget
+	inWeek := 0
+	for _, claim := range claims {
+		if !claim.ProcessDate.After(b.report.WeekEnd) {
+			inWeek++
+		}
+	}
+	if budget.Limited && inWeek > budget.Remaining {
+		result.Problems = append(result.Problems, fmt.Sprintf("%d add(s), but the team has %d left", inWeek, budget.Remaining))
+	}
+	if season := b.c.Acquisitions.Season; inWeek < len(claims) && season.Stated {
+		if left := max(season.Value-week.SeasonAdds, 0); len(claims) > left {
+			result.Problems = append(result.Problems, fmt.Sprintf("%d add(s) this season, but the team has %d left", len(claims), left))
+		}
 	}
 	if len(budget.Unstated) > 0 {
 		result.Notes = append(result.Notes, fmt.Sprintf("add limits not stated (%v): the team may have fewer adds left", budget.Unstated))

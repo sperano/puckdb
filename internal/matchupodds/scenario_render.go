@@ -22,7 +22,7 @@ var ScenarioAssumptions = []string{
 var Interpretation = []string{
 	"every scenario plays the baseline's draws: a change is the moves' effect on the same simulated games, not different luck",
 	fmt.Sprintf("± is the Monte Carlo standard error of the paired change; a change within %g of them is marked `noise` and could vanish with more draws", NoiseZ),
-	fmt.Sprintf("the standard error leaves out the forecast's own error: a change under %.0f percentage point is marked `negligible` and never called better or worse, and every probability is an estimate whose calibration was checked on few weeks", MinMaterialChange*percentScale),
+	fmt.Sprintf("the standard error leaves out the forecast's own error: a change beyond noise but under %.0f percentage point is marked `negligible`; neither a `noise` nor a `negligible` change is called better or worse, and every probability is an estimate whose calibration was checked on few weeks", MinMaterialChange*percentScale),
 	"the verdict reads the change of matchup points: P(win) plus half P(tie)",
 }
 
