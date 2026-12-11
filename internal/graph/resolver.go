@@ -88,6 +88,8 @@ type Resolver struct {
 	// Replay builds the replayTimeline field's timelines; nil when there is
 	// no database.
 	Replay ReplayTimelineReader
+	// GameStory serves calibrated win probability for the replay page.
+	GameStory GameStoryReader
 	// ReplayFantasy serves the replay's fantasy-team night view, scoped by
 	// the caller's Yahoo team links; nil when there is no database.
 	ReplayFantasy ReplayFantasyReader

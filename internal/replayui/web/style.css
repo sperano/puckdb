@@ -42,3 +42,5 @@ section h2 { font-size: 1.05rem; margin: 0.25rem 0; }
 .recap-item.goal { font-weight: 600; }
 .recap-item.period-end, .recap-item.shootout { color: var(--muted); }
 #on-ice .fantasy::after { content: " ★"; color: #b8860b; }
+.probability-line { stroke: #2367a8; stroke-width: 3; }
+#story-chart { width: 100%; min-height: 8rem; border: 1px solid var(--line); }

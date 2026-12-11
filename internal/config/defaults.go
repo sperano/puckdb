@@ -15,6 +15,16 @@ const (
 	DefaultYahooSeasonsFile  = "yahoo-seasons.yaml"
 )
 
+// Win-probability evaluation defaults (`winprob eval`).
+const (
+	DefaultWinProbFirstTrainingSeason = 0
+	DefaultWinProbFirstHoldoutSeason  = 0
+	DefaultWinProbLastHoldoutSeason   = 0
+	DefaultWinProbGameType            = "regular_season"
+	DefaultWinProbRidge               = 0.001
+	DefaultWinProbOutput              = ""
+)
+
 // Log file defaults
 const (
 	DefaultLogFile       = ""        // empty = stdout/stderr

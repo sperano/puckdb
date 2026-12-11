@@ -85,4 +85,23 @@ function boxscore() {
   };
 }
 
-module.exports = { HOME, AWAY, GAME_ID, PERIOD, OVERTIME, DURATION, HIGHLIGHT_URL, timeline, boxscore };
+function gameStory() {
+  return {
+    modelVersion: "winprob-model-v1", modelHash: "model-hash",
+    points: [
+      { seq: -1, eventId: 0, gameSecond: 0, period: 1, eventType: "", score: score(0, 0), homeProbability: 0.5, terminal: false },
+      { seq: 2, eventId: 3, gameSecond: 300, period: 1, eventType: "goal", score: score(1, 0), homeProbability: 0.72, terminal: false },
+      { seq: 7, eventId: 8, gameSecond: 3000, period: 3, eventType: "goal", score: score(1, 1), homeProbability: 0.48, terminal: false },
+      { seq: 12, eventId: 0, gameSecond: DURATION, period: 5, eventType: "final", score: score(2, 1), homeProbability: 1, terminal: true },
+    ],
+    turningPoints: [
+      { seq: 2, eventId: 3, gameSecond: 300, period: 1, eventType: "goal", teamId: HOME, score: score(1, 0),
+        beforeHome: 0.5, afterHome: 0.72, changeHome: 0.22, xg: { expectedGoal: 0.31, goal: true, teamId: HOME } },
+      { seq: 7, eventId: 8, gameSecond: 3000, period: 3, eventType: "goal", teamId: AWAY, score: score(1, 1),
+        beforeHome: 0.68, afterHome: 0.48, changeHome: -0.2, xg: null },
+    ],
+    xg: { available: true, modelVersion: "xgmodel-v1", modelHash: "xg-hash", truncated: false },
+  };
+}
+
+module.exports = { HOME, AWAY, GAME_ID, PERIOD, OVERTIME, DURATION, HIGHLIGHT_URL, timeline, boxscore, gameStory };

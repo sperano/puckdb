@@ -11,7 +11,7 @@ import (
 // clientTestScripts are the page's Node test suites: the playback logic
 // (model.js), the spoiler-free and recap logic (recap.js), and the page
 // against a fake DOM (see web/harness_test.js).
-var clientTestScripts = []string{"web/model_test.js", "web/recap_test.js", "web/app_test.js", "web/spoiler_test.js"}
+var clientTestScripts = []string{"web/model_test.js", "web/recap_test.js", "web/story_test.js", "web/app_test.js", "web/spoiler_test.js"}
 
 // clientTestTimeout bounds the Node run, so a test stuck on a promise that is
 // never resolved fails quickly instead of using up go test's whole budget.

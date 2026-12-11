@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/puckdb/internal/graph/model"
 	"github.com/sperano/puckdb/internal/replay"
 	"github.com/sperano/puckdb/internal/replayfantasy"
+	"github.com/sperano/puckdb/internal/winprob"
 	gqlparser "github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -584,6 +585,41 @@ type ComplexityRoot struct {
 		TeamID             func(childComplexity int) int
 		TeamName           func(childComplexity int) int
 		ToiSeconds         func(childComplexity int) int
+	}
+
+	GameStory struct {
+		ModelHash     func(childComplexity int) int
+		ModelVersion  func(childComplexity int) int
+		Points        func(childComplexity int) int
+		TurningPoints func(childComplexity int) int
+		XG            func(childComplexity int) int
+	}
+
+	GameStoryXGCoverage struct {
+		Available    func(childComplexity int) int
+		ModelHash    func(childComplexity int) int
+		ModelVersion func(childComplexity int) int
+		Truncated    func(childComplexity int) int
+	}
+
+	GameStoryXGEvidence struct {
+		ExpectedGoal func(childComplexity int) int
+		Goal         func(childComplexity int) int
+		TeamID       func(childComplexity int) int
+	}
+
+	GameTurningPoint struct {
+		AfterHome  func(childComplexity int) int
+		BeforeHome func(childComplexity int) int
+		ChangeHome func(childComplexity int) int
+		EventID    func(childComplexity int) int
+		EventType  func(childComplexity int) int
+		GameSecond func(childComplexity int) int
+		Period     func(childComplexity int) int
+		Score      func(childComplexity int) int
+		Seq        func(childComplexity int) int
+		TeamID     func(childComplexity int) int
+		XG         func(childComplexity int) int
 	}
 
 	GoalieGameLogEntry struct {
@@ -1203,6 +1239,7 @@ type ComplexityRoot struct {
 		FetchYahooPlayersProgress      func(childComplexity int) int
 		FetchYahooPlayersResult        func(childComplexity int) int
 		Game                           func(childComplexity int, id int64) int
+		GameStory                      func(childComplexity int, gameID int64) int
 		Games                          func(childComplexity int, filter *model.GameFilter) int
 		GamesByDate                    func(childComplexity int, date string) int
 		GoalieGameLog                  func(childComplexity int, playerID int64, season int) int
@@ -1676,6 +1713,17 @@ type ComplexityRoot struct {
 		YahooID     func(childComplexity int) int
 	}
 
+	WinProbabilityPoint struct {
+		EventID         func(childComplexity int) int
+		EventType       func(childComplexity int) int
+		GameSecond      func(childComplexity int) int
+		HomeProbability func(childComplexity int) int
+		Period          func(childComplexity int) int
+		Score           func(childComplexity int) int
+		Seq             func(childComplexity int) int
+		Terminal        func(childComplexity int) int
+	}
+
 	WorkflowResult struct {
 		FailureReason func(childComplexity int) int
 		Status        func(childComplexity int) int
@@ -1874,6 +1922,7 @@ type QueryResolver interface {
 	RefreshDraftRankingsProgress(ctx context.Context) (*model.ProgressReport, error)
 	MauriceDraftBoard(ctx context.Context, input model.MauriceDraftBoardInput) (*model.MauriceDraftBoard, error)
 	MauriceDraftEvents(ctx context.Context, league string, season *int, afterStateVersion int64, limit *int) ([]*model.MauriceDraftSessionEvent, error)
+	GameStory(ctx context.Context, gameID int64) (*winprob.Story, error)
 	MauriceMe(ctx context.Context) (*model.MauriceMe, error)
 	MauriceModel(ctx context.Context) (*model.MauriceModel, error)
 	MauriceReportingInstances(ctx context.Context, limit *int, cursor *string) (*model.MauriceReportingInstancePage, error)
@@ -4467,6 +4516,148 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.GameSkaterStats.ToiSeconds(childComplexity), true
+
+	case "GameStory.modelHash":
+		if e.ComplexityRoot.GameStory.ModelHash == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStory.ModelHash(childComplexity), true
+	case "GameStory.modelVersion":
+		if e.ComplexityRoot.GameStory.ModelVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStory.ModelVersion(childComplexity), true
+	case "GameStory.points":
+		if e.ComplexityRoot.GameStory.Points == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStory.Points(childComplexity), true
+	case "GameStory.turningPoints":
+		if e.ComplexityRoot.GameStory.TurningPoints == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStory.TurningPoints(childComplexity), true
+	case "GameStory.xg":
+		if e.ComplexityRoot.GameStory.XG == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStory.XG(childComplexity), true
+
+	case "GameStoryXGCoverage.available":
+		if e.ComplexityRoot.GameStoryXGCoverage.Available == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGCoverage.Available(childComplexity), true
+	case "GameStoryXGCoverage.modelHash":
+		if e.ComplexityRoot.GameStoryXGCoverage.ModelHash == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGCoverage.ModelHash(childComplexity), true
+	case "GameStoryXGCoverage.modelVersion":
+		if e.ComplexityRoot.GameStoryXGCoverage.ModelVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGCoverage.ModelVersion(childComplexity), true
+	case "GameStoryXGCoverage.truncated":
+		if e.ComplexityRoot.GameStoryXGCoverage.Truncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGCoverage.Truncated(childComplexity), true
+
+	case "GameStoryXGEvidence.expectedGoal":
+		if e.ComplexityRoot.GameStoryXGEvidence.ExpectedGoal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGEvidence.ExpectedGoal(childComplexity), true
+	case "GameStoryXGEvidence.goal":
+		if e.ComplexityRoot.GameStoryXGEvidence.Goal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGEvidence.Goal(childComplexity), true
+	case "GameStoryXGEvidence.teamId":
+		if e.ComplexityRoot.GameStoryXGEvidence.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameStoryXGEvidence.TeamID(childComplexity), true
+
+	case "GameTurningPoint.afterHome":
+		if e.ComplexityRoot.GameTurningPoint.AfterHome == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.AfterHome(childComplexity), true
+	case "GameTurningPoint.beforeHome":
+		if e.ComplexityRoot.GameTurningPoint.BeforeHome == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.BeforeHome(childComplexity), true
+	case "GameTurningPoint.changeHome":
+		if e.ComplexityRoot.GameTurningPoint.ChangeHome == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.ChangeHome(childComplexity), true
+	case "GameTurningPoint.eventId":
+		if e.ComplexityRoot.GameTurningPoint.EventID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.EventID(childComplexity), true
+	case "GameTurningPoint.eventType":
+		if e.ComplexityRoot.GameTurningPoint.EventType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.EventType(childComplexity), true
+	case "GameTurningPoint.gameSecond":
+		if e.ComplexityRoot.GameTurningPoint.GameSecond == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.GameSecond(childComplexity), true
+	case "GameTurningPoint.period":
+		if e.ComplexityRoot.GameTurningPoint.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.Period(childComplexity), true
+	case "GameTurningPoint.score":
+		if e.ComplexityRoot.GameTurningPoint.Score == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.Score(childComplexity), true
+	case "GameTurningPoint.seq":
+		if e.ComplexityRoot.GameTurningPoint.Seq == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.Seq(childComplexity), true
+	case "GameTurningPoint.teamId":
+		if e.ComplexityRoot.GameTurningPoint.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.TeamID(childComplexity), true
+	case "GameTurningPoint.xg":
+		if e.ComplexityRoot.GameTurningPoint.XG == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GameTurningPoint.XG(childComplexity), true
 
 	case "GoalieGameLogEntry.decision":
 		if e.ComplexityRoot.GoalieGameLogEntry.Decision == nil {
@@ -7383,6 +7574,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Game(childComplexity, args["id"].(int64)), true
+	case "Query.gameStory":
+		if e.ComplexityRoot.Query.GameStory == nil {
+			break
+		}
+
+		args, err := ec.field_Query_gameStory_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.GameStory(childComplexity, args["gameId"].(int64)), true
 	case "Query.games":
 		if e.ComplexityRoot.Query.Games == nil {
 			break
@@ -9790,6 +9992,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TrulyUnmatchedPlayer.YahooID(childComplexity), true
 
+	case "WinProbabilityPoint.eventId":
+		if e.ComplexityRoot.WinProbabilityPoint.EventID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.EventID(childComplexity), true
+	case "WinProbabilityPoint.eventType":
+		if e.ComplexityRoot.WinProbabilityPoint.EventType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.EventType(childComplexity), true
+	case "WinProbabilityPoint.gameSecond":
+		if e.ComplexityRoot.WinProbabilityPoint.GameSecond == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.GameSecond(childComplexity), true
+	case "WinProbabilityPoint.homeProbability":
+		if e.ComplexityRoot.WinProbabilityPoint.HomeProbability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.HomeProbability(childComplexity), true
+	case "WinProbabilityPoint.period":
+		if e.ComplexityRoot.WinProbabilityPoint.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.Period(childComplexity), true
+	case "WinProbabilityPoint.score":
+		if e.ComplexityRoot.WinProbabilityPoint.Score == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.Score(childComplexity), true
+	case "WinProbabilityPoint.seq":
+		if e.ComplexityRoot.WinProbabilityPoint.Seq == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.Seq(childComplexity), true
+	case "WinProbabilityPoint.terminal":
+		if e.ComplexityRoot.WinProbabilityPoint.Terminal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WinProbabilityPoint.Terminal(childComplexity), true
+
 	case "WorkflowResult.failureReason":
 		if e.ComplexityRoot.WorkflowResult.FailureReason == nil {
 			break
@@ -11421,6 +11672,57 @@ extend type Mutation {
   undoMauriceDraftPick(input: MauriceDraftSlotInput!): MauriceDraftSyncStatus!
   resolveMauriceDraftConflict(input: MauriceDraftResolveInput!): MauriceDraftSyncStatus!
   setMauriceDraftShortlist(input: MauriceDraftShortlistInput!): MauriceDraftSyncStatus!
+}
+`, BuiltIn: false},
+	{Name: "../game_story.graphqls", Input: `extend type Query {
+  """Calibrated home-win timeline and event-backed turning points for one replay."""
+  gameStory(gameId: Int64!): GameStory
+}
+
+type GameStory {
+  modelVersion: String!
+  modelHash: String!
+  points: [WinProbabilityPoint!]!
+  turningPoints: [GameTurningPoint!]!
+  xg: GameStoryXGCoverage!
+}
+
+type WinProbabilityPoint {
+  seq: Int!
+  eventId: Int64!
+  gameSecond: Int!
+  period: Int!
+  eventType: String!
+  score: ReplayScore!
+  homeProbability: Float!
+  terminal: Boolean!
+}
+
+type GameTurningPoint {
+  seq: Int!
+  eventId: Int64!
+  gameSecond: Int!
+  period: Int!
+  eventType: String!
+  teamId: Int64
+  score: ReplayScore!
+  beforeHome: Float!
+  afterHome: Float!
+  changeHome: Float!
+  xg: GameStoryXGEvidence
+}
+
+type GameStoryXGEvidence {
+  expectedGoal: Float!
+  goal: Boolean!
+  teamId: Int64
+}
+
+type GameStoryXGCoverage {
+  available: Boolean!
+  modelVersion: String!
+  modelHash: String!
+  truncated: Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../maurice_me.graphqls", Input: `# The caller as Maurice knows them, for the client's greeting. Needs the
@@ -14288,6 +14590,76 @@ func (ec *executionContext) childFields_GameSkaterStats(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type GameSkaterStats", field.Name)
 }
 
+func (ec *executionContext) childFields_GameStory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "modelVersion":
+		return ec.fieldContext_GameStory_modelVersion(ctx, field)
+	case "modelHash":
+		return ec.fieldContext_GameStory_modelHash(ctx, field)
+	case "points":
+		return ec.fieldContext_GameStory_points(ctx, field)
+	case "turningPoints":
+		return ec.fieldContext_GameStory_turningPoints(ctx, field)
+	case "xg":
+		return ec.fieldContext_GameStory_xg(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GameStory", field.Name)
+}
+
+func (ec *executionContext) childFields_GameStoryXGCoverage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "available":
+		return ec.fieldContext_GameStoryXGCoverage_available(ctx, field)
+	case "modelVersion":
+		return ec.fieldContext_GameStoryXGCoverage_modelVersion(ctx, field)
+	case "modelHash":
+		return ec.fieldContext_GameStoryXGCoverage_modelHash(ctx, field)
+	case "truncated":
+		return ec.fieldContext_GameStoryXGCoverage_truncated(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GameStoryXGCoverage", field.Name)
+}
+
+func (ec *executionContext) childFields_GameStoryXGEvidence(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "expectedGoal":
+		return ec.fieldContext_GameStoryXGEvidence_expectedGoal(ctx, field)
+	case "goal":
+		return ec.fieldContext_GameStoryXGEvidence_goal(ctx, field)
+	case "teamId":
+		return ec.fieldContext_GameStoryXGEvidence_teamId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GameStoryXGEvidence", field.Name)
+}
+
+func (ec *executionContext) childFields_GameTurningPoint(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "seq":
+		return ec.fieldContext_GameTurningPoint_seq(ctx, field)
+	case "eventId":
+		return ec.fieldContext_GameTurningPoint_eventId(ctx, field)
+	case "gameSecond":
+		return ec.fieldContext_GameTurningPoint_gameSecond(ctx, field)
+	case "period":
+		return ec.fieldContext_GameTurningPoint_period(ctx, field)
+	case "eventType":
+		return ec.fieldContext_GameTurningPoint_eventType(ctx, field)
+	case "teamId":
+		return ec.fieldContext_GameTurningPoint_teamId(ctx, field)
+	case "score":
+		return ec.fieldContext_GameTurningPoint_score(ctx, field)
+	case "beforeHome":
+		return ec.fieldContext_GameTurningPoint_beforeHome(ctx, field)
+	case "afterHome":
+		return ec.fieldContext_GameTurningPoint_afterHome(ctx, field)
+	case "changeHome":
+		return ec.fieldContext_GameTurningPoint_changeHome(ctx, field)
+	case "xg":
+		return ec.fieldContext_GameTurningPoint_xg(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GameTurningPoint", field.Name)
+}
+
 func (ec *executionContext) childFields_GoalieGameLogEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "gameId":
@@ -16168,6 +16540,28 @@ func (ec *executionContext) childFields_TrulyUnmatchedPlayer(ctx context.Context
 	return nil, fmt.Errorf("no field named %q was found under type TrulyUnmatchedPlayer", field.Name)
 }
 
+func (ec *executionContext) childFields_WinProbabilityPoint(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "seq":
+		return ec.fieldContext_WinProbabilityPoint_seq(ctx, field)
+	case "eventId":
+		return ec.fieldContext_WinProbabilityPoint_eventId(ctx, field)
+	case "gameSecond":
+		return ec.fieldContext_WinProbabilityPoint_gameSecond(ctx, field)
+	case "period":
+		return ec.fieldContext_WinProbabilityPoint_period(ctx, field)
+	case "eventType":
+		return ec.fieldContext_WinProbabilityPoint_eventType(ctx, field)
+	case "score":
+		return ec.fieldContext_WinProbabilityPoint_score(ctx, field)
+	case "homeProbability":
+		return ec.fieldContext_WinProbabilityPoint_homeProbability(ctx, field)
+	case "terminal":
+		return ec.fieldContext_WinProbabilityPoint_terminal(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WinProbabilityPoint", field.Name)
+}
+
 func (ec *executionContext) childFields_WorkflowResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "status":
@@ -17123,6 +17517,20 @@ func (ec *executionContext) field_Query_edgeTeamStats_args(ctx context.Context, 
 		return nil, err
 	}
 	args["gameType"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_gameStory_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "gameId",
+		func(ctx context.Context, v any) (int64, error) {
+			return ec.unmarshalNInt642int64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameId"] = arg0
 	return args, nil
 }
 
@@ -28144,6 +28552,580 @@ func (ec *executionContext) _GameSkaterStats_powerPlayGoals(ctx context.Context,
 }
 func (ec *executionContext) fieldContext_GameSkaterStats_powerPlayGoals(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("GameSkaterStats", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GameStory_modelVersion(ctx context.Context, field graphql.CollectedField, obj *winprob.Story) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStory_modelVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStory_modelVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStory", field, false, false, "String")
+}
+
+func (ec *executionContext) _GameStory_modelHash(ctx context.Context, field graphql.CollectedField, obj *winprob.Story) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStory_modelHash(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelHash, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStory_modelHash(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStory", field, false, false, "String")
+}
+
+func (ec *executionContext) _GameStory_points(ctx context.Context, field graphql.CollectedField, obj *winprob.Story) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStory_points(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Points, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []winprob.Point) graphql.Marshaler {
+			return ec.marshalNWinProbabilityPoint2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐPointᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStory_points(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GameStory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_WinProbabilityPoint(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GameStory_turningPoints(ctx context.Context, field graphql.CollectedField, obj *winprob.Story) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStory_turningPoints(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TurningPoints, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []winprob.TurningPoint) graphql.Marshaler {
+			return ec.marshalNGameTurningPoint2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐTurningPointᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStory_turningPoints(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GameStory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GameTurningPoint(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GameStory_xg(ctx context.Context, field graphql.CollectedField, obj *winprob.Story) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStory_xg(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.XG, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v winprob.XGCoverage) graphql.Marshaler {
+			return ec.marshalNGameStoryXGCoverage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐXGCoverage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStory_xg(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GameStory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GameStoryXGCoverage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GameStoryXGCoverage_available(ctx context.Context, field graphql.CollectedField, obj *winprob.XGCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGCoverage_available(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Available, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGCoverage_available(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGCoverage", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GameStoryXGCoverage_modelVersion(ctx context.Context, field graphql.CollectedField, obj *winprob.XGCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGCoverage_modelVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGCoverage_modelVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGCoverage", field, false, false, "String")
+}
+
+func (ec *executionContext) _GameStoryXGCoverage_modelHash(ctx context.Context, field graphql.CollectedField, obj *winprob.XGCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGCoverage_modelHash(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelHash, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGCoverage_modelHash(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGCoverage", field, false, false, "String")
+}
+
+func (ec *executionContext) _GameStoryXGCoverage_truncated(ctx context.Context, field graphql.CollectedField, obj *winprob.XGCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGCoverage_truncated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Truncated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGCoverage_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGCoverage", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GameStoryXGEvidence_expectedGoal(ctx context.Context, field graphql.CollectedField, obj *winprob.XGEvidence) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGEvidence_expectedGoal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpectedGoal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGEvidence_expectedGoal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGEvidence", field, false, false, "Float")
+}
+
+func (ec *executionContext) _GameStoryXGEvidence_goal(ctx context.Context, field graphql.CollectedField, obj *winprob.XGEvidence) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGEvidence_goal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGEvidence_goal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGEvidence", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GameStoryXGEvidence_teamId(ctx context.Context, field graphql.CollectedField, obj *winprob.XGEvidence) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameStoryXGEvidence_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GameStoryXGEvidence_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameStoryXGEvidence", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _GameTurningPoint_seq(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_seq(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Seq, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_seq(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GameTurningPoint_eventId(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_eventId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_eventId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _GameTurningPoint_gameSecond(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_gameSecond(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameSecond, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_gameSecond(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GameTurningPoint_period(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GameTurningPoint_eventType(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_eventType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_eventType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "String")
+}
+
+func (ec *executionContext) _GameTurningPoint_teamId(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _GameTurningPoint_score(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_score(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Score, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Score) graphql.Marshaler {
+			return ec.marshalNReplayScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_score(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GameTurningPoint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GameTurningPoint_beforeHome(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_beforeHome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BeforeHome, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_beforeHome(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Float")
+}
+
+func (ec *executionContext) _GameTurningPoint_afterHome(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_afterHome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AfterHome, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_afterHome(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Float")
+}
+
+func (ec *executionContext) _GameTurningPoint_changeHome(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_changeHome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChangeHome, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_changeHome(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GameTurningPoint", field, false, false, "Float")
+}
+
+func (ec *executionContext) _GameTurningPoint_xg(ctx context.Context, field graphql.CollectedField, obj *winprob.TurningPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GameTurningPoint_xg(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.XG, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *winprob.XGEvidence) graphql.Marshaler {
+			return ec.marshalOGameStoryXGEvidence2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐXGEvidence(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GameTurningPoint_xg(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GameTurningPoint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GameStoryXGEvidence(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _GoalieGameLogEntry_gameId(ctx context.Context, field graphql.CollectedField, obj *model.GoalieGameLogEntry) (ret graphql.Marshaler) {
@@ -41223,6 +42205,50 @@ func (ec *executionContext) fieldContext_Query_mauriceDraftEvents(ctx context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_gameStory(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_gameStory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().GameStory(ctx, fc.Args["gameId"].(int64))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *winprob.Story) graphql.Marshaler {
+			return ec.marshalOGameStory2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐStory(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_gameStory(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GameStory(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_gameStory_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_mauriceMe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -49879,6 +50905,199 @@ func (ec *executionContext) fieldContext_TrulyUnmatchedPlayer_nhlName(_ context.
 	return graphql.NewScalarFieldContext("TrulyUnmatchedPlayer", field, false, false, "String")
 }
 
+func (ec *executionContext) _WinProbabilityPoint_seq(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_seq(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Seq, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_seq(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _WinProbabilityPoint_eventId(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_eventId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_eventId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _WinProbabilityPoint_gameSecond(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_gameSecond(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameSecond, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_gameSecond(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _WinProbabilityPoint_period(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _WinProbabilityPoint_eventType(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_eventType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_eventType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "String")
+}
+
+func (ec *executionContext) _WinProbabilityPoint_score(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_score(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Score, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v replay.Score) graphql.Marshaler {
+			return ec.marshalNReplayScore2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋreplayᚐScore(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_score(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WinProbabilityPoint",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReplayScore(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WinProbabilityPoint_homeProbability(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_homeProbability(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HomeProbability, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_homeProbability(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "Float")
+}
+
+func (ec *executionContext) _WinProbabilityPoint_terminal(ctx context.Context, field graphql.CollectedField, obj *winprob.Point) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WinProbabilityPoint_terminal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Terminal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WinProbabilityPoint_terminal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WinProbabilityPoint", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _WorkflowResult_status(ctx context.Context, field graphql.CollectedField, obj *model.WorkflowResult) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57528,6 +58747,233 @@ func (ec *executionContext) _GameSkaterStats(ctx context.Context, sel ast.Select
 	return out
 }
 
+var gameStoryImplementors = []string{"GameStory"}
+
+func (ec *executionContext) _GameStory(ctx context.Context, sel ast.SelectionSet, obj *winprob.Story) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, gameStoryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GameStory")
+		case "modelVersion":
+			out.Values[i] = ec._GameStory_modelVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "modelHash":
+			out.Values[i] = ec._GameStory_modelHash(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "points":
+			out.Values[i] = ec._GameStory_points(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "turningPoints":
+			out.Values[i] = ec._GameStory_turningPoints(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "xg":
+			out.Values[i] = ec._GameStory_xg(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var gameStoryXGCoverageImplementors = []string{"GameStoryXGCoverage"}
+
+func (ec *executionContext) _GameStoryXGCoverage(ctx context.Context, sel ast.SelectionSet, obj *winprob.XGCoverage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, gameStoryXGCoverageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GameStoryXGCoverage")
+		case "available":
+			out.Values[i] = ec._GameStoryXGCoverage_available(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "modelVersion":
+			out.Values[i] = ec._GameStoryXGCoverage_modelVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "modelHash":
+			out.Values[i] = ec._GameStoryXGCoverage_modelHash(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "truncated":
+			out.Values[i] = ec._GameStoryXGCoverage_truncated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var gameStoryXGEvidenceImplementors = []string{"GameStoryXGEvidence"}
+
+func (ec *executionContext) _GameStoryXGEvidence(ctx context.Context, sel ast.SelectionSet, obj *winprob.XGEvidence) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, gameStoryXGEvidenceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GameStoryXGEvidence")
+		case "expectedGoal":
+			out.Values[i] = ec._GameStoryXGEvidence_expectedGoal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goal":
+			out.Values[i] = ec._GameStoryXGEvidence_goal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._GameStoryXGEvidence_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var gameTurningPointImplementors = []string{"GameTurningPoint"}
+
+func (ec *executionContext) _GameTurningPoint(ctx context.Context, sel ast.SelectionSet, obj *winprob.TurningPoint) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, gameTurningPointImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GameTurningPoint")
+		case "seq":
+			out.Values[i] = ec._GameTurningPoint_seq(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventId":
+			out.Values[i] = ec._GameTurningPoint_eventId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameSecond":
+			out.Values[i] = ec._GameTurningPoint_gameSecond(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "period":
+			out.Values[i] = ec._GameTurningPoint_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventType":
+			out.Values[i] = ec._GameTurningPoint_eventType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._GameTurningPoint_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "score":
+			out.Values[i] = ec._GameTurningPoint_score(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "beforeHome":
+			out.Values[i] = ec._GameTurningPoint_beforeHome(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "afterHome":
+			out.Values[i] = ec._GameTurningPoint_afterHome(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "changeHome":
+			out.Values[i] = ec._GameTurningPoint_changeHome(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "xg":
+			out.Values[i] = ec._GameTurningPoint_xg(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var goalieGameLogEntryImplementors = []string{"GoalieGameLogEntry"}
 
 func (ec *executionContext) _GoalieGameLogEntry(ctx context.Context, sel ast.SelectionSet, obj *model.GoalieGameLogEntry) graphql.Marshaler {
@@ -61729,6 +63175,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_mauriceDraftEvents(ctx, field)
 				})
+		case "gameStory":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_gameStory(ctx, field)
+				})
 		case "mauriceMe":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, true,
@@ -64475,6 +65927,74 @@ func (ec *executionContext) _TrulyUnmatchedPlayer(ctx context.Context, sel ast.S
 	return out
 }
 
+var winProbabilityPointImplementors = []string{"WinProbabilityPoint"}
+
+func (ec *executionContext) _WinProbabilityPoint(ctx context.Context, sel ast.SelectionSet, obj *winprob.Point) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, winProbabilityPointImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WinProbabilityPoint")
+		case "seq":
+			out.Values[i] = ec._WinProbabilityPoint_seq(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventId":
+			out.Values[i] = ec._WinProbabilityPoint_eventId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameSecond":
+			out.Values[i] = ec._WinProbabilityPoint_gameSecond(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "period":
+			out.Values[i] = ec._WinProbabilityPoint_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventType":
+			out.Values[i] = ec._WinProbabilityPoint_eventType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "score":
+			out.Values[i] = ec._WinProbabilityPoint_score(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "homeProbability":
+			out.Values[i] = ec._WinProbabilityPoint_homeProbability(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "terminal":
+			out.Values[i] = ec._WinProbabilityPoint_terminal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var workflowResultImplementors = []string{"WorkflowResult"}
 
 func (ec *executionContext) _WorkflowResult(ctx context.Context, sel ast.SelectionSet, obj *model.WorkflowResult) graphql.Marshaler {
@@ -66210,6 +67730,30 @@ func (ec *executionContext) marshalNGameSkaterStats2ᚖgithubᚗcomᚋsperanoᚋ
 		return graphql.Null
 	}
 	return ec._GameSkaterStats(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNGameStoryXGCoverage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐXGCoverage(ctx context.Context, sel ast.SelectionSet, v winprob.XGCoverage) graphql.Marshaler {
+	return ec._GameStoryXGCoverage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNGameTurningPoint2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐTurningPoint(ctx context.Context, sel ast.SelectionSet, v winprob.TurningPoint) graphql.Marshaler {
+	return ec._GameTurningPoint(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNGameTurningPoint2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐTurningPointᚄ(ctx context.Context, sel ast.SelectionSet, v []winprob.TurningPoint) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNGameTurningPoint2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐTurningPoint(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNGoalieGameLogEntry2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐGoalieGameLogEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.GoalieGameLogEntry) graphql.Marshaler {
@@ -67965,6 +69509,26 @@ func (ec *executionContext) marshalNTrulyUnmatchedPlayer2ᚖgithubᚗcomᚋspera
 	return ec._TrulyUnmatchedPlayer(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNWinProbabilityPoint2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐPoint(ctx context.Context, sel ast.SelectionSet, v winprob.Point) graphql.Marshaler {
+	return ec._WinProbabilityPoint(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNWinProbabilityPoint2ᚕgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐPointᚄ(ctx context.Context, sel ast.SelectionSet, v []winprob.Point) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNWinProbabilityPoint2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐPoint(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNWorkflowResult2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐWorkflowResult(ctx context.Context, sel ast.SelectionSet, v *model.WorkflowResult) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "WorkflowResult!")
@@ -68477,6 +70041,20 @@ func (ec *executionContext) unmarshalOGameFilter2ᚖgithubᚗcomᚋsperanoᚋpuc
 	}
 	res, err := ec.unmarshalInputGameFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOGameStory2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐStory(ctx context.Context, sel ast.SelectionSet, v *winprob.Story) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._GameStory(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOGameStoryXGEvidence2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐXGEvidence(ctx context.Context, sel ast.SelectionSet, v *winprob.XGEvidence) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._GameStoryXGEvidence(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOInt2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {

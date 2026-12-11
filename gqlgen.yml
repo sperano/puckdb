@@ -99,6 +99,16 @@ models:
     model: github.com/sperano/puckdb/internal/replay.Issue
   ReplayCoverage:
     model: github.com/sperano/puckdb/internal/replay.Coverage
+  GameStory:
+    model: github.com/sperano/puckdb/internal/winprob.Story
+  WinProbabilityPoint:
+    model: github.com/sperano/puckdb/internal/winprob.Point
+  GameTurningPoint:
+    model: github.com/sperano/puckdb/internal/winprob.TurningPoint
+  GameStoryXGEvidence:
+    model: github.com/sperano/puckdb/internal/winprob.XGEvidence
+  GameStoryXGCoverage:
+    model: github.com/sperano/puckdb/internal/winprob.XGCoverage
   # Fantasy-team night view (replay_fantasy.graphqls).
   ReplayFantasyTeam:
     model: github.com/sperano/puckdb/internal/replayfantasy.Team

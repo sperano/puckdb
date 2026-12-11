@@ -1266,3 +1266,24 @@ var XGEvalFlags = FlagGroup{
 		{FlagXGOutput, "", DefaultXGOutput, "Write the report to this file instead of standard output", false},
 	},
 }
+
+const (
+	FlagWinProbFirstTrainingSeason = "winprob-first-training-season"
+	FlagWinProbFirstHoldoutSeason  = "winprob-first-holdout-season"
+	FlagWinProbLastHoldoutSeason   = "winprob-last-holdout-season"
+	FlagWinProbGameType            = "winprob-game-type"
+	FlagWinProbRidge               = "winprob-ridge"
+	FlagWinProbOutput              = "winprob-output"
+)
+
+// WinProbFlags defines the flags shared by `winprob eval` and publish.
+var WinProbFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagWinProbFirstTrainingSeason, "", DefaultWinProbFirstTrainingSeason, "First season start year included in fitting; required", false},
+		{FlagWinProbFirstHoldoutSeason, "", DefaultWinProbFirstHoldoutSeason, "First season start year held out; required by eval", false},
+		{FlagWinProbLastHoldoutSeason, "", DefaultWinProbLastHoldoutSeason, "Last season start year held out (default: first holdout)", false},
+		{FlagWinProbGameType, "", DefaultWinProbGameType, "Game type: regular_season or playoffs", false},
+		{FlagWinProbRidge, "", DefaultWinProbRidge, "Logistic-regression ridge penalty", false},
+		{FlagWinProbOutput, "", DefaultWinProbOutput, "Write the report to this file instead of standard output", false},
+	},
+}

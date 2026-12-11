@@ -76,6 +76,21 @@ test("a spoiler-free page shows nothing past the furthest second watched", async
   }
 });
 
+test("win probability and turning points obey the spoiler horizon", async () => {
+  const page = createPage(SPOILER_FREE);
+  respondTo(page, "replayTimeline", 0, { data: { replayTimeline: F.timeline(), gameStory: F.gameStory(), boxscore: F.boxscore() } });
+  await settle();
+  assert.equal(page.el("story-panel").hidden, false);
+  assert.deepEqual(texts(page, "turning-points"), []);
+  assert.equal(page.el("story-chart").children[0].getAttribute("points"), "0,60");
+  scrubTo(page, 300);
+  assert.equal(texts(page, "turning-points").length, 1);
+  assert.match(texts(page, "turning-points")[0], /xG 31.0%/);
+  assert.ok(!pageText(page).includes("fell 20.0 points"));
+  scrubTo(page, 3000);
+  assert.equal(texts(page, "turning-points").length, 2);
+});
+
 test("what was watched stays revealed after scrubbing back, and overtime appears once reached", async () => {
   const page = await loadedPage();
   scrubTo(page, F.PERIOD);

@@ -85,6 +85,14 @@
     </div>
 
     <div id="recaps">
+      <section id="story-panel" aria-label="Win probability">
+        <h2>Win probability</h2>
+        <p id="story-note" class="note"></p>
+        <svg id="story-chart" viewBox="0 0 400 120" role="img" aria-label="Home win probability over time"></svg>
+        <h3>Turning points</h3>
+        <ol id="turning-points"></ol>
+      </section>
+
       <section id="recap-panel" aria-label="Recap">
         <h2>Recap</h2>
         <p id="recap-note" class="note"></p>
@@ -109,6 +117,7 @@
   <script src="model.js"></script>
   <script src="recap.js"></script>
   <script src="panels.js"></script>
+  <script src="story.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
