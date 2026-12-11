@@ -59,7 +59,7 @@ func (r *Report) addCurrent(c planner.Constraints, rows []sqlcdb.ListYahooLeague
 			r.Teams[t].UnmatchedActive++
 			continue
 		}
-		r.Teams[t].Current.Add(totalsOfRow(row))
+		r.Teams[t].Current.Add(RowTotals(row))
 	}
 	for t := range r.Teams {
 		for day := r.WeekStart; !day.After(r.CurrentThrough); day = day.AddDate(0, 0, 1) {
@@ -79,8 +79,9 @@ func (r *Report) teamIndex(teamID int) int {
 	return -1
 }
 
-// totalsOfRow converts one rostered player's production of a day.
-func totalsOfRow(row sqlcdb.ListYahooLeagueRosterDailyProductionRow) Totals {
+// RowTotals converts one rostered player's production of a day into team
+// components.
+func RowTotals(row sqlcdb.ListYahooLeagueRosterDailyProductionRow) Totals {
 	var t Totals
 	t[Goals], t[Assists], t[Points], t[PlusMinus] = row.Goals, row.Assists, row.Points, row.PlusMinus
 	t[PenaltyMinutes], t[PowerPlayPoints], t[ShotsOnGoal] = row.PenaltyMinutes, row.PowerPlayPoints, row.ShotsOnGoal

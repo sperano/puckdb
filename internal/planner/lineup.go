@@ -12,7 +12,9 @@ import (
 type dayLineup struct {
 	// started lists the players whose game counts: locked starters who can
 	// play and the players placed in the free seats.
-	started     []int
+	started []int
+	// slots are the started players' seats, in started's order.
+	slots       []string
 	assignments []draft.SlotAssignment
 	value       float64
 }
@@ -35,6 +37,7 @@ func (c Constraints) bestDayLineup(day, now time.Time, roster []RosterPlayer, ga
 		occupied[player.Slot]++
 		if player.Availability.CanPlay() {
 			lineup.started = append(lineup.started, player.YahooPlayerID)
+			lineup.slots = append(lineup.slots, player.Slot)
 			lineup.value += value(player.YahooPlayerID)
 		}
 	}
@@ -54,6 +57,7 @@ func (c Constraints) bestDayLineup(day, now time.Time, roster []RosterPlayer, ga
 		assignment.Index += occupied[assignment.Slot]
 		lineup.assignments = append(lineup.assignments, assignment)
 		lineup.started = append(lineup.started, assignment.YahooPlayerID)
+		lineup.slots = append(lineup.slots, assignment.Slot)
 		lineup.value += value(assignment.YahooPlayerID)
 	}
 	return lineup
@@ -84,4 +88,22 @@ func byValue(players []RosterPlayer, value func(int) float64) []RosterPlayer {
 func (c Constraints) DayLineup(day, now time.Time, roster []RosterPlayer, games []Game, value func(yahooID int) float64) []int {
 	day = truncateDay(day)
 	return c.bestDayLineup(day, now, roster, gamesByTeam(day, games), value).started
+}
+
+// DayStart is one started player of a day and the starting slot he fills.
+type DayStart struct {
+	YahooPlayerID int
+	Slot          string
+}
+
+// DayStarts is DayLineup with each started player's slot, for rules that
+// count games by position (a rotisserie league's games limit).
+func (c Constraints) DayStarts(day, now time.Time, roster []RosterPlayer, games []Game, value func(yahooID int) float64) []DayStart {
+	day = truncateDay(day)
+	lineup := c.bestDayLineup(day, now, roster, gamesByTeam(day, games), value)
+	starts := make([]DayStart, len(lineup.started))
+	for i, id := range lineup.started {
+		starts[i] = DayStart{YahooPlayerID: id, Slot: lineup.slots[i]}
+	}
+	return starts
 }

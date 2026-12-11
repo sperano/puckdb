@@ -32,3 +32,23 @@ func TestDayLineupIgnoresGamesOfOtherDays(t *testing.T) {
 
 	assert.ElementsMatch(t, []int{1, 2}, got, "the best LW plays only the next day")
 }
+
+func TestDayStartsNamesEachStartersSlot(t *testing.T) {
+	c := smallConstraints(t)
+	d := day(12, 7)
+	values := map[int]float64{1: 3, 2: 2.5, 3: 0.1, 4: 1}
+	value := func(id int) float64 { return values[id] }
+	roster := []RosterPlayer{skater(1, "BN", "C", "LW"), skater(3, "LW", "LW"), skater(2, "C", "C"), skater(4, "LW", "LW")}
+	games := append(gamesFor(d, 19, 4), gamesFor(d, eveningUTCHour, 1, 2, 3)...)
+	locked := d.Add(20 * time.Hour)
+
+	got := c.DayStarts(d, locked, roster, games, value)
+
+	assert.ElementsMatch(t, []DayStart{{YahooPlayerID: 4, Slot: "LW"}, {YahooPlayerID: 1, Slot: "C"}}, got,
+		"the locked LW keeps his seat, so the best player, the C/LW, takes the free C seat")
+	ids := make([]int, len(got))
+	for i, s := range got {
+		ids[i] = s.YahooPlayerID
+	}
+	assert.Equal(t, c.DayLineup(d, locked, roster, games, value), ids, "the same starters as DayLineup, in its order")
+}

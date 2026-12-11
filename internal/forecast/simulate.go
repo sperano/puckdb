@@ -2,7 +2,6 @@ package forecast
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 
 	"github.com/sperano/puckdb/internal/projection"
@@ -38,29 +37,21 @@ func SimulateGames(cfg Config, input Input, keep []int64) (Result, GameDraws, er
 }
 
 func simulate(cfg Config, input Input, keep []int64) (Result, GameDraws, error) {
-	if err := cfg.Validate(); err != nil {
-		return Result{}, GameDraws{}, fmt.Errorf("forecast config: %w", err)
-	}
-	if err := validateInput(input); err != nil {
-		return Result{}, GameDraws{}, err
-	}
-	players, coverage := buildPlayers(cfg, input)
-	plan := newDrawPlan(input.Schedule, players)
-	lines := make([][]Line, len(players))
-	for i := range lines {
-		lines[i] = make([]Line, cfg.Draws)
-	}
-	acc := newDateAccumulator(plan)
-	kept := acc.keep(cfg, plan, keep)
-	for d := range cfg.Draws {
-		plan.draw(cfg, newSampler(cfg.Seed, modelStreamBase+uint64(d)), d, lines, acc)
-	}
+	var kept GameDraws
+	result, err := simulateInChunks(cfg, input, keep, cfg.Draws, func(_ int, games GameDraws) error {
+		kept = games
+		return nil
+	})
+	return result, kept, err
+}
+
+func newResult(cfg Config, input Input, coverage Coverage, plan *drawPlan, lines [][]Line, acc *dateAccumulator) Result {
 	return Result{
 		Season: input.Season, Cutoff: input.Cutoff, From: input.From, Through: input.Through,
 		Config: cfg, Coverage: coverage,
 		Players: summarize(cfg, plan, lines, acc),
 		Lines:   lines,
-	}, kept, nil
+	}
 }
 
 // side is one of a player's club games in the window: the game's index in
@@ -187,7 +178,8 @@ func pickStarter(s sampler, goalies []member, params []drawParams) int {
 type dateAccumulator struct {
 	sums   [][]Line
 	played [][]int
-	kept   map[int][][]Line // player index -> [side][draw]
+	kept   map[int][][]Line // player index -> [side][draw - first]
+	first  int
 }
 
 func newDateAccumulator(plan *drawPlan) *dateAccumulator {
@@ -202,7 +194,7 @@ func newDateAccumulator(plan *drawPlan) *dateAccumulator {
 func (a *dateAccumulator) add(player, side, draw int, line Line) {
 	a.sums[player][side].add(line)
 	if games, ok := a.kept[player]; ok {
-		games[side][draw].add(line)
+		games[side][draw-a.first].add(line)
 	}
 	if line[lineGamesPlayed] > 0 {
 		a.played[player][side]++
