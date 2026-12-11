@@ -95,6 +95,8 @@ type accumulator struct {
 	scratch  []Result
 	minimum  int64
 	enforced bool
+	// record, when set, keeps every draw's results.
+	record *drawResults
 }
 
 func newAccumulator(rules Rules, draws int) *accumulator {
@@ -133,7 +135,11 @@ func (a *accumulator) add(rules Rules, totals [2]Totals) {
 			}
 		}
 	}
-	a.overall[Overall(a.scratch)+1]++
+	overall := Overall(a.scratch)
+	a.overall[overall+1]++
+	if a.record != nil {
+		a.record.add(overall, won, lost, a.scratch)
+	}
 	a.won[won]++
 	a.lost[lost]++
 	for t := range totals {

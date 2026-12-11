@@ -20,15 +20,21 @@ var updateGolden = flag.Bool("update", false, "rewrite the golden report")
 
 // renderFixture is a report of a week with one day left: Away leads goals
 // and Home has two starts left, one a skater the forecast lacks.
-func renderFixture(t *testing.T) Report {
+// Fixture players: a forecast skater and his game.
+const (
+	fixtureSkater int64 = 8001
+	fixtureGame   int64 = 900
+)
+
+func renderFixtureInput(t *testing.T) Input {
 	t.Helper()
 	rules := testRules(t)
 	home := goalieTotals(1, 28, 30, 2, 3600)
 	home[Goals], home[Wins] = 4, 1
 	away := goalieTotals(2, 50, 55, 5, 7200)
 	away[Goals], away[PenaltyMinutes], away[Wins] = 5, 6, 1
-	const skater, game int64 = 8001, 900
-	in := Input{Rules: rules, Draws: 4,
+	const skater, game = fixtureSkater, fixtureGame
+	return Input{Rules: rules, Draws: 4,
 		Teams: [2]Team{{TeamID: teamHome, Current: home, Starts: []Start{skaterStart(skater, game), skaterStart(8009, game)}},
 			{TeamID: teamAway, Current: away}},
 		Games: map[int64]forecast.PlayerGameDraws{skater: drawsOf(game,
@@ -36,6 +42,13 @@ func renderFixture(t *testing.T) Report {
 			line(t, map[projection.Stat]int32{projection.StatGoals: 0, projection.StatPenaltyMinutes: 2}),
 			line(t, map[projection.Stat]int32{projection.StatGoals: 2}))},
 	}
+}
+
+func renderFixture(t *testing.T) Report {
+	t.Helper()
+	in := renderFixtureInput(t)
+	rules, home, away := in.Rules, in.Teams[0].Current, in.Teams[1].Current
+	const skater = fixtureSkater
 	odds, err := Simulate(in)
 	require.NoError(t, err)
 	report := Report{

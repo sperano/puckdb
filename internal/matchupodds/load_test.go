@@ -30,7 +30,7 @@ func TestStartsOfResolvesEachStartersGameAndKind(t *testing.T) {
 	players := map[int]rosterPlayer{1: {nhlID: 8001}, 2: {nhlID: 8002}}
 	forecasts := map[int64]forecast.PlayerForecast{8001: {PlayerID: 8001, Kind: projection.PlayerKindSkater}, 8002: {PlayerID: 8002, Kind: projection.PlayerKindGoalie}}
 
-	starts := startsOf(lineups, in, players, forecasts)
+	starts := startsOf(lineups, in.Roster, in.Games, players, forecasts)
 
 	assert.Equal(t, []Start{
 		{Date: day1, YahooPlayerID: 1, NHLPlayerID: 8001, Kind: projection.PlayerKindSkater, GameID: 501},

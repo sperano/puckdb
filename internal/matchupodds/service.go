@@ -33,6 +33,8 @@ type Queries interface {
 	ListMatchupOddsPlayers(ctx context.Context, yahooPlayerIDs []int64) ([]sqlcdb.ListMatchupOddsPlayersRow, error)
 	ListNHLDayImportDates(ctx context.Context, arg sqlcdb.ListNHLDayImportDatesParams) ([]pgtype.Date, error)
 	ListRegularSeasonGameStates(ctx context.Context, arg sqlcdb.ListRegularSeasonGameStatesParams) ([]sqlcdb.ListRegularSeasonGameStatesRow, error)
+	GetLatestYahooLeagueRosterDateOnOrBefore(ctx context.Context, arg sqlcdb.GetLatestYahooLeagueRosterDateOnOrBeforeParams) (pgtype.Date, error)
+	ListTradeReplacementPlayers(ctx context.Context, arg sqlcdb.ListTradeReplacementPlayersParams) ([]sqlcdb.ListTradeReplacementPlayersRow, error)
 }
 
 // ForecastSource loads the forecast's inputs; *forecast.PGStore satisfies
@@ -77,24 +79,11 @@ type Request struct {
 // simulates the rest of its week. A league that is not scored by
 // head-to-head categories fails with ErrUnsupportedFormat.
 func (s Service) Odds(ctx context.Context, req Request) (Report, error) {
-	if err := validateRequest(req); err != nil {
-		return Report{}, err
-	}
-	snapshot, err := draft.LoadRulesSnapshot(ctx, s.Queries, req.Season, req.LeagueID)
+	c, report, err := s.prepare(ctx, req)
 	if err != nil {
 		return Report{}, err
 	}
-	c := planner.ConstraintsFor(snapshot)
-	rules, err := RulesFor(c)
-	if err != nil {
-		return Report{}, err
-	}
-	report := Report{Season: req.Season, LeagueID: req.LeagueID, LeagueKey: rules.LeagueKey, Rules: rules,
-		Now: req.Now, Today: c.FantasyDay(req.Now), Draws: req.Draws, Seed: req.Seed}
-	if err := s.loadWeek(ctx, req, &report); err != nil {
-		return Report{}, err
-	}
-	in, err := s.load(ctx, c, req, &report)
+	in, _, err := s.load(ctx, c, req, &report, nil)
 	if err != nil {
 		return Report{}, err
 	}
@@ -103,6 +92,29 @@ func (s Service) Odds(ctx context.Context, req Request) (Report, error) {
 	}
 	report.Warnings = report.warnings()
 	return report, nil
+}
+
+// prepare validates the request and reads the league's rules and the
+// matchup's week.
+func (s Service) prepare(ctx context.Context, req Request) (planner.Constraints, Report, error) {
+	if err := validateRequest(req); err != nil {
+		return planner.Constraints{}, Report{}, err
+	}
+	snapshot, err := draft.LoadRulesSnapshot(ctx, s.Queries, req.Season, req.LeagueID)
+	if err != nil {
+		return planner.Constraints{}, Report{}, err
+	}
+	c := planner.ConstraintsFor(snapshot)
+	rules, err := RulesFor(c)
+	if err != nil {
+		return planner.Constraints{}, Report{}, err
+	}
+	report := Report{Season: req.Season, LeagueID: req.LeagueID, LeagueKey: rules.LeagueKey, Rules: rules,
+		Now: req.Now, Today: c.FantasyDay(req.Now), Draws: req.Draws, Seed: req.Seed}
+	if err := s.loadWeek(ctx, req, &report); err != nil {
+		return planner.Constraints{}, Report{}, err
+	}
+	return c, report, nil
 }
 
 func validateRequest(req Request) error {

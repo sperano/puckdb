@@ -34,80 +34,129 @@ type rosterPlayer struct {
 	name  string
 }
 
+// remaining is what the rest of the week is played with: both teams'
+// windows, the rostered (and extra) players' NHL matches, the forecast
+// players' start values and forecasts.
+type remaining struct {
+	weeks     [2]planner.TeamWeek
+	players   map[int]rosterPlayer
+	values    valueTable
+	forecasts map[int64]forecast.PlayerForecast
+}
+
 // load assembles the simulation input: the teams' names and week-to-date
 // totals and, when days are left, their rosters, the forecast and the
-// lineups of the rest of the week.
-func (s Service) load(ctx context.Context, c planner.Constraints, req Request, report *Report) (Input, error) {
+// lineups of the rest of the week. extra are players Teams[0] may add
+// (matchup scenarios): the forecast keeps their draws too, and their clubs'
+// games are loaded.
+func (s Service) load(ctx context.Context, c planner.Constraints, req Request, report *Report, extra []planner.RosterPlayer) (Input, remaining, error) {
 	in := Input{Rules: report.Rules, Draws: req.Draws}
 	for t := range report.Teams {
 		team, err := s.Queries.GetYahooTeam(ctx, sqlcdb.GetYahooTeamParams{LeagueID: int32(req.LeagueID), ID: int32(report.Teams[t].TeamID)})
 		if err != nil {
-			return Input{}, fmt.Errorf("load league %d team %d: %w", req.LeagueID, report.Teams[t].TeamID, err)
+			return Input{}, remaining{}, fmt.Errorf("load league %d team %d: %w", req.LeagueID, report.Teams[t].TeamID, err)
 		}
 		report.Teams[t].Name = team.Name
 	}
 	if err := s.loadCurrent(ctx, c, req, report); err != nil {
-		return Input{}, err
+		return Input{}, remaining{}, err
 	}
+	var rem remaining
 	if report.Remaining() {
-		if err := s.loadRemaining(ctx, c, req, report, &in); err != nil {
-			return Input{}, err
+		var err error
+		if rem, err = s.loadRemaining(ctx, c, req, report, &in, extra); err != nil {
+			return Input{}, remaining{}, err
 		}
 	}
 	for t := range in.Teams {
 		in.Teams[t].TeamID, in.Teams[t].Current = report.Teams[t].TeamID, report.Teams[t].Current
 	}
-	return in, nil
+	return in, rem, nil
 }
 
-func (s Service) loadRemaining(ctx context.Context, c planner.Constraints, req Request, report *Report, in *Input) error {
-	from := report.Today
-	if from.Before(report.WeekStart) {
-		from = report.WeekStart
+// windowStart is the first day still to play.
+func (r Report) windowStart() time.Time {
+	if r.Today.Before(r.WeekStart) {
+		return r.WeekStart
 	}
-	var weeks [2]planner.TeamWeek
-	for t := range weeks {
+	return r.Today
+}
+
+func (s Service) loadRemaining(ctx context.Context, c planner.Constraints, req Request, report *Report, in *Input,
+	extra []planner.RosterPlayer) (remaining, error) {
+	var rem remaining
+	for t := range rem.weeks {
 		week, err := planner.LoadTeamWeek(ctx, s.Queries, s.schedules(), planner.TeamWeekRequest{
-			Season: req.Season, LeagueID: req.LeagueID, TeamID: report.Teams[t].TeamID, From: from, To: report.WeekEnd, Now: req.Now,
+			Season: req.Season, LeagueID: req.LeagueID, TeamID: report.Teams[t].TeamID,
+			From: report.windowStart(), To: report.WeekEnd, Now: req.Now, ExtraClubs: extraClubs(t, extra),
 		})
 		if err != nil {
-			return err
+			return remaining{}, err
 		}
-		weeks[t] = week
+		rem.weeks[t] = week
 		report.Teams[t].RosterDate, report.Teams[t].Schedule = week.RosterDate, week.Schedule
 	}
-	players, err := s.loadPlayers(ctx, weeks)
-	if err != nil {
-		return err
+	var err error
+	if rem.players, err = s.loadPlayers(ctx, rem.weeks, extra); err != nil {
+		return remaining{}, err
 	}
-	report.Players = make(map[int]string, len(players))
-	for id, p := range players {
+	report.Players = make(map[int]string, len(rem.players))
+	for id, p := range rem.players {
 		report.Players[id] = p.name
 	}
-	result, games, err := s.forecast(ctx, req, report, weeks, players)
+	result, games, err := s.forecast(ctx, req, report, rem.weeks, rem.players)
 	if err != nil {
-		return err
+		return remaining{}, err
 	}
 	in.Games = games.Players
 	report.Forecast = result.Coverage
-	values := startValues(report.Rules, result.Players)
-	forecasts := forecastsByID(result.Players)
-	for t, week := range weeks {
-		value := func(yahooID int) float64 { return values.of(players[yahooID].nhlID) }
-		lineups := dailyLineups(c, week.Input, value)
+	rem.values = startValues(report.Rules, result.Players)
+	rem.forecasts = forecastsByID(result.Players)
+	for t, week := range rem.weeks {
+		lineups := dailyLineups(c, week.Input, rem.value(nil))
 		report.Teams[t].Lineups = lineups
-		in.Teams[t].Starts = startsOf(lineups, week.Input, players, forecasts)
-		report.SparseStarters = appendSparse(report.SparseStarters, in.Teams[t].Starts, forecasts)
+		in.Teams[t].Starts = startsOf(lineups, week.Input.Roster, week.Input.Games, rem.players, rem.forecasts)
+		report.SparseStarters = appendSparse(report.SparseStarters, in.Teams[t].Starts, rem.forecasts)
 	}
-	return nil
+	return rem, nil
 }
 
-func (s Service) loadPlayers(ctx context.Context, weeks [2]planner.TeamWeek) (map[int]rosterPlayer, error) {
+// value is a player's start value by Yahoo ID; override, when set, may
+// replace it.
+func (rem remaining) value(override func(yahooID int, value float64) float64) func(int) float64 {
+	return func(yahooID int) float64 {
+		v := rem.values.of(rem.players[yahooID].nhlID)
+		if override != nil {
+			return override(yahooID, v)
+		}
+		return v
+	}
+}
+
+// extraClubs are the clubs of the extra players, loaded for Teams[0] only.
+func extraClubs(team int, extra []planner.RosterPlayer) []int64 {
+	if team != 0 {
+		return nil
+	}
+	var clubs []int64
+	for _, p := range extra {
+		if p.NHLTeamID != 0 && !slices.Contains(clubs, p.NHLTeamID) {
+			clubs = append(clubs, p.NHLTeamID)
+		}
+	}
+	slices.Sort(clubs)
+	return clubs
+}
+
+func (s Service) loadPlayers(ctx context.Context, weeks [2]planner.TeamWeek, extra []planner.RosterPlayer) (map[int]rosterPlayer, error) {
 	var ids []int64
 	for _, week := range weeks {
 		for _, p := range week.Input.Roster {
 			ids = append(ids, int64(p.YahooPlayerID))
 		}
+	}
+	for _, p := range extra {
+		ids = append(ids, int64(p.YahooPlayerID))
 	}
 	rows, err := s.Queries.ListMatchupOddsPlayers(ctx, ids)
 	if err != nil {
@@ -120,8 +169,20 @@ func (s Service) loadPlayers(ctx context.Context, weeks [2]planner.TeamWeek) (ma
 	return players, nil
 }
 
+// Lineup valuation: the start values (and so every daily lineup) come from
+// a forecast of these draws and seed whatever the request's, so a lineup
+// never changes with the request's seed or draws; only the outcomes do,
+// which the standard errors describe. A request with them reuses its own
+// forecast.
+const (
+	ValuationDraws = 2000
+	ValuationSeed  = 1
+)
+
 // forecast simulates the rest of the week's games of both rosters' clubs,
-// keeping the rostered players' lines game by game.
+// keeping the rostered players' lines game by game, and returns the player
+// summaries the start values read: the valuation forecast's
+// (ValuationDraws, ValuationSeed).
 func (s Service) forecast(ctx context.Context, req Request, report *Report,
 	weeks [2]planner.TeamWeek, players map[int]rosterPlayer) (forecast.Result, forecast.GameDraws, error) {
 	season := draft.NHLSeasonID(req.Season)
@@ -133,11 +194,7 @@ func (s Service) forecast(ctx context.Context, req Request, report *Report,
 	if err != nil {
 		return forecast.Result{}, forecast.GameDraws{}, err
 	}
-	start := report.Today
-	if start.Before(report.WeekStart) {
-		start = report.WeekStart
-	}
-	input := data.Input(prior, report.Today, start, report.WeekEnd)
+	input := data.Input(prior, report.Today, report.windowStart(), report.WeekEnd)
 	input.Schedule = scheduleOf(weeks)
 	keep := make([]int64, 0, len(players))
 	for _, p := range players {
@@ -150,7 +207,15 @@ func (s Service) forecast(ctx context.Context, req Request, report *Report,
 	if err != nil {
 		return forecast.Result{}, forecast.GameDraws{}, fmt.Errorf("forecast the rest of the week: %w", err)
 	}
-	return result, games, nil
+	if cfg.Draws == ValuationDraws && cfg.Seed == ValuationSeed {
+		return result, games, nil
+	}
+	cfg.Draws, cfg.Seed = ValuationDraws, ValuationSeed
+	valuation, err := forecast.Simulate(cfg, input)
+	if err != nil {
+		return forecast.Result{}, forecast.GameDraws{}, fmt.Errorf("forecast the start values: %w", err)
+	}
+	return valuation, games, nil
 }
 
 // scheduleOf merges both teams' playable games of the window.
@@ -187,13 +252,14 @@ func dailyLineups(c planner.Constraints, in planner.StartsInput, value func(yaho
 	return lineups
 }
 
-// startsOf turns the daily lineups into starts: each started player's NHL
+// startsOf turns the daily lineups of a team holding the rostered players
+// into starts: each started player's NHL
 // match, kind (the forecast's, else goalie when Yahoo lists him as one) and
 // the playable game of his club that day.
-func startsOf(lineups []Lineup, in planner.StartsInput, players map[int]rosterPlayer,
+func startsOf(lineups []Lineup, rostered []planner.RosterPlayer, games []planner.Game, players map[int]rosterPlayer,
 	forecasts map[int64]forecast.PlayerForecast) []Start {
-	roster := make(map[int]planner.RosterPlayer, len(in.Roster))
-	for _, p := range in.Roster {
+	roster := make(map[int]planner.RosterPlayer, len(rostered))
+	for _, p := range rostered {
 		roster[p.YahooPlayerID] = p
 	}
 	var starts []Start
@@ -206,7 +272,7 @@ func startsOf(lineups []Lineup, in planner.StartsInput, players map[int]rosterPl
 			} else if slices.Contains(p.EligiblePositions, goaliePosition) {
 				start.Kind = projection.PlayerKindGoalie
 			}
-			start.GameID = gameOf(in.Games, day.Date, p.NHLTeamID)
+			start.GameID = gameOf(games, day.Date, p.NHLTeamID)
 			starts = append(starts, start)
 		}
 	}

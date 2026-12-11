@@ -247,7 +247,9 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 	}
 	opts.Draft = newDraftService(pool)
 	opts.WeeklyPlans = newWeeklyPlanner(queries, opts.Draft, pool, dataPathFrom(viper.GetViper()))
-	opts.Trades = newTradeComparer(queries, pool, dataPathFrom(viper.GetViper()))
+	forecasts := newForecastSource(queries, pool, dataPathFrom(viper.GetViper()))
+	opts.Trades = newTradeComparer(forecasts)
+	opts.MatchupScenarios = newMatchupScenarios(queries, forecasts)
 	opts.PlayerFeatures = playerfeature.NewPGStore(pool)
 	opts.UsageAlerts = usagealert.NewPGStore(pool)
 	opts.Similarity = &similarity.Service{Source: similarity.NewPGSource(pool)}

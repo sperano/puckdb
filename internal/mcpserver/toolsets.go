@@ -62,6 +62,10 @@ type Options struct {
 	// Trades evaluates proposed trades (get_yahoo_trade_evaluation,
 	// tradecompare.Service); required with the yahoo toolset.
 	Trades TradeComparer
+	// MatchupScenarios compares a team's matchup odds under roster moves
+	// (get_yahoo_matchup_scenarios, matchupodds.Limited); required with the
+	// yahoo toolset.
+	MatchupScenarios MatchupScenarioRunner
 	// PlayerFeatures is the precomputed player feature read path
 	// (playerfeature.PGStore) of the nhl toolset's get_player_features;
 	// required with the nhl toolset.
@@ -115,6 +119,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Trades == nil {
 		return fmt.Errorf("the %s toolset needs a trade comparer", ToolsetYahoo)
+	}
+	if o.HasToolset(ToolsetYahoo) && o.MatchupScenarios == nil {
+		return fmt.Errorf("the %s toolset needs a matchup scenario runner", ToolsetYahoo)
 	}
 	return nil
 }
