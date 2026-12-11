@@ -69,7 +69,8 @@ func cmdForecastRotoBacktest() *cobra.Command {
 		Use:   "roto-backtest",
 		Short: "Score rotisserie rank forecasts against a completed season",
 		Long: `Forecast a completed Yahoo rotisserie season's final standings at each
---roto-cutoffs day (08:00 Pacific), as forecast roto would have then, and
+--roto-cutoffs day (16:00 UTC: 08:00 Pacific standard time, 09:00
+daylight), as forecast roto would have then, and
 score the rank distributions against the standings the season ended with
 (rebuilt the same way): ranked probability score, expected-rank error and
 Brier score of first place beside the current-standings and uniform

@@ -1255,7 +1255,7 @@ var RotoClockFlags = FlagGroup{
 // RotoBacktestFlags defines the cutoff flag of `forecast roto-backtest`.
 var RotoBacktestFlags = FlagGroup{
 	Flags: []FlagDef{
-		{FlagRotoCutoffs, "", DefaultRotoCutoffs, "Comma-separated fantasy days (YYYY-MM-DD) to forecast at, each at 08:00 Pacific; required", false},
+		{FlagRotoCutoffs, "", DefaultRotoCutoffs, "Comma-separated fantasy days (YYYY-MM-DD) to forecast at, each at 16:00 UTC (08:00 Pacific standard time, 09:00 daylight); required", false},
 	},
 }
 

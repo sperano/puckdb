@@ -93,9 +93,9 @@ func TestRenderMarkdownOfACompletedSeason(t *testing.T) {
 	assert.NotContains(t, warningCodes(report.warnings()), WarnNoStarts)
 }
 
-func TestRenderMarkdownWithDaysLeftButNoStart(t *testing.T) {
+func TestRenderMarkdownOfASettledOddsWithDaysLeft(t *testing.T) {
 	report := renderFixture(t)
-	report.Odds.Settled = true
+	report.Odds.Settled = true // Settled itself is derived in simulate_test.go; this checks its rendering
 
 	var b strings.Builder
 	require.NoError(t, RenderMarkdown(&b, report))
@@ -114,7 +114,7 @@ func TestRenderBacktestMarkdownMatchesTheGoldenReport(t *testing.T) {
 	}
 	report := BacktestReport{Final: final, Calibration: Calibrate(outcomes), Runs: []BacktestRun{{
 		Now: time.Date(2027, 1, 3, 16, 0, 0, 0, time.UTC), Today: day(1, 3), Outcomes: outcomes, Calibration: Calibrate(outcomes),
-		Warnings: []Warning{{Code: WarnRosterStale}, {Code: WarnRosterStale}, {Code: WarnGamesLimit}},
+		Warnings: []Warning{{Code: WarnRosterStale}, {Code: WarnRosterStale}, {Code: WarnUnfinishedGames}},
 	}}}
 
 	var b strings.Builder

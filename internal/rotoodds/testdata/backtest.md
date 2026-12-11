@@ -39,7 +39,7 @@ Events "finish k-th or better" for every k but the last, binned by forecast prob
 
 | Fantasy day | RPS | Current RPS | 50% coverage | 80% coverage | Warnings |
 |---|---:|---:|---:|---:|---|
-| 2027-01-03 | 0.0333 | 0.0000 | 100.0% | 100.0% | roster_stale, games_limit_unstated |
+| 2027-01-03 | 0.0333 | 0.0000 | 100.0% | 100.0% | roster_stale, unfinished_games |
 
 ## Final standings warnings
 

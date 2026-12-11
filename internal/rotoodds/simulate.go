@@ -48,9 +48,10 @@ func (in Input) remaining() bool {
 	return slices.ContainsFunc(in.Teams, func(t Team) bool { return len(t.Starts) > 0 })
 }
 
-// Simulate plays the rest of the season in every draw of games
-// (forecast.SimulateGames over the starters, holding in.Draws draws) and
-// ranks the teams. The same input always gives the same odds.
+// Simulate plays the rest of the season in every draw of the given games
+// (in.Draws draws of the starters' games; the service builds them with
+// forecast.SimulateGamesInChunks) and ranks the teams. The same input
+// always gives the same odds.
 func Simulate(in Input, games forecast.GameDraws) (Odds, error) {
 	sim, err := newSimulation(in)
 	if err != nil {

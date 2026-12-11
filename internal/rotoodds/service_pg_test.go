@@ -24,15 +24,18 @@ import (
 // 2026-12-04 08:00 PT: Dec 1-3 are played, games are left on Dec 5 and 6.
 const (
 	pgNHLSeason = 20262027
-	pgDraws     = 200
-	pgSeed      = 7
-	teamAlpha   = 1
-	teamBeta    = 2
-	teamGamma   = 3
-	clubA       = 10
-	clubB       = 20
-	clubC       = 30
-	clubD       = 40
+	// lostGamesDelta allows a few of the pgDraws draws where a started
+	// player does not dress (5% of them).
+	lostGamesDelta = 0.05
+	pgDraws        = 200
+	pgSeed         = 7
+	teamAlpha      = 1
+	teamBeta       = 2
+	teamGamma      = 3
+	clubA          = 10
+	clubB          = 20
+	clubC          = 30
+	clubD          = 40
 )
 
 var pgNow = time.Date(2026, 12, 4, 16, 0, 0, 0, time.UTC)
@@ -235,7 +238,10 @@ func TestStandingsRebuildsTheSeasonUnderAnExhaustedLimit(t *testing.T) {
 	a := odds.Teams[0]
 	assert.Equal(t, TeamCoverage{Starts: 2}, a.Coverage, "Alpha's skater and goalie start on Dec 5")
 	assert.Equal(t, 3.0, a.Categories[0].Final.Mean, "C and G are exhausted: Alpha adds nothing")
-	assert.Positive(t, a.LostGames)
+	// Both Dec 5 starts are lost in every draw where the player dresses:
+	// at most 2 per draw, nearly always both.
+	assert.LessOrEqual(t, a.LostGames, 2.0)
+	assert.InDelta(t, 2.0, a.LostGames, lostGamesDelta)
 	assert.Equal(t, PositionGames{Position: "C", Limit: 2, Current: 2, Final: forecast.Distribution{Mean: 2, P10: 2, P50: 2, P90: 2}, Exhausted: 1}, a.Games[0])
 	assert.Equal(t, 1.0, a.Games[2].Exhausted)
 	for t2, team := range odds.Teams {
@@ -269,7 +275,7 @@ func TestStandingsWithoutAStatedLimitCountsEveryGame(t *testing.T) {
 	assert.Zero(t, alpha.LostGames)
 	assert.Contains(t, warningCodes(report.Warnings), WarnGamesLimit)
 	assert.Zero(t, report.Odds.Teams[0].LostGames)
-	assert.GreaterOrEqual(t, report.Odds.Teams[0].Categories[0].Final.Mean, 3.0)
+	assert.Greater(t, report.Odds.Teams[0].Categories[0].Final.Mean, 3.0, "Alpha's Dec 5 skater start adds goals to the current 3")
 	assert.Equal(t, 5, report.Forecast.Players)
 }
 
@@ -310,6 +316,24 @@ func TestBacktestScoresAClockAgainstTheFinalStandings(t *testing.T) {
 	assert.Equal(t, teamAlpha, alpha.TeamID)
 	assert.Equal(t, Place{}, alpha.Actual, "Alpha finished first")
 	assert.Equal(t, 6, got.Calibration.Forecasts)
+	for _, run := range got.Runs {
+		for k, o := range run.Outcomes {
+			assert.Equal(t, Place{Better: k}, o.Current, "team %d holds its final place at either clock", o.TeamID)
+			assert.Equal(t, Place{Better: k}, o.Actual, "team %d", o.TeamID)
+		}
+		assert.Equal(t, []float64{0, 0, 1}, run.Outcomes[2].Forecast, "Gamma cannot catch up")
+		assert.InDelta(t, 1.0, run.Outcomes[0].Forecast[0]+run.Outcomes[1].Forecast[0], probDelta, "Alpha or Beta finishes first")
+	}
+	// Alpha's and Beta's forecasts miss their places by the same share q:
+	// each scores RPS q²/2 (two cumulative terms, one off by q), Gamma 0.
+	q := alpha.Forecast[1]
+	assert.Positive(t, q)
+	assert.InDelta(t, q*q/3, got.Calibration.Model.RPS, probDelta)
+	assert.Equal(t, Score{}, got.Calibration.Current, "the standings at either clock are the final ones")
+	// Uniform: cumulative (1/3, 2/3) against first (5/18), second (1/9) and third (5/18).
+	assert.InDelta(t, 2.0/9, got.Calibration.Uniform.RPS, probDelta)
+	assert.Equal(t, 1.0, got.Calibration.CoverageNarrow)
+	assert.Equal(t, 1.0, got.Calibration.CoverageWide)
 	assert.Equal(t, 1, *s.seasons, "the season is loaded once for every clock")
 
 	var b strings.Builder

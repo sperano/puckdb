@@ -186,7 +186,7 @@ func newBins() *bins {
 }
 
 func (b *bins) add(forecast, observed float64) {
-	i := min(int(forecast/ReliabilityWidth), len(b.count)-1)
+	i := min(int(math.Floor(forecast/ReliabilityWidth+cdfTolerance)), len(b.count)-1)
 	b.count[i]++
 	b.forecast[i] += forecast
 	b.observed[i] += observed

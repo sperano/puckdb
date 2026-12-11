@@ -1,6 +1,8 @@
 package rotoodds
 
 import (
+	"math"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,12 +66,14 @@ func TestRulesForGamesLimitSources(t *testing.T) {
 }
 
 func TestRulesForRefusesInvalidGamesLimits(t *testing.T) {
-	negative := -1
+	negative, huge := -1, math.MaxInt64
 	for name, tt := range map[string]struct {
 		setting   string
 		requested *int
 	}{
 		"not a number": {setting: "lots"}, "zero": {setting: "0"}, "negative request": {requested: &negative},
+		"overflowing request": {requested: &huge}, // times the two C slots
+		"overflowing setting": {setting: strconv.Itoa(math.MaxInt64)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			snapshot := testSnapshot("roto")

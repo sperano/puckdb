@@ -73,3 +73,15 @@ func roundBins(bins []ReliabilityBin) []ReliabilityBin {
 	}
 	return out
 }
+
+func TestReliabilityBinsPutABoundaryInTheUpperBin(t *testing.T) {
+	b := newBins()
+	for _, forecast := range []float64{0.2, 0.4, 0.6, 0.8, 1.0} {
+		b.add(forecast, 1)
+	}
+
+	got := b.finish()
+
+	// 0.6/0.2 is 2.9999999999999996 in float64: 0.6 still opens the 0.6-0.8 bin.
+	assert.Equal(t, []int{0, 1, 1, 1, 2}, []int{got[0].Count, got[1].Count, got[2].Count, got[3].Count, got[4].Count})
+}

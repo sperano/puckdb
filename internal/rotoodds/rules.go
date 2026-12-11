@@ -15,6 +15,7 @@ package rotoodds
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 
@@ -28,8 +29,9 @@ var (
 	// ErrUnsupportedFormat means the league is not scored by rotisserie
 	// categories (head-to-head, points).
 	ErrUnsupportedFormat = errors.New("league is not scored by rotisserie categories")
-	// ErrInvalidGamesLimit means the league states a games limit that is
-	// not a positive whole number.
+	// ErrInvalidGamesLimit means the league's games limit is not a
+	// positive whole number, a requested one is negative (0 requests no
+	// limit), or either times a position's slots overflows int64.
 	ErrInvalidGamesLimit = errors.New("invalid games-played limit")
 )
 
@@ -117,6 +119,10 @@ func RulesFor(c planner.Constraints, settings map[string]string, requested *int)
 	if limit.PerSlot > 0 {
 		rules.Limits = make(map[string]int64, len(slotCounts))
 		for position, count := range slotCounts {
+			if count > 0 && int64(limit.PerSlot) > math.MaxInt64/int64(count) {
+				return Rules{}, fmt.Errorf("season %d league %s: %w: %d per slot over %d %s slots overflows",
+					c.Season, c.LeagueKey, ErrInvalidGamesLimit, limit.PerSlot, count, position)
+			}
 			rules.Limits[position] = int64(limit.PerSlot) * int64(count)
 		}
 	}

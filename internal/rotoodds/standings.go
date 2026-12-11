@@ -52,7 +52,7 @@ func compare(a, b score) int {
 // pointsAmong are the roto points of a team scoring s among the others:
 // Yahoo gives the best of n teams n points and the worst 1, and teams tied
 // share the average of the points of the places they hold, which is one
-// point per team below plus half a point per team tied.
+// point plus one per team below plus half a point per team tied.
 func pointsAmong(s score, others []score) float64 {
 	points := 1.0
 	for _, o := range others {

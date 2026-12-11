@@ -112,6 +112,31 @@ func TestSimulateDropsStartsOfAnExhaustedPosition(t *testing.T) {
 	assert.Equal(t, PositionGames{Position: "Util", Limit: 3, Current: 3, Final: forecast.Distribution{Mean: 3, P10: 3, P50: 3, P90: 3}, Exhausted: 1}, util)
 }
 
+func TestSimulateResetsGamesUsedInEachDraw(t *testing.T) {
+	const perSlot = 3 // C: 2 slots, 6 games
+	in := Input{Rules: goalsOnly(t, perSlot), Draws: 2, Teams: []Team{
+		{TeamID: 1, Current: goals(10), Used: map[string]int64{"C": 5}, Starts: []Start{
+			start(skaterA, "C", game1, 5), // draw 0 plays it (6 of 6 used), draw 1 does not (5 of 6)
+			start(skaterB, "C", game2, 6), // lost in draw 0 only
+		}},
+		{TeamID: 2, Current: goals(12)},
+	}}
+	sitOut := line(t, map[projection.Stat]int32{projection.StatGamesPlayed: 0})
+	games := forecast.GameDraws{Draws: 2, Players: map[int64]forecast.PlayerGameDraws{
+		skaterA: {GameIDs: []int64{game1}, Lines: [][]forecast.Line{{skaterLine(t, 1), sitOut}}},
+		skaterB: {GameIDs: []int64{game2}, Lines: [][]forecast.Line{{skaterLine(t, 4), skaterLine(t, 4)}}},
+	}}
+
+	odds, err := Simulate(in, games)
+
+	require.NoError(t, err)
+	team := odds.Teams[0]
+	// Draw 0: 10 + 1, skater B's game lost; draw 1 starts again from 5 used: 10 + 4.
+	assert.Equal(t, 12.5, team.Categories[0].Final.Mean)
+	assert.Equal(t, 0.5, team.LostGames, "one game lost in draw 0, none in draw 1")
+	assert.Equal(t, 1.0, team.Games[0].Exhausted, "both draws reach 6 of 6")
+}
+
 func TestSimulateOfACompletedSeasonIsTheCurrentStandings(t *testing.T) {
 	in := Input{Rules: goalsOnly(t, 0), Draws: 1, Teams: []Team{
 		{TeamID: 1, Current: goals(10)}, {TeamID: 2, Current: goals(20)}, {TeamID: 3, Current: goals(10)},

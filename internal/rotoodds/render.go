@@ -11,7 +11,8 @@ import (
 )
 
 // Rendering: probabilities as percentages with one decimal, roto points
-// with one, and the top places summed in the standings table.
+// with one (category leverage with two), and the top places summed in the
+// standings table.
 const (
 	percentScale = 100
 	topPlaces    = 3
