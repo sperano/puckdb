@@ -86,6 +86,23 @@ func TestRulesForRefusesInvalidGamesLimits(t *testing.T) {
 	}
 }
 
+// The fixture's widest starting position has two slots (C), so MaxInt64/2
+// per slot is the largest limit that fits and one more overflows.
+func TestRulesForGamesLimitOverflowBoundary(t *testing.T) {
+	const widestSlots = 2
+	largest := math.MaxInt64 / widestSlots
+	tooLarge := largest + 1
+	snapshot := testSnapshot("roto")
+	constraints := planner.ConstraintsFor(snapshot)
+
+	rules, err := RulesFor(constraints, snapshot.Rules.Settings, &largest)
+	require.NoError(t, err)
+	require.Equal(t, int64(math.MaxInt64-1), rules.Limits["C"])
+
+	_, err = RulesFor(constraints, snapshot.Rules.Settings, &tooLarge)
+	require.ErrorIs(t, err, ErrInvalidGamesLimit)
+}
+
 func TestRulesForRefusesLeaguesNotScoredByRotoCategories(t *testing.T) {
 	for _, scoringType := range []string{"head", "headone", "point", "headpoint", "unknown-format", ""} {
 		t.Run(scoringType, func(t *testing.T) {
