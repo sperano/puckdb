@@ -153,6 +153,15 @@ func coefficientFor(t *testing.T, model Model, name string) float64 {
 	return model.Coefficients[index]
 }
 
+func TestFitEventRecordsOrderedTrainingIdentity(t *testing.T) {
+	model, err := FitEvent([]SeasonDataset{testDataset(20202021, 80), testDataset(20192020, 80)}, DefaultRidge)
+	require.NoError(t, err)
+	require.Equal(t, "event_model", model.Kind)
+	require.Equal(t, []int32{20192020, 20202021}, model.TrainingSeasons)
+	require.Equal(t, []string{"source-20192020", "source-20202021"}, model.SourceHashes)
+	require.NotEmpty(t, model.Hash)
+}
+
 func sparseCellCount(t *testing.T, cells []SparseCell, shotType string) int {
 	t.Helper()
 	for _, cell := range cells {

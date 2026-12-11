@@ -96,6 +96,8 @@ type Resolver struct {
 	// SimReports builds strategy lab batch reports; nil when there is no
 	// database.
 	SimReports SimExperimentReporter
+	// XG serves bounded precomputed shot maps and quality aggregates.
+	XG XGReader
 }
 
 var temporalStatusToGQL = map[temporalEnums.WorkflowExecutionStatus]model.TemporalWorkflowStatus{

@@ -89,3 +89,9 @@ func TestRootExposesXGEval(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "puckdb xg eval", command.CommandPath())
 }
+
+func TestRootExposesXGPublish(t *testing.T) {
+	command, _, err := Root().Find([]string{"xg", "publish"})
+	require.NoError(t, err)
+	require.Equal(t, "puckdb xg publish", command.CommandPath())
+}

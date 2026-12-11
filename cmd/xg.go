@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -13,6 +15,7 @@ import (
 	"github.com/sperano/puckdb/internal/draft"
 	"github.com/sperano/puckdb/internal/xgfeature"
 	"github.com/sperano/puckdb/internal/xgmodel"
+	"github.com/sperano/puckdb/internal/xgpublish"
 )
 
 const (
@@ -24,8 +27,64 @@ var xgEvalFlagGroups = []*config.FlagGroup{&config.PostgresFlags, &config.XGEval
 
 func cmdXG() *cobra.Command {
 	command := &cobra.Command{Use: "xg", Short: "Event-based expected-goals models"}
-	command.AddCommand(cmdXGEval())
+	command.AddCommand(cmdXGEval(), cmdXGPublish())
 	return command
+}
+
+func cmdXGPublish() *cobra.Command {
+	command := &cobra.Command{Use: "publish <season-start>", Short: "Materialize shot maps and xG quality",
+		Long: "Fit the event model on configured training seasons strictly before the target, then atomically replace the target season's bounded shot-map and quality publication.",
+		Args: cobra.ExactArgs(1), PreRunE: bindFlagsPreRunE(xgEvalFlagGroups...), RunE: func(command *cobra.Command, args []string) error {
+			target, err := strconv.Atoi(args[0])
+			if err != nil || target < minimumXGSeasonStart || target > maximumXGSeasonStart {
+				return fmt.Errorf("season start must be between %d and %d", minimumXGSeasonStart, maximumXGSeasonStart)
+			}
+			return runXGPublish(command.Context(), command.OutOrStdout(), viper.GetInt(config.FlagXGFirstTrainingSeason), target, viper.GetString(config.FlagXGGameType), viper.GetFloat64(config.FlagXGRidge))
+		}}
+	config.InitFlags(command.Flags(), xgEvalFlagGroups...)
+	return command
+}
+
+func runXGPublish(ctx context.Context, w io.Writer, firstTraining, target int, gameType string, ridge float64) error {
+	if firstTraining < minimumXGSeasonStart || firstTraining >= target {
+		return fmt.Errorf("--%s must be earlier than target season", config.FlagXGFirstTrainingSeason)
+	}
+	if gameType != "regular_season" && gameType != "playoffs" {
+		return fmt.Errorf("--%s must be regular_season or playoffs, got %q", config.FlagXGGameType, gameType)
+	}
+	pool, err := openPGXPool(ctx)
+	if err != nil {
+		return fmt.Errorf("open database pool: %w", err)
+	}
+	defer pool.Close()
+	features := xgfeature.NewPGStore(pool)
+	training := make([]xgmodel.SeasonDataset, 0, target-firstTraining)
+	for year := firstTraining; year < target; year++ {
+		season := int32(draft.NHLSeasonID(year))
+		dataset, loadErr := features.LoadSeason(ctx, season, gameType)
+		if loadErr != nil {
+			return loadErr
+		}
+		training = append(training, xgmodel.SeasonDataset{Season: season, Dataset: dataset})
+	}
+	model, err := xgmodel.FitEvent(training, ridge)
+	if err != nil {
+		return fmt.Errorf("fit production model: %w", err)
+	}
+	targetSeason := int32(draft.NHLSeasonID(target))
+	dataset, err := features.LoadSeason(ctx, targetSeason, gameType)
+	if err != nil {
+		return err
+	}
+	publication, err := xgpublish.Build(model, dataset, targetSeason, gameType)
+	if err != nil {
+		return err
+	}
+	metadata, err := xgpublish.NewPGStore(pool).Save(ctx, publication)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(w).Encode(metadata)
 }
 
 func cmdXGEval() *cobra.Command {

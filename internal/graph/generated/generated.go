@@ -1267,6 +1267,8 @@ type ComplexityRoot struct {
 		Standings                      func(childComplexity int, season int, date string) int
 		Team                           func(childComplexity int, season int, teamID int64) int
 		Teams                          func(childComplexity int, season int) int
+		XgQuality                      func(childComplexity int, season int, gameType *string, gameID *int64, playerID *int64, limit *int) int
+		XgShotMap                      func(childComplexity int, season int, gameType *string, gameID *int64, playerID *int64, limit *int) int
 		YahooTokenStatus               func(childComplexity int) int
 	}
 
@@ -1679,6 +1681,73 @@ type ComplexityRoot struct {
 		Status        func(childComplexity int) int
 	}
 
+	XGExclusionCount struct {
+		Count  func(childComplexity int) int
+		Reason func(childComplexity int) int
+	}
+
+	XGMetadata struct {
+		BuiltAt            func(childComplexity int) int
+		CalculationVersion func(childComplexity int) int
+		Candidates         func(childComplexity int) int
+		EmptyNet           func(childComplexity int) int
+		Exclusions         func(childComplexity int) int
+		FeatureHash        func(childComplexity int) int
+		FeatureVersion     func(childComplexity int) int
+		GameType           func(childComplexity int) int
+		Goals              func(childComplexity int) int
+		MissingGoalie      func(childComplexity int) int
+		ModelHash          func(childComplexity int) int
+		ModelVersion       func(childComplexity int) int
+		Scored             func(childComplexity int) int
+		Season             func(childComplexity int) int
+		SourceMaxGameDate  func(childComplexity int) int
+		TrainingCutoff     func(childComplexity int) int
+	}
+
+	XGPoint struct {
+		X func(childComplexity int) int
+		Y func(childComplexity int) int
+	}
+
+	XGQuality struct {
+		Attempts           func(childComplexity int) int
+		ExpectedGoals      func(childComplexity int) int
+		GameID             func(childComplexity int) int
+		Goals              func(childComplexity int) int
+		GoalsAboveExpected func(childComplexity int) int
+		PlayerID           func(childComplexity int) int
+		Role               func(childComplexity int) int
+		TeamID             func(childComplexity int) int
+	}
+
+	XGQualityResult struct {
+		Metadata func(childComplexity int) int
+		Rows     func(childComplexity int) int
+	}
+
+	XGShot struct {
+		Clock        func(childComplexity int) int
+		EmptyNet     func(childComplexity int) int
+		EventID      func(childComplexity int) int
+		Exclusions   func(childComplexity int) int
+		ExpectedGoal func(childComplexity int) int
+		GameDate     func(childComplexity int) int
+		GameID       func(childComplexity int) int
+		Goal         func(childComplexity int) int
+		GoalieID     func(childComplexity int) int
+		Location     func(childComplexity int) int
+		Period       func(childComplexity int) int
+		ShooterID    func(childComplexity int) int
+		ShotType     func(childComplexity int) int
+		TeamID       func(childComplexity int) int
+	}
+
+	XGShotMap struct {
+		Metadata func(childComplexity int) int
+		Shots    func(childComplexity int) int
+	}
+
 	YahooTokenStatus struct {
 		LoginURL func(childComplexity int) int
 		Valid    func(childComplexity int) int
@@ -1834,6 +1903,8 @@ type QueryResolver interface {
 	SimExperimentReport(ctx context.Context, id int, registeredAt *string) (*model.SimExperimentReport, error)
 	SimExperimentBatch(ctx context.Context, id int) (*model.SimExperimentBatch, error)
 	SimExperimentBatches(ctx context.Context, limit *int) ([]*model.SimExperimentBatch, error)
+	XgShotMap(ctx context.Context, season int, gameType *string, gameID *int64, playerID *int64, limit *int) (*model.XGShotMap, error)
+	XgQuality(ctx context.Context, season int, gameType *string, gameID *int64, playerID *int64, limit *int) (*model.XGQualityResult, error)
 }
 type ReplayEventResolver interface {
 	PeriodType(ctx context.Context, obj *replay.Event) (string, error)
@@ -7911,6 +7982,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Teams(childComplexity, args["season"].(int)), true
+	case "Query.xgQuality":
+		if e.ComplexityRoot.Query.XgQuality == nil {
+			break
+		}
+
+		args, err := ec.field_Query_xgQuality_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.XgQuality(childComplexity, args["season"].(int), args["gameType"].(*string), args["gameId"].(*int64), args["playerId"].(*int64), args["limit"].(*int)), true
+	case "Query.xgShotMap":
+		if e.ComplexityRoot.Query.XgShotMap == nil {
+			break
+		}
+
+		args, err := ec.field_Query_xgShotMap_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.XgShotMap(childComplexity, args["season"].(int), args["gameType"].(*string), args["gameId"].(*int64), args["playerId"].(*int64), args["limit"].(*int)), true
 	case "Query.yahooTokenStatus":
 		if e.ComplexityRoot.Query.YahooTokenStatus == nil {
 			break
@@ -9708,6 +9801,289 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.WorkflowResult.Status(childComplexity), true
+
+	case "XGExclusionCount.count":
+		if e.ComplexityRoot.XGExclusionCount.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGExclusionCount.Count(childComplexity), true
+	case "XGExclusionCount.reason":
+		if e.ComplexityRoot.XGExclusionCount.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGExclusionCount.Reason(childComplexity), true
+
+	case "XGMetadata.builtAt":
+		if e.ComplexityRoot.XGMetadata.BuiltAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.BuiltAt(childComplexity), true
+	case "XGMetadata.calculationVersion":
+		if e.ComplexityRoot.XGMetadata.CalculationVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.CalculationVersion(childComplexity), true
+	case "XGMetadata.candidates":
+		if e.ComplexityRoot.XGMetadata.Candidates == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.Candidates(childComplexity), true
+	case "XGMetadata.emptyNet":
+		if e.ComplexityRoot.XGMetadata.EmptyNet == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.EmptyNet(childComplexity), true
+	case "XGMetadata.exclusions":
+		if e.ComplexityRoot.XGMetadata.Exclusions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.Exclusions(childComplexity), true
+	case "XGMetadata.featureHash":
+		if e.ComplexityRoot.XGMetadata.FeatureHash == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.FeatureHash(childComplexity), true
+	case "XGMetadata.featureVersion":
+		if e.ComplexityRoot.XGMetadata.FeatureVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.FeatureVersion(childComplexity), true
+	case "XGMetadata.gameType":
+		if e.ComplexityRoot.XGMetadata.GameType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.GameType(childComplexity), true
+	case "XGMetadata.goals":
+		if e.ComplexityRoot.XGMetadata.Goals == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.Goals(childComplexity), true
+	case "XGMetadata.missingGoalie":
+		if e.ComplexityRoot.XGMetadata.MissingGoalie == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.MissingGoalie(childComplexity), true
+	case "XGMetadata.modelHash":
+		if e.ComplexityRoot.XGMetadata.ModelHash == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.ModelHash(childComplexity), true
+	case "XGMetadata.modelVersion":
+		if e.ComplexityRoot.XGMetadata.ModelVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.ModelVersion(childComplexity), true
+	case "XGMetadata.scored":
+		if e.ComplexityRoot.XGMetadata.Scored == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.Scored(childComplexity), true
+	case "XGMetadata.season":
+		if e.ComplexityRoot.XGMetadata.Season == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.Season(childComplexity), true
+	case "XGMetadata.sourceMaxGameDate":
+		if e.ComplexityRoot.XGMetadata.SourceMaxGameDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.SourceMaxGameDate(childComplexity), true
+	case "XGMetadata.trainingCutoff":
+		if e.ComplexityRoot.XGMetadata.TrainingCutoff == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGMetadata.TrainingCutoff(childComplexity), true
+
+	case "XGPoint.x":
+		if e.ComplexityRoot.XGPoint.X == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGPoint.X(childComplexity), true
+	case "XGPoint.y":
+		if e.ComplexityRoot.XGPoint.Y == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGPoint.Y(childComplexity), true
+
+	case "XGQuality.attempts":
+		if e.ComplexityRoot.XGQuality.Attempts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.Attempts(childComplexity), true
+	case "XGQuality.expectedGoals":
+		if e.ComplexityRoot.XGQuality.ExpectedGoals == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.ExpectedGoals(childComplexity), true
+	case "XGQuality.gameId":
+		if e.ComplexityRoot.XGQuality.GameID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.GameID(childComplexity), true
+	case "XGQuality.goals":
+		if e.ComplexityRoot.XGQuality.Goals == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.Goals(childComplexity), true
+	case "XGQuality.goalsAboveExpected":
+		if e.ComplexityRoot.XGQuality.GoalsAboveExpected == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.GoalsAboveExpected(childComplexity), true
+	case "XGQuality.playerId":
+		if e.ComplexityRoot.XGQuality.PlayerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.PlayerID(childComplexity), true
+	case "XGQuality.role":
+		if e.ComplexityRoot.XGQuality.Role == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.Role(childComplexity), true
+	case "XGQuality.teamId":
+		if e.ComplexityRoot.XGQuality.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQuality.TeamID(childComplexity), true
+
+	case "XGQualityResult.metadata":
+		if e.ComplexityRoot.XGQualityResult.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQualityResult.Metadata(childComplexity), true
+	case "XGQualityResult.rows":
+		if e.ComplexityRoot.XGQualityResult.Rows == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGQualityResult.Rows(childComplexity), true
+
+	case "XGShot.clock":
+		if e.ComplexityRoot.XGShot.Clock == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.Clock(childComplexity), true
+	case "XGShot.emptyNet":
+		if e.ComplexityRoot.XGShot.EmptyNet == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.EmptyNet(childComplexity), true
+	case "XGShot.eventId":
+		if e.ComplexityRoot.XGShot.EventID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.EventID(childComplexity), true
+	case "XGShot.exclusions":
+		if e.ComplexityRoot.XGShot.Exclusions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.Exclusions(childComplexity), true
+	case "XGShot.expectedGoal":
+		if e.ComplexityRoot.XGShot.ExpectedGoal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.ExpectedGoal(childComplexity), true
+	case "XGShot.gameDate":
+		if e.ComplexityRoot.XGShot.GameDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.GameDate(childComplexity), true
+	case "XGShot.gameId":
+		if e.ComplexityRoot.XGShot.GameID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.GameID(childComplexity), true
+	case "XGShot.goal":
+		if e.ComplexityRoot.XGShot.Goal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.Goal(childComplexity), true
+	case "XGShot.goalieId":
+		if e.ComplexityRoot.XGShot.GoalieID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.GoalieID(childComplexity), true
+	case "XGShot.location":
+		if e.ComplexityRoot.XGShot.Location == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.Location(childComplexity), true
+	case "XGShot.period":
+		if e.ComplexityRoot.XGShot.Period == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.Period(childComplexity), true
+	case "XGShot.shooterId":
+		if e.ComplexityRoot.XGShot.ShooterID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.ShooterID(childComplexity), true
+	case "XGShot.shotType":
+		if e.ComplexityRoot.XGShot.ShotType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.ShotType(childComplexity), true
+	case "XGShot.teamId":
+		if e.ComplexityRoot.XGShot.TeamID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShot.TeamID(childComplexity), true
+
+	case "XGShotMap.metadata":
+		if e.ComplexityRoot.XGShotMap.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShotMap.Metadata(childComplexity), true
+	case "XGShotMap.shots":
+		if e.ComplexityRoot.XGShotMap.Shots == nil {
+			break
+		}
+
+		return e.ComplexityRoot.XGShotMap.Shots(childComplexity), true
 
 	case "YahooTokenStatus.loginURL":
 		if e.ComplexityRoot.YahooTokenStatus.LoginURL == nil {
@@ -12607,8 +12983,9 @@ extend type Query {
   The report of one batch, read in one snapshot; null when the batch does
   not exist (an id outside 1 to 2147483647 never does). registeredAt
   (RFC 3339) is the time the spec was frozen, recorded outside puckdb: a
-  result is prospective only when its season window began after that day
-  (default: the batch's creation). puckdb does not verify it.
+  result is prospective only when its pool's first simulated day (draft
+  included) came after that day (default: the batch's creation). puckdb does
+  not verify it.
   """
   simExperimentReport(id: Int!, registeredAt: String): SimExperimentReport
 }
@@ -12763,6 +13140,61 @@ extend type Mutation {
   """
   resumeSimExperimentBatch(id: Int!): SimExperimentBatch!
 }
+`, BuiltIn: false},
+	{Name: "../xg.graphqls", Input: `extend type Query {
+  xgShotMap(season: Int!, gameType: String = "regular_season", gameId: Int64, playerId: Int64, limit: Int = 100): XGShotMap!
+  xgQuality(season: Int!, gameType: String = "regular_season", gameId: Int64, playerId: Int64, limit: Int = 100): XGQualityResult!
+}
+
+type XGMetadata {
+  season: Int!
+  gameType: String!
+  calculationVersion: String!
+  featureVersion: String!
+  featureHash: String!
+  modelVersion: String!
+  modelHash: String!
+  trainingCutoff: String!
+  sourceMaxGameDate: String!
+  builtAt: String!
+  candidates: Int!
+  scored: Int!
+  goals: Int!
+  emptyNet: Int!
+  missingGoalie: Int!
+  exclusions: [XGExclusionCount!]!
+}
+
+type XGExclusionCount { reason: String!, count: Int! }
+type XGPoint { x: Float!, y: Float! }
+type XGShot {
+  gameId: Int64!
+  eventId: Int64!
+  gameDate: String!
+  period: Int!
+  clock: String!
+  teamId: Int64
+  shooterId: Int64
+  goalieId: Int64
+  shotType: String!
+  location: XGPoint
+  goal: Boolean!
+  emptyNet: Boolean!
+  expectedGoal: Float
+  exclusions: [String!]!
+}
+type XGShotMap { metadata: XGMetadata!, shots: [XGShot!]! }
+type XGQuality {
+  gameId: Int64!
+  playerId: Int64
+  teamId: Int64
+  role: String!
+  attempts: Int!
+  goals: Int!
+  expectedGoals: Float!
+  goalsAboveExpected: Float!
+}
+type XGQualityResult { metadata: XGMetadata!, rows: [XGQuality!]! }
 `, BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
@@ -15739,6 +16171,140 @@ func (ec *executionContext) childFields_WorkflowResult(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type WorkflowResult", field.Name)
 }
 
+func (ec *executionContext) childFields_XGExclusionCount(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "reason":
+		return ec.fieldContext_XGExclusionCount_reason(ctx, field)
+	case "count":
+		return ec.fieldContext_XGExclusionCount_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGExclusionCount", field.Name)
+}
+
+func (ec *executionContext) childFields_XGMetadata(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "season":
+		return ec.fieldContext_XGMetadata_season(ctx, field)
+	case "gameType":
+		return ec.fieldContext_XGMetadata_gameType(ctx, field)
+	case "calculationVersion":
+		return ec.fieldContext_XGMetadata_calculationVersion(ctx, field)
+	case "featureVersion":
+		return ec.fieldContext_XGMetadata_featureVersion(ctx, field)
+	case "featureHash":
+		return ec.fieldContext_XGMetadata_featureHash(ctx, field)
+	case "modelVersion":
+		return ec.fieldContext_XGMetadata_modelVersion(ctx, field)
+	case "modelHash":
+		return ec.fieldContext_XGMetadata_modelHash(ctx, field)
+	case "trainingCutoff":
+		return ec.fieldContext_XGMetadata_trainingCutoff(ctx, field)
+	case "sourceMaxGameDate":
+		return ec.fieldContext_XGMetadata_sourceMaxGameDate(ctx, field)
+	case "builtAt":
+		return ec.fieldContext_XGMetadata_builtAt(ctx, field)
+	case "candidates":
+		return ec.fieldContext_XGMetadata_candidates(ctx, field)
+	case "scored":
+		return ec.fieldContext_XGMetadata_scored(ctx, field)
+	case "goals":
+		return ec.fieldContext_XGMetadata_goals(ctx, field)
+	case "emptyNet":
+		return ec.fieldContext_XGMetadata_emptyNet(ctx, field)
+	case "missingGoalie":
+		return ec.fieldContext_XGMetadata_missingGoalie(ctx, field)
+	case "exclusions":
+		return ec.fieldContext_XGMetadata_exclusions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGMetadata", field.Name)
+}
+
+func (ec *executionContext) childFields_XGPoint(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "x":
+		return ec.fieldContext_XGPoint_x(ctx, field)
+	case "y":
+		return ec.fieldContext_XGPoint_y(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGPoint", field.Name)
+}
+
+func (ec *executionContext) childFields_XGQuality(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "gameId":
+		return ec.fieldContext_XGQuality_gameId(ctx, field)
+	case "playerId":
+		return ec.fieldContext_XGQuality_playerId(ctx, field)
+	case "teamId":
+		return ec.fieldContext_XGQuality_teamId(ctx, field)
+	case "role":
+		return ec.fieldContext_XGQuality_role(ctx, field)
+	case "attempts":
+		return ec.fieldContext_XGQuality_attempts(ctx, field)
+	case "goals":
+		return ec.fieldContext_XGQuality_goals(ctx, field)
+	case "expectedGoals":
+		return ec.fieldContext_XGQuality_expectedGoals(ctx, field)
+	case "goalsAboveExpected":
+		return ec.fieldContext_XGQuality_goalsAboveExpected(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGQuality", field.Name)
+}
+
+func (ec *executionContext) childFields_XGQualityResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "metadata":
+		return ec.fieldContext_XGQualityResult_metadata(ctx, field)
+	case "rows":
+		return ec.fieldContext_XGQualityResult_rows(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGQualityResult", field.Name)
+}
+
+func (ec *executionContext) childFields_XGShot(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "gameId":
+		return ec.fieldContext_XGShot_gameId(ctx, field)
+	case "eventId":
+		return ec.fieldContext_XGShot_eventId(ctx, field)
+	case "gameDate":
+		return ec.fieldContext_XGShot_gameDate(ctx, field)
+	case "period":
+		return ec.fieldContext_XGShot_period(ctx, field)
+	case "clock":
+		return ec.fieldContext_XGShot_clock(ctx, field)
+	case "teamId":
+		return ec.fieldContext_XGShot_teamId(ctx, field)
+	case "shooterId":
+		return ec.fieldContext_XGShot_shooterId(ctx, field)
+	case "goalieId":
+		return ec.fieldContext_XGShot_goalieId(ctx, field)
+	case "shotType":
+		return ec.fieldContext_XGShot_shotType(ctx, field)
+	case "location":
+		return ec.fieldContext_XGShot_location(ctx, field)
+	case "goal":
+		return ec.fieldContext_XGShot_goal(ctx, field)
+	case "emptyNet":
+		return ec.fieldContext_XGShot_emptyNet(ctx, field)
+	case "expectedGoal":
+		return ec.fieldContext_XGShot_expectedGoal(ctx, field)
+	case "exclusions":
+		return ec.fieldContext_XGShot_exclusions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGShot", field.Name)
+}
+
+func (ec *executionContext) childFields_XGShotMap(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "metadata":
+		return ec.fieldContext_XGShotMap_metadata(ctx, field)
+	case "shots":
+		return ec.fieldContext_XGShotMap_shots(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type XGShotMap", field.Name)
+}
+
 func (ec *executionContext) childFields_YahooTokenStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "valid":
@@ -17516,6 +18082,98 @@ func (ec *executionContext) field_Query_teams_args(ctx context.Context, rawArgs 
 		return nil, err
 	}
 	args["season"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_xgQuality_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "season",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["season"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "gameType",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameType"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "gameId",
+		func(ctx context.Context, v any) (*int64, error) {
+			return ec.unmarshalOInt642ᚖint64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "playerId",
+		func(ctx context.Context, v any) (*int64, error) {
+			return ec.unmarshalOInt642ᚖint64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["playerId"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_xgShotMap_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "season",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["season"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "gameType",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameType"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "gameId",
+		func(ctx context.Context, v any) (*int64, error) {
+			return ec.unmarshalOInt642ᚖint64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gameId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "playerId",
+		func(ctx context.Context, v any) (*int64, error) {
+			return ec.unmarshalOInt642ᚖint64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["playerId"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg4
 	return args, nil
 }
 
@@ -42108,6 +42766,94 @@ func (ec *executionContext) fieldContext_Query_simExperimentBatches(ctx context.
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_xgShotMap(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_xgShotMap(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().XgShotMap(ctx, fc.Args["season"].(int), fc.Args["gameType"].(*string), fc.Args["gameId"].(*int64), fc.Args["playerId"].(*int64), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.XGShotMap) graphql.Marshaler {
+			return ec.marshalNXGShotMap2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGShotMap(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_xgShotMap(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGShotMap(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_xgShotMap_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_xgQuality(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_xgQuality(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().XgQuality(ctx, fc.Args["season"].(int), fc.Args["gameType"].(*string), fc.Args["gameId"].(*int64), fc.Args["playerId"].(*int64), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.XGQualityResult) graphql.Marshaler {
+			return ec.marshalNXGQualityResult2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGQualityResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_xgQuality(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGQualityResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_xgQuality_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query___type(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -49168,6 +49914,1118 @@ func (ec *executionContext) _WorkflowResult_failureReason(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_WorkflowResult_failureReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("WorkflowResult", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGExclusionCount_reason(ctx context.Context, field graphql.CollectedField, obj *model.XGExclusionCount) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGExclusionCount_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGExclusionCount_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGExclusionCount", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGExclusionCount_count(ctx context.Context, field graphql.CollectedField, obj *model.XGExclusionCount) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGExclusionCount_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGExclusionCount_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGExclusionCount", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_season(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_season(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Season, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_season(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_gameType(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_gameType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_gameType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_calculationVersion(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_calculationVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CalculationVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_calculationVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_featureVersion(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_featureVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FeatureVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_featureVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_featureHash(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_featureHash(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FeatureHash, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_featureHash(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_modelVersion(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_modelVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_modelVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_modelHash(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_modelHash(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelHash, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_modelHash(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_trainingCutoff(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_trainingCutoff(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TrainingCutoff, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_trainingCutoff(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_sourceMaxGameDate(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_sourceMaxGameDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SourceMaxGameDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_sourceMaxGameDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_builtAt(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_builtAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BuiltAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_builtAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGMetadata_candidates(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_candidates(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Candidates, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_candidates(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_scored(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_scored(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scored, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_scored(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_goals(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_goals(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goals, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_goals(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_emptyNet(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_emptyNet(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EmptyNet, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_emptyNet(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_missingGoalie(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_missingGoalie(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MissingGoalie, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_missingGoalie(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGMetadata", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGMetadata_exclusions(ctx context.Context, field graphql.CollectedField, obj *model.XGMetadata) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGMetadata_exclusions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Exclusions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.XGExclusionCount) graphql.Marshaler {
+			return ec.marshalNXGExclusionCount2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGExclusionCountᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGMetadata_exclusions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "XGMetadata",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGExclusionCount(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _XGPoint_x(ctx context.Context, field graphql.CollectedField, obj *model.XGPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGPoint_x(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.X, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGPoint_x(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGPoint", field, false, false, "Float")
+}
+
+func (ec *executionContext) _XGPoint_y(ctx context.Context, field graphql.CollectedField, obj *model.XGPoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGPoint_y(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Y, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGPoint_y(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGPoint", field, false, false, "Float")
+}
+
+func (ec *executionContext) _XGQuality_gameId(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_gameId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_gameId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGQuality_playerId(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_playerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlayerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_playerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGQuality_teamId(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGQuality_role(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_role(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Role, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGQuality_attempts(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_attempts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Attempts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_attempts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGQuality_goals(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_goals(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goals, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_goals(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGQuality_expectedGoals(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_expectedGoals(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpectedGoals, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_expectedGoals(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Float")
+}
+
+func (ec *executionContext) _XGQuality_goalsAboveExpected(ctx context.Context, field graphql.CollectedField, obj *model.XGQuality) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQuality_goalsAboveExpected(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GoalsAboveExpected, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQuality_goalsAboveExpected(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGQuality", field, false, false, "Float")
+}
+
+func (ec *executionContext) _XGQualityResult_metadata(ctx context.Context, field graphql.CollectedField, obj *model.XGQualityResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQualityResult_metadata(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.XGMetadata) graphql.Marshaler {
+			return ec.marshalNXGMetadata2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGMetadata(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQualityResult_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "XGQualityResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGMetadata(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _XGQualityResult_rows(ctx context.Context, field graphql.CollectedField, obj *model.XGQualityResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGQualityResult_rows(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Rows, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.XGQuality) graphql.Marshaler {
+			return ec.marshalNXGQuality2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGQualityᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGQualityResult_rows(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "XGQualityResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGQuality(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _XGShot_gameId(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_gameId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_gameId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGShot_eventId(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_eventId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_eventId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGShot_gameDate(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_gameDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GameDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_gameDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGShot_period(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_period(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Period, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_period(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Int")
+}
+
+func (ec *executionContext) _XGShot_clock(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_clock(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Clock, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_clock(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGShot_teamId(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_teamId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_teamId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGShot_shooterId(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_shooterId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShooterID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_shooterId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGShot_goalieId(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_goalieId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GoalieID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_goalieId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _XGShot_shotType(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_shotType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShotType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_shotType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGShot_location(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_location(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Location, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.XGPoint) graphql.Marshaler {
+			return ec.marshalOXGPoint2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGPoint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_location(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "XGShot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGPoint(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _XGShot_goal(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_goal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Goal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_goal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _XGShot_emptyNet(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_emptyNet(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EmptyNet, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_emptyNet(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _XGShot_expectedGoal(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_expectedGoal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpectedGoal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_expectedGoal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "Float")
+}
+
+func (ec *executionContext) _XGShot_exclusions(ctx context.Context, field graphql.CollectedField, obj *model.XGShot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShot_exclusions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Exclusions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShot_exclusions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("XGShot", field, false, false, "String")
+}
+
+func (ec *executionContext) _XGShotMap_metadata(ctx context.Context, field graphql.CollectedField, obj *model.XGShotMap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShotMap_metadata(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.XGMetadata) graphql.Marshaler {
+			return ec.marshalNXGMetadata2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGMetadata(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShotMap_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "XGShotMap",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGMetadata(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _XGShotMap_shots(ctx context.Context, field graphql.CollectedField, obj *model.XGShotMap) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_XGShotMap_shots(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Shots, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.XGShot) graphql.Marshaler {
+			return ec.marshalNXGShot2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGShotᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_XGShotMap_shots(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "XGShotMap",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_XGShot(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _YahooTokenStatus_valid(ctx context.Context, field graphql.CollectedField, obj *model.YahooTokenStatus) (ret graphql.Marshaler) {
@@ -60019,6 +61877,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_simExperimentBatches(ctx, field)
 				})
+		case "xgShotMap":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_xgShotMap(ctx, field)
+				})
+		case "xgQuality":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_xgQuality(ctx, field)
+				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Query___type(ctx, field)
@@ -62592,6 +64462,432 @@ func (ec *executionContext) _WorkflowResult(ctx context.Context, sel ast.Selecti
 		case "failureReason":
 			out.Values[i] = ec._WorkflowResult_failureReason(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGExclusionCountImplementors = []string{"XGExclusionCount"}
+
+func (ec *executionContext) _XGExclusionCount(ctx context.Context, sel ast.SelectionSet, obj *model.XGExclusionCount) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGExclusionCountImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGExclusionCount")
+		case "reason":
+			out.Values[i] = ec._XGExclusionCount_reason(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._XGExclusionCount_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGMetadataImplementors = []string{"XGMetadata"}
+
+func (ec *executionContext) _XGMetadata(ctx context.Context, sel ast.SelectionSet, obj *model.XGMetadata) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGMetadataImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGMetadata")
+		case "season":
+			out.Values[i] = ec._XGMetadata_season(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameType":
+			out.Values[i] = ec._XGMetadata_gameType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "calculationVersion":
+			out.Values[i] = ec._XGMetadata_calculationVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "featureVersion":
+			out.Values[i] = ec._XGMetadata_featureVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "featureHash":
+			out.Values[i] = ec._XGMetadata_featureHash(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "modelVersion":
+			out.Values[i] = ec._XGMetadata_modelVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "modelHash":
+			out.Values[i] = ec._XGMetadata_modelHash(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "trainingCutoff":
+			out.Values[i] = ec._XGMetadata_trainingCutoff(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sourceMaxGameDate":
+			out.Values[i] = ec._XGMetadata_sourceMaxGameDate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "builtAt":
+			out.Values[i] = ec._XGMetadata_builtAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "candidates":
+			out.Values[i] = ec._XGMetadata_candidates(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scored":
+			out.Values[i] = ec._XGMetadata_scored(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goals":
+			out.Values[i] = ec._XGMetadata_goals(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "emptyNet":
+			out.Values[i] = ec._XGMetadata_emptyNet(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "missingGoalie":
+			out.Values[i] = ec._XGMetadata_missingGoalie(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "exclusions":
+			out.Values[i] = ec._XGMetadata_exclusions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGPointImplementors = []string{"XGPoint"}
+
+func (ec *executionContext) _XGPoint(ctx context.Context, sel ast.SelectionSet, obj *model.XGPoint) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGPointImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGPoint")
+		case "x":
+			out.Values[i] = ec._XGPoint_x(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "y":
+			out.Values[i] = ec._XGPoint_y(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGQualityImplementors = []string{"XGQuality"}
+
+func (ec *executionContext) _XGQuality(ctx context.Context, sel ast.SelectionSet, obj *model.XGQuality) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGQualityImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGQuality")
+		case "gameId":
+			out.Values[i] = ec._XGQuality_gameId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "playerId":
+			out.Values[i] = ec._XGQuality_playerId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._XGQuality_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "role":
+			out.Values[i] = ec._XGQuality_role(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attempts":
+			out.Values[i] = ec._XGQuality_attempts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goals":
+			out.Values[i] = ec._XGQuality_goals(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expectedGoals":
+			out.Values[i] = ec._XGQuality_expectedGoals(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "goalsAboveExpected":
+			out.Values[i] = ec._XGQuality_goalsAboveExpected(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGQualityResultImplementors = []string{"XGQualityResult"}
+
+func (ec *executionContext) _XGQualityResult(ctx context.Context, sel ast.SelectionSet, obj *model.XGQualityResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGQualityResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGQualityResult")
+		case "metadata":
+			out.Values[i] = ec._XGQualityResult_metadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rows":
+			out.Values[i] = ec._XGQualityResult_rows(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGShotImplementors = []string{"XGShot"}
+
+func (ec *executionContext) _XGShot(ctx context.Context, sel ast.SelectionSet, obj *model.XGShot) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGShotImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGShot")
+		case "gameId":
+			out.Values[i] = ec._XGShot_gameId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventId":
+			out.Values[i] = ec._XGShot_eventId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gameDate":
+			out.Values[i] = ec._XGShot_gameDate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "period":
+			out.Values[i] = ec._XGShot_period(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "clock":
+			out.Values[i] = ec._XGShot_clock(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamId":
+			out.Values[i] = ec._XGShot_teamId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "shooterId":
+			out.Values[i] = ec._XGShot_shooterId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "goalieId":
+			out.Values[i] = ec._XGShot_goalieId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "shotType":
+			out.Values[i] = ec._XGShot_shotType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "location":
+			out.Values[i] = ec._XGShot_location(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "goal":
+			out.Values[i] = ec._XGShot_goal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "emptyNet":
+			out.Values[i] = ec._XGShot_emptyNet(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expectedGoal":
+			out.Values[i] = ec._XGShot_expectedGoal(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "exclusions":
+			out.Values[i] = ec._XGShot_exclusions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var xGShotMapImplementors = []string{"XGShotMap"}
+
+func (ec *executionContext) _XGShotMap(ctx context.Context, sel ast.SelectionSet, obj *model.XGShotMap) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, xGShotMapImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("XGShotMap")
+		case "metadata":
+			out.Values[i] = ec._XGShotMap_metadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shots":
+			out.Values[i] = ec._XGShotMap_shots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -65640,6 +67936,102 @@ func (ec *executionContext) marshalNWorkflowResult2ᚖgithubᚗcomᚋsperanoᚋp
 	return ec._WorkflowResult(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNXGExclusionCount2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGExclusionCountᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.XGExclusionCount) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNXGExclusionCount2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGExclusionCount(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNXGExclusionCount2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGExclusionCount(ctx context.Context, sel ast.SelectionSet, v *model.XGExclusionCount) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "XGExclusionCount!")
+		return graphql.Null
+	}
+	return ec._XGExclusionCount(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNXGMetadata2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGMetadata(ctx context.Context, sel ast.SelectionSet, v *model.XGMetadata) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "XGMetadata!")
+		return graphql.Null
+	}
+	return ec._XGMetadata(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNXGQuality2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGQualityᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.XGQuality) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNXGQuality2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGQuality(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNXGQuality2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGQuality(ctx context.Context, sel ast.SelectionSet, v *model.XGQuality) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "XGQuality!")
+		return graphql.Null
+	}
+	return ec._XGQuality(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNXGQualityResult2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGQualityResult(ctx context.Context, sel ast.SelectionSet, v *model.XGQualityResult) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "XGQualityResult!")
+		return graphql.Null
+	}
+	return ec._XGQualityResult(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNXGShot2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGShotᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.XGShot) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNXGShot2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGShot(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNXGShot2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGShot(ctx context.Context, sel ast.SelectionSet, v *model.XGShot) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "XGShot!")
+		return graphql.Null
+	}
+	return ec._XGShot(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNXGShotMap2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGShotMap(ctx context.Context, sel ast.SelectionSet, v *model.XGShotMap) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "XGShotMap!")
+		return graphql.Null
+	}
+	return ec._XGShotMap(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNYahooTokenStatus2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐYahooTokenStatus(ctx context.Context, sel ast.SelectionSet, v *model.YahooTokenStatus) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "YahooTokenStatus!")
@@ -66535,6 +68927,13 @@ func (ec *executionContext) marshalOTime2ᚖtimeᚐTime(ctx context.Context, sel
 	_ = ctx
 	res := graphql.MarshalTime(*v)
 	return res
+}
+
+func (ec *executionContext) marshalOXGPoint2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐXGPoint(ctx context.Context, sel ast.SelectionSet, v *model.XGPoint) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._XGPoint(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalO__EnumValue2ᚕgithubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐEnumValueᚄ(ctx context.Context, sel ast.SelectionSet, v []introspection.EnumValue) graphql.Marshaler {

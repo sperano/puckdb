@@ -1,0 +1,54 @@
+extend type Query {
+  xgShotMap(season: Int!, gameType: String = "regular_season", gameId: Int64, playerId: Int64, limit: Int = 100): XGShotMap!
+  xgQuality(season: Int!, gameType: String = "regular_season", gameId: Int64, playerId: Int64, limit: Int = 100): XGQualityResult!
+}
+
+type XGMetadata {
+  season: Int!
+  gameType: String!
+  calculationVersion: String!
+  featureVersion: String!
+  featureHash: String!
+  modelVersion: String!
+  modelHash: String!
+  trainingCutoff: String!
+  sourceMaxGameDate: String!
+  builtAt: String!
+  candidates: Int!
+  scored: Int!
+  goals: Int!
+  emptyNet: Int!
+  missingGoalie: Int!
+  exclusions: [XGExclusionCount!]!
+}
+
+type XGExclusionCount { reason: String!, count: Int! }
+type XGPoint { x: Float!, y: Float! }
+type XGShot {
+  gameId: Int64!
+  eventId: Int64!
+  gameDate: String!
+  period: Int!
+  clock: String!
+  teamId: Int64
+  shooterId: Int64
+  goalieId: Int64
+  shotType: String!
+  location: XGPoint
+  goal: Boolean!
+  emptyNet: Boolean!
+  expectedGoal: Float
+  exclusions: [String!]!
+}
+type XGShotMap { metadata: XGMetadata!, shots: [XGShot!]! }
+type XGQuality {
+  gameId: Int64!
+  playerId: Int64
+  teamId: Int64
+  role: String!
+  attempts: Int!
+  goals: Int!
+  expectedGoals: Float!
+  goalsAboveExpected: Float!
+}
+type XGQualityResult { metadata: XGMetadata!, rows: [XGQuality!]! }

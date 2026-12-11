@@ -1914,6 +1914,73 @@ type WorkflowResult struct {
 	FailureReason *string                `json:"failureReason,omitempty"`
 }
 
+type XGExclusionCount struct {
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
+}
+
+type XGMetadata struct {
+	Season             int                 `json:"season"`
+	GameType           string              `json:"gameType"`
+	CalculationVersion string              `json:"calculationVersion"`
+	FeatureVersion     string              `json:"featureVersion"`
+	FeatureHash        string              `json:"featureHash"`
+	ModelVersion       string              `json:"modelVersion"`
+	ModelHash          string              `json:"modelHash"`
+	TrainingCutoff     string              `json:"trainingCutoff"`
+	SourceMaxGameDate  string              `json:"sourceMaxGameDate"`
+	BuiltAt            string              `json:"builtAt"`
+	Candidates         int                 `json:"candidates"`
+	Scored             int                 `json:"scored"`
+	Goals              int                 `json:"goals"`
+	EmptyNet           int                 `json:"emptyNet"`
+	MissingGoalie      int                 `json:"missingGoalie"`
+	Exclusions         []*XGExclusionCount `json:"exclusions"`
+}
+
+type XGPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type XGQuality struct {
+	GameID             int64   `json:"gameId"`
+	PlayerID           *int64  `json:"playerId,omitempty"`
+	TeamID             *int64  `json:"teamId,omitempty"`
+	Role               string  `json:"role"`
+	Attempts           int     `json:"attempts"`
+	Goals              int     `json:"goals"`
+	ExpectedGoals      float64 `json:"expectedGoals"`
+	GoalsAboveExpected float64 `json:"goalsAboveExpected"`
+}
+
+type XGQualityResult struct {
+	Metadata *XGMetadata  `json:"metadata"`
+	Rows     []*XGQuality `json:"rows"`
+}
+
+type XGShot struct {
+	GameID       int64    `json:"gameId"`
+	EventID      int64    `json:"eventId"`
+	GameDate     string   `json:"gameDate"`
+	Period       int      `json:"period"`
+	Clock        string   `json:"clock"`
+	TeamID       *int64   `json:"teamId,omitempty"`
+	ShooterID    *int64   `json:"shooterId,omitempty"`
+	GoalieID     *int64   `json:"goalieId,omitempty"`
+	ShotType     string   `json:"shotType"`
+	Location     *XGPoint `json:"location,omitempty"`
+	Goal         bool     `json:"goal"`
+	EmptyNet     bool     `json:"emptyNet"`
+	ExpectedGoal *float64 `json:"expectedGoal,omitempty"`
+	Exclusions   []string `json:"exclusions"`
+}
+
+type XGShotMap struct {
+	Metadata *XGMetadata `json:"metadata"`
+	Shots    []*XGShot   `json:"shots"`
+}
+
 type YahooTokenStatus struct {
 	Valid    bool   `json:"valid"`
 	LoginURL string `json:"loginURL"`
