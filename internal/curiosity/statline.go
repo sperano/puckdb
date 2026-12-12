@@ -2,6 +2,7 @@ package curiosity
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 )
@@ -177,7 +178,7 @@ func (q StatLineQuery) validateFilters() error {
 		if role != RoleGoalie {
 			return fmt.Errorf("%w: a decision applies to goalie stats only", ErrInvalidQuery)
 		}
-		if !contains(GoalieDecisions, q.Decision) {
+		if !slices.Contains(GoalieDecisions, q.Decision) {
 			return fmt.Errorf("%w: decision %q is not one of %v", ErrInvalidQuery, q.Decision, GoalieDecisions)
 		}
 	}
@@ -193,15 +194,6 @@ func (q StatLineQuery) validateFilters() error {
 	default:
 		return fmt.Errorf("%w: outcome %q is not win, loss or tie", ErrInvalidQuery, q.Outcome)
 	}
-}
-
-func contains(values []string, v string) bool {
-	for _, x := range values {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 // coveredFrom is the first season every condition's stat is recorded in.
