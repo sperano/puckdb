@@ -80,6 +80,10 @@ type Options struct {
 	Chemistry ChemistryExplorer
 	// XG is the precomputed shot-map and quality read path.
 	XG XGReader
+	// Curiosity answers the historical curiosity families
+	// (curiosity.PGStore, tools_curiosity*.go); required with the nhl
+	// toolset.
+	Curiosity CuriosityReader
 	// NewsSources are the enabled news sources the news toolset's news
 	// coverage tool reports on; empty registers the tool with no sources,
 	// so it reports no rows.
@@ -115,6 +119,9 @@ func (o Options) validate() error {
 	}
 	if o.HasToolset(ToolsetNHL) && o.XG == nil {
 		return fmt.Errorf("the %s toolset needs an xg reader", ToolsetNHL)
+	}
+	if o.HasToolset(ToolsetNHL) && o.Curiosity == nil {
+		return fmt.Errorf("the %s toolset needs a curiosity reader", ToolsetNHL)
 	}
 	if o.HasToolset(ToolsetYahoo) && o.Draft == nil {
 		return fmt.Errorf("the %s toolset needs a draft ranking service", ToolsetYahoo)

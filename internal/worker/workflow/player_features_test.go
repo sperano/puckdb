@@ -128,6 +128,20 @@ func TestImportSeasonPlayerLogsV2_RefreshesPlayerFeaturesAfterRegularLogs(t *tes
 	env := newImportSeasonPlayerLogsV2Env(t)
 	recordImportedPlayers(env)
 	expectRefresh(env, nil, nil)
+	expectStreakRefresh(env, nil)
+
+	env.ExecuteWorkflow(ImportSeasonPlayerLogsV2Workflow,
+		ImportSeasonPlayerLogsInput{Season: playerLogsFixtureSeason(), PlayerIDs: []int64{1, 2}})
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t)
+}
+
+func TestImportSeasonPlayerLogsV2_FailedStreakRefreshDoesNotFailTheImport(t *testing.T) {
+	env := newImportSeasonPlayerLogsV2Env(t)
+	recordImportedPlayers(env)
+	expectRefresh(env, nil, nil)
+	expectStreakRefresh(env, temporal.NewNonRetryableApplicationError("streaks failed", "test", nil))
 
 	env.ExecuteWorkflow(ImportSeasonPlayerLogsV2Workflow,
 		ImportSeasonPlayerLogsInput{Season: playerLogsFixtureSeason(), PlayerIDs: []int64{1, 2}})

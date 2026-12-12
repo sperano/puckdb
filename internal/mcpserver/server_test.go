@@ -109,6 +109,16 @@ var expectedNHLTools = []string{
 	playerChemistryToolName,
 	xgShotMapToolName,
 	xgQualityToolName,
+	// Historical curiosity engine (9)
+	comebacksToolName,
+	teamStreaksToolName,
+	playerStreaksToolName,
+	teamFirstShotsToolName,
+	playerFirstShotsToolName,
+	statLinesToolName,
+	milestonesToolName,
+	playerMilestonesToolName,
+	upcomingMilestonesToolName,
 }
 
 // expectedYahooTools lists every tool the yahoo toolset registers.
@@ -183,6 +193,7 @@ func TestNewServer_RegistersSelectedToolsets(t *testing.T) {
 			names := registeredToolNames(t, Options{
 				Toolsets: tt.toolsets, Draft: emptyDraftService(), WeeklyPlans: &fakeWeekPlanner{}, Trades: &fakeTradeComparer{}, MatchupScenarios: &fakeScenarioRunner{}, PlayerFeatures: capturingFeatureReader{},
 				UsageAlerts: capturingAlertReader{}, Similarity: capturingSimilarityExplorer{}, Chemistry: capturingChemistryExplorer{}, XG: capturingXGReader{},
+				Curiosity: &fakeCuriosityReader{},
 			})
 			assert.ElementsMatch(t, tt.want, names, "update expectedNHLTools/expectedYahooTools/expectedNewsTools when adding tools")
 		})
@@ -211,7 +222,7 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 
 	features, alerts, explorer, chemistryExplorer := capturingFeatureReader{}, capturingAlertReader{}, capturingSimilarityExplorer{}, capturingChemistryExplorer{}
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{
-		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer, XG: capturingXGReader{},
+		Toolsets: []Toolset{ToolsetNHL, ToolsetYahoo}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer, XG: capturingXGReader{}, Curiosity: &fakeCuriosityReader{},
 	})
 	require.ErrorContains(t, err, "the yahoo toolset needs a draft ranking service")
 
@@ -240,6 +251,8 @@ func TestNewServer_RejectsInvalidOptions(t *testing.T) {
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer})
 	require.EqualError(t, err, "the nhl toolset needs an xg reader")
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer, XG: capturingXGReader{}})
+	require.EqualError(t, err, "the nhl toolset needs a curiosity reader")
+	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNHL}, PlayerFeatures: features, UsageAlerts: alerts, Similarity: explorer, Chemistry: chemistryExplorer, XG: capturingXGReader{}, Curiosity: &fakeCuriosityReader{}})
 	require.NoError(t, err, "the nhl toolset alone needs no draft ranking service")
 
 	_, err = NewServer((*sqlcdb.Queries)(nil), Options{Toolsets: []Toolset{ToolsetNews}})
@@ -381,7 +394,8 @@ func (r capturingAlertReader) Read(_ context.Context, req usagealert.ReadRequest
 // nhlTestServer registers the nhl toolset over db.
 func nhlTestServer(db *capturingDB) *server.MCPServer {
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db}, capturingChemistryExplorer{db: db}, capturingXGReader{db: db})
+	registerNHLTools(srv, sqlcdb.New(db), capturingFeatureReader{db: db}, capturingAlertReader{db: db}, capturingSimilarityExplorer{db: db}, capturingChemistryExplorer{db: db}, capturingXGReader{db: db},
+		&fakeCuriosityReader{db: db})
 	return srv
 }
 
@@ -396,43 +410,57 @@ func callNHLTool(t *testing.T, name string, args map[string]any) (*mcp.CallToolR
 
 // validNHLArgs holds a valid value for every argument an nhl tool takes.
 var validNHLArgs = map[string]any{
-	"season":                float64(testSeasonID),
-	"game_id":               float64(2025020001),
-	"team_id":               float64(8),
-	playerIDArg:             float64(matchedPlayerID),
-	yahooIDArg:              float64(matchedYahooID),
-	playerNameArg:           "Suzuki",
-	"limit":                 float64(5),
-	"round":                 float64(1),
-	"period":                float64(2),
-	"date":                  "2025-10-08",
-	"start_date":            "2025-10-01",
-	"end_date":              "2025-10-31",
-	"abbrev":                "MTL",
-	"position":              "C",
-	"birth_country":         "CAN",
-	"birth_city":            "Montr%al",
-	"birth_state_province":  "Quebec",
-	"game_type":             "regular_season",
-	seasonSortByArg:         "points",
-	edgeGroupArg:            edgeGroupSkater,
-	edgeMetricArg:           "top_speed",
-	edgeMinGamesArg:         float64(1),
-	"type_desc_keys":        []any{"goal"},
-	recentFormAsOfArg:       "2025-10-31",
-	recentFormDaysArg:       float64(14),
-	"game_ids":              []any{float64(2025020001)},
-	trophyArg:               "Hart Memorial Trophy",
-	thresholdStatArg:        "points",
-	"min_value":             float64(80),
-	"min_seasons":           float64(3),
-	"from_season":           float64(20012002),
-	"to_season":             float64(20242025),
-	"player_ids":            []any{float64(matchedPlayerID)},
-	playerFeaturesWindowArg: "last5",
-	usageAlertCategoryArg:   string(usagechange.CategoryUsage),
-	usageAlertExpiredArg:    true,
-	similaritySeasonsArg:    []any{float64(20232024)},
+	"season":                  float64(testSeasonID),
+	"game_id":                 float64(2025020001),
+	"team_id":                 float64(8),
+	playerIDArg:               float64(matchedPlayerID),
+	yahooIDArg:                float64(matchedYahooID),
+	playerNameArg:             "Suzuki",
+	"limit":                   float64(5),
+	"round":                   float64(1),
+	"period":                  float64(2),
+	"date":                    "2025-10-08",
+	"start_date":              "2025-10-01",
+	"end_date":                "2025-10-31",
+	"abbrev":                  "MTL",
+	"position":                "C",
+	"birth_country":           "CAN",
+	"birth_city":              "Montr%al",
+	"birth_state_province":    "Quebec",
+	"game_type":               "regular_season",
+	seasonSortByArg:           "points",
+	edgeGroupArg:              edgeGroupSkater,
+	edgeMetricArg:             "top_speed",
+	edgeMinGamesArg:           float64(1),
+	"type_desc_keys":          []any{"goal"},
+	recentFormAsOfArg:         "2025-10-31",
+	recentFormDaysArg:         float64(14),
+	"game_ids":                []any{float64(2025020001)},
+	trophyArg:                 "Hart Memorial Trophy",
+	thresholdStatArg:          "points",
+	"min_value":               float64(80),
+	"min_seasons":             float64(3),
+	"from_season":             float64(20012002),
+	"to_season":               float64(20242025),
+	"player_ids":              []any{float64(matchedPlayerID)},
+	playerFeaturesWindowArg:   "last5",
+	usageAlertCategoryArg:     string(usagechange.CategoryUsage),
+	usageAlertExpiredArg:      true,
+	similaritySeasonsArg:      []any{float64(20232024)},
+	comebackDeficitParam.name: float64(3),
+	comebackEnteringPeriodArg: float64(3),
+	curiosityOutcomeArg:       "win",
+	curiosityKindArg:          "points",
+	includeOpenArg:            true,
+	goalsOnlyArg:              true,
+	conditionsArg:             []any{"goals>=3"},
+	opponentIDParam.name:      float64(10),
+	decisionArg:               "W",
+	beforeGameIDName:          float64(2025020002),
+	milestoneValueParam.name:  float64(500),
+	milestoneOrderArg:         "fastest",
+	milestoneMarginParam.name: float64(10),
+	curiosityOffsetParam.name: float64(0),
 }
 
 // nhlArgOverrides replace validNHLArgs values for tools that accept
@@ -461,7 +489,17 @@ var omittedNHLArgs = map[string]string{
 // which TestAwardsBindsSeasonOrTrophy checks directly. Exempted from the
 // unchanged-value check in TestNHLToolsAcceptValidCalls below.
 var transformedNHLArgs = map[string]string{
-	"get_awards": seasonParam.name,
+	// The curiosity tools ask the store for offset+limit results and drop
+	// the first offset (TestCuriosityPagesWindowTheStoreRanking).
+	comebacksToolName:          curiosityOffsetParam.name,
+	teamStreaksToolName:        curiosityOffsetParam.name,
+	playerStreaksToolName:      curiosityOffsetParam.name,
+	teamFirstShotsToolName:     curiosityOffsetParam.name,
+	playerFirstShotsToolName:   curiosityOffsetParam.name,
+	statLinesToolName:          curiosityOffsetParam.name,
+	milestonesToolName:         curiosityOffsetParam.name,
+	upcomingMilestonesToolName: curiosityOffsetParam.name,
+	"get_awards":               seasonParam.name,
 }
 
 // validNHLCall builds a valid call of tool from its schema.

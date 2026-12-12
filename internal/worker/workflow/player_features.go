@@ -39,7 +39,8 @@ func refreshPlayerFeatures(ctx workflow.Context, seasonID int) {
 
 // refreshCuriosityStreaks rebuilds the season's stored player streaks
 // (playerfeatures.Activities.RefreshCuriosityStreaks) after a successful
-// NHL season import, whose box scores they read. Like the other refreshes,
+// NHL season import, whose box scores they read, and after a regular-season
+// player log import, whose revision bump marks the stored builds stale. Like the other refreshes,
 // a failure only logs a warning: the season's build stays as it was, read
 // as stale once the import moved its input revision.
 func refreshCuriosityStreaks(ctx workflow.Context, seasonID int) {

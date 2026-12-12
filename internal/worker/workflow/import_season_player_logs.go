@@ -50,8 +50,9 @@ func (in ImportSeasonPlayerLogsInput) LogCount() int {
 // input.PlayoffPlayerIDs, each counted once on the season's bar, so the bar
 // reaches exactly the total the parent gave it. Once regular-season logs
 // were imported, it refreshes the season's player feature snapshot
-// (power-play points are a feature; a failed refresh does not fail the
-// import).
+// (power-play points are a feature) and its curiosity streaks, whose
+// builds the import's input revision bump made stale; a failed refresh
+// does not fail the import.
 func ImportSeasonPlayerLogsV2Workflow(ctx workflow.Context, input ImportSeasonPlayerLogsInput) (core.OriginCounts, error) {
 	season := input.Season
 	workflow.GetLogger(ctx).Info("ImportSeasonPlayerLogsV2Workflow started",
@@ -70,6 +71,7 @@ func ImportSeasonPlayerLogsV2Workflow(ctx workflow.Context, input ImportSeasonPl
 	}
 	if len(input.PlayerIDs) > 0 {
 		refreshPlayerFeatures(ctx, season.ID.ID())
+		refreshCuriosityStreaks(ctx, season.ID.ID())
 	}
 	return origins, nil
 }

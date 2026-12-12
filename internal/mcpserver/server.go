@@ -24,7 +24,9 @@
 // lifecycle fields and evidence metadata/quotes) is not part of the news
 // toolset; the news toolset's tools are tools_news_coverage.go (source
 // freshness) and tools_player_news.go
-// (quoted articles for one player). tools_common.go, format.go,
+// (quoted articles for one player). tools_curiosity*.go (historical comebacks,
+// streaks, first shots, stat lines and milestones) register together
+// through registerCuriosityTools, in the nhl toolset. tools_common.go, format.go,
 // draft_player_keys.go and tools_edge_metrics.go (shared Edge metric
 // tables) hold helpers with no server.ServerTool of their own.
 package mcpserver
@@ -84,7 +86,8 @@ func registerToolsets(srv *server.MCPServer, queries *sqlcdb.Queries, opts Optio
 	for _, ts := range opts.Toolsets {
 		switch ts {
 		case ToolsetNHL:
-			registerNHLTools(srv, queries, opts.PlayerFeatures, opts.UsageAlerts, opts.Similarity, opts.Chemistry, opts.XG)
+			registerNHLTools(srv, queries, opts.PlayerFeatures, opts.UsageAlerts, opts.Similarity, opts.Chemistry, opts.XG,
+				opts.Curiosity)
 		case ToolsetYahoo:
 			registerYahooTools(srv, queries, newLeagueGuard(queries, opts.YahooLeagues), opts.Draft, opts.WeeklyPlans, opts.Trades, opts.MatchupScenarios)
 		case ToolsetNews:
@@ -95,7 +98,8 @@ func registerToolsets(srv *server.MCPServer, queries *sqlcdb.Queries, opts Optio
 
 // registerNHLTools adds the public NHL data tools.
 func registerNHLTools(srv *server.MCPServer, queries *sqlcdb.Queries, features PlayerFeatureReader,
-	alerts UsageAlertReader, similarity SimilarityExplorer, chemistry ChemistryExplorer, xg XGReader) {
+	alerts UsageAlertReader, similarity SimilarityExplorer, chemistry ChemistryExplorer, xg XGReader,
+	curiosity CuriosityReader) {
 	registerResolveTools(srv, queries)
 	registerPlayerTools(srv, queries)
 	registerGameTools(srv, queries)
@@ -114,6 +118,7 @@ func registerNHLTools(srv *server.MCPServer, queries *sqlcdb.Queries, features P
 	registerSimilarityTools(srv, similarity, queries)
 	registerChemistryTools(srv, chemistry, queries)
 	registerXGTools(srv, xg)
+	registerCuriosityTools(srv, curiosity)
 }
 
 // registerNewsTools adds the player news tools: source coverage, one
