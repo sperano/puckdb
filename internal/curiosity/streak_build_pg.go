@@ -153,16 +153,30 @@ func loadSkaterRows(ctx context.Context, tx pgx.Tx, season int, gameType GameTyp
 	return out, nil
 }
 
-// storedRevisionSQL locks a season and game type's stored build and reads
-// its input revision, so two concurrent saves are serialized.
+// lockBuildSQL takes the transaction advisory lock of one season and game
+// type's build. It serializes two saves even before any build of them is
+// stored, when no row exists for a row lock to take.
+const lockBuildSQL = `
+SELECT pg_advisory_xact_lock(hashtextextended('curiosity-streak-build:' || $1::int::text || ':' || $2::text, 0))`
+
+// storedRevisionSQL reads a season and game type's stored build's input
+// revision; run under lockBuildSQL's lock.
 const storedRevisionSQL = `
-SELECT input_revision FROM curiosity_streak_builds WHERE season = $1 AND game_type = $2::game_type FOR UPDATE`
+SELECT input_revision FROM curiosity_streak_builds WHERE season = $1 AND game_type = $2::game_type`
+
+// lockBuild takes the save lock of one season and game type's build until
+// tx ends.
+func lockBuild(ctx context.Context, tx pgx.Tx, season int, gameType GameType) error {
+	if _, err := tx.Exec(ctx, lockBuildSQL, season, string(gameType)); err != nil {
+		return fmt.Errorf("lock build: %w", err)
+	}
+	return nil
+}
 
 // errSuperseded rolls back the save of a build older than the stored one.
 var errSuperseded = errors.New("a build of a newer input revision is stored")
 
-// upsertBuildSQL records a build. Its row lock serializes two concurrent
-// first saves of one season and game type.
+// upsertBuildSQL records a build.
 const upsertBuildSQL = `
 INSERT INTO curiosity_streak_builds
   (season, game_type, definitions_version, input_revision, cutoff, final_games, games_without_box_score,
@@ -180,12 +194,15 @@ ON CONFLICT (season, game_type) DO UPDATE SET
 // and reports false.
 func (s *PGStore) saveStreaks(ctx context.Context, b StreakBuild, streaks []PlayerStreak) (bool, error) {
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		if err := lockBuild(ctx, tx, b.Season, b.GameType); err != nil {
+			return err
+		}
 		var stored int64
 		err := tx.QueryRow(ctx, storedRevisionSQL, b.Season, string(b.GameType)).Scan(&stored)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
-			return fmt.Errorf("lock build: %w", err)
+			return fmt.Errorf("read stored build: %w", err)
 		case stored > b.InputRevision:
 			return errSuperseded
 		}

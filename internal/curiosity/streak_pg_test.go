@@ -225,6 +225,12 @@ func TestRefreshStreaksClosesThePlayoffsOnceTheCupIsWon(t *testing.T) {
 			// A first-round game AAA won does not count toward the Cup.
 			f.game(fixGame{id: 2023030111, season: fixSeason, gameType: Playoffs, date: day(200),
 				home: teamA, away: teamC, homeScore: 3})
+			// Skater 100 is pointless in the first round, then scores in
+			// every final game: a point streak ending in the last game.
+			f.skater(2023030111, 100, teamA, "C", 0, 0)
+			for n := 1; n <= tc.finalWin; n++ {
+				f.skater(int64(2023030410+n), 100, teamA, "C", 1, 0)
+			}
 
 			builds, err := store.RefreshStreaks(context.Background(), fixSeason)
 			require.NoError(t, err)
@@ -233,6 +239,63 @@ func TestRefreshStreaksClosesThePlayoffsOnceTheCupIsWon(t *testing.T) {
 			assert.Equal(t, Playoffs, builds[1].GameType)
 			assert.Equal(t, tc.open, builds[1].SeasonOpen)
 			assert.False(t, builds[0].SeasonOpen, "the regular season ended with the first final playoff game")
+			got, err := store.PlayerStreaks(context.Background(), PlayerStreakQuery{
+				Scope: Scope{GameType: Playoffs, FromSeason: fixSeason, ToSeason: fixSeason},
+				Kind:  StreakPoints, PlayerID: 100, IncludeOpen: true,
+			})
+			require.NoError(t, err)
+			require.Len(t, got.Streaks, 1)
+			assert.Equal(t, tc.finalWin, got.Streaks[0].Games)
+			assert.Equal(t, tc.open, got.Streaks[0].Active, "active only while the playoffs run")
 		})
 	}
 }
+
+// TestRefreshStreaksWaitsForAConcurrentFirstSave holds the save lock of a
+// season with no stored build while storing a build of a newer revision,
+// as a concurrent refresh would: the refresh that read the older revision
+// waits for it, then keeps it instead of overwriting it.
+func TestRefreshStreaksWaitsForAConcurrentFirstSave(t *testing.T) {
+	f, store := streakFixture(t)
+	ctx := context.Background()
+	tx, err := f.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	require.NoError(t, lockBuild(ctx, tx, fixSeason, RegularSeason))
+	_, err = tx.Exec(ctx, `INSERT INTO curiosity_streak_builds
+  (season, game_type, definitions_version, input_revision, final_games, games_without_box_score, season_open, built_at)
+VALUES ($1, 'regular_season', $2, 5, 0, 0, false, now())`, fixSeason, StreaksVersion)
+	require.NoError(t, err)
+
+	type result struct {
+		builds []StreakBuild
+		err    error
+	}
+	done := make(chan result, 1)
+	go func() {
+		builds, err := store.RefreshStreaks(ctx, fixSeason)
+		done <- result{builds, err}
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+  WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+		return err == nil && waiting
+	}, lockWaitTimeout, lockWaitTick, "the refresh never waited for the held save")
+	require.NoError(t, tx.Commit(ctx))
+
+	res := <-done
+	require.NoError(t, res.err)
+	assert.True(t, res.builds[0].Superseded)
+	var stored int64
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT input_revision FROM curiosity_streak_builds
+  WHERE season = $1 AND game_type = 'regular_season'`, fixSeason).Scan(&stored))
+	assert.Equal(t, int64(5), stored)
+}
+
+// lockWaitTimeout bounds the wait for the refresh to block on the held
+// save, polled every lockWaitTick.
+const (
+	lockWaitTimeout = 10 * time.Second
+	lockWaitTick    = 10 * time.Millisecond
+)

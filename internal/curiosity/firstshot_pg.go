@@ -14,8 +14,8 @@ const shotKindsSQL = `('shot-on-goal', 'goal')`
 // clocks parseClock reads.
 const clockPatternSQL = `'^[0-9]{2}:[0-5][0-9]$'`
 
-// firstShotsSQL gives, per scope game and team, the shot count (every shot
-// event of the team), the count with an invalid clock, and the team's first shot in event order.
+// firstShotsSQL gives, per scope game and team, the shot count (every
+// non-shootout shot event of the team), the count with an invalid clock, and the team's first shot in event order.
 const firstShotsSQL = `
 WITH shots AS (
   SELECT e.game_id, e.event_owner_team_id AS team_id, e.type_desc_key = 'goal' AS goal, e.period,
