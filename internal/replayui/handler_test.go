@@ -17,7 +17,7 @@ func TestHandlerServesPageAndAssets(t *testing.T) {
 	server := httptest.NewServer(Handler(testPrefix))
 	t.Cleanup(server.Close)
 
-	for _, path := range []string{"/", "/model.js", "/recap.js", "/panels.js", "/app.js", "/style.css"} {
+	for _, path := range []string{"/", "/model.js", "/recap.js", "/panels.js", "/story.js", "/app.js", "/style.css"} {
 		response, err := http.Get(server.URL + testPrefix + path)
 		require.NoError(t, err)
 		assert.NoError(t, response.Body.Close())
@@ -29,7 +29,7 @@ func TestHandlerDoesNotServeClientTests(t *testing.T) {
 	server := httptest.NewServer(Handler(testPrefix))
 	t.Cleanup(server.Close)
 
-	for _, path := range []string{"/model_test.js", "/recap_test.js", "/app_test.js", "/spoiler_test.js", "/harness_test.js", "/fixture_test.js"} {
+	for _, path := range []string{"/model_test.js", "/recap_test.js", "/story_test.js", "/app_test.js", "/spoiler_test.js", "/harness_test.js", "/fixture_test.js"} {
 		response, err := http.Get(server.URL + testPrefix + path)
 		require.NoError(t, err)
 		assert.NoError(t, response.Body.Close())

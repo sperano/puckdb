@@ -57,6 +57,8 @@ func commandFlagGroups() map[string][]*config.FlagGroup {
 		"puckdb forecast roto-backtest":   forecastRotoBacktestFlagGroups,
 		"puckdb xg eval":                  xgEvalFlagGroups,
 		"puckdb xg publish":               xgEvalFlagGroups,
+		"puckdb winprob eval":             winProbFlagGroups,
+		"puckdb winprob publish":          winProbFlagGroups,
 		"puckdb news report":              newsReportFlagGroups,
 		"puckdb news events":              newsEventsFlagGroups,
 		"puckdb news eval":                newsEvalFlagGroups,

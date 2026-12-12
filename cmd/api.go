@@ -39,6 +39,7 @@ import (
 	"github.com/sperano/puckdb/internal/replayui"
 	"github.com/sperano/puckdb/internal/simreport"
 	"github.com/sperano/puckdb/internal/sqlcdb"
+	"github.com/sperano/puckdb/internal/winprob"
 	"github.com/sperano/puckdb/internal/xgpublish"
 	"github.com/sperano/puckdb/internal/yahoolink"
 	"github.com/spf13/cobra"
@@ -145,6 +146,8 @@ func cmdAPI() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			replayStore := replay.NewPGStore(pool)
+			xgStore := xgpublish.NewPGStore(pool)
 			resolver := &graph.Resolver{
 				TemporalClient: temporalClient,
 				RedisClient:    redisClient,
@@ -158,12 +161,13 @@ func cmdAPI() *cobra.Command {
 				YahooSeasons:   config.GetYahooSeasonsConfig,
 				// Gated per field by @mauriceReporting.
 				MauriceReporting: mauricereport.NewPGStore(pool),
-				Replay:           replay.NewPGStore(pool),
+				Replay:           replayStore,
+				GameStory:        winprob.Service{Timelines: replayStore, Models: winprob.NewPGStore(pool), XG: xgStore},
 				// The night view shares the team picker's league allowlist.
 				ReplayFantasy: replayfantasy.NewService(yahoolink.NewPGStore(pool), replayfantasy.NewPGStore(pool), yahooLeagues),
 				Documentary:   documentaryview.NewService(yahoolink.NewPGStore(pool), documentaryview.NewPGStore(pool), yahooLeagues),
 				SimReports:    simreport.NewPGStore(pool),
-				XG:            xgpublish.NewPGStore(pool),
+				XG:            xgStore,
 			}
 
 			// Initialize Maurice AI chat

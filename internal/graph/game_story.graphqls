@@ -1,0 +1,50 @@
+extend type Query {
+  """Calibrated home-win timeline and event-backed turning points for one replay."""
+  gameStory(gameId: Int64!): GameStory
+}
+
+type GameStory {
+  modelVersion: String!
+  modelHash: String!
+  points: [WinProbabilityPoint!]!
+  turningPoints: [GameTurningPoint!]!
+  xg: GameStoryXGCoverage!
+}
+
+type WinProbabilityPoint {
+  seq: Int!
+  eventId: Int64!
+  gameSecond: Int!
+  period: Int!
+  eventType: String!
+  score: ReplayScore!
+  homeProbability: Float!
+  terminal: Boolean!
+}
+
+type GameTurningPoint {
+  seq: Int!
+  eventId: Int64!
+  gameSecond: Int!
+  period: Int!
+  eventType: String!
+  teamId: Int64
+  score: ReplayScore!
+  beforeHome: Float!
+  afterHome: Float!
+  changeHome: Float!
+  xg: GameStoryXGEvidence
+}
+
+type GameStoryXGEvidence {
+  expectedGoal: Float!
+  goal: Boolean!
+  teamId: Int64
+}
+
+type GameStoryXGCoverage {
+  available: Boolean!
+  modelVersion: String!
+  modelHash: String!
+  truncated: Boolean!
+}

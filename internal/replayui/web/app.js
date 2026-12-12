@@ -1,9 +1,10 @@
 "use strict";
-// The rink replay page: loads one game's replayTimeline (and its box score
-// for names) from GraphQL and plays it back. The time logic lives in
+// The rink replay page: loads one game's replayTimeline, gameStory and box
+// score from GraphQL and plays them back. The time logic lives in
 // model.js (ReplayModel) and the spoiler-free horizon and recap logic in
 // recap.js (ReplayRecap); the recap and fantasy panels render in panels.js.
-// This file owns the state, reads the DOM and renders the rest.
+// story.js renders calibrated win probability. This file owns the state,
+// reads the DOM and renders the rest.
 
 const GRAPHQL_URL = "/graphql/query";
 const GAME_PARAM = "game";
@@ -49,6 +50,12 @@ const REPLAY_QUERY = `query Replay($gameId: Int64!) {
     issues { kind }
     coverage { events locatableEvents locatedEvents goals goalHighlights shifts timedSeconds onIceSeconds }
   }
+  gameStory(gameId: $gameId) {
+    modelVersion modelHash
+    points { seq eventId gameSecond period eventType score { home away } homeProbability terminal }
+    turningPoints { seq eventId gameSecond period eventType teamId score { home away } beforeHome afterHome changeHome xg { expectedGoal goal teamId } }
+    xg { available modelVersion modelHash truncated }
+  }
   boxscore(gameId: $gameId) {
     game { homeTeamAbbrev awayTeamAbbrev }
     skaters { playerId firstName lastName sweaterNumber }
@@ -58,7 +65,6 @@ const REPLAY_QUERY = `query Replay($gameId: Int64!) {
 
 const M = globalThis.ReplayModel;
 const R = globalThis.ReplayRecap;
-
 const state = {
   timeline: null,
   names: new Map(),
@@ -77,7 +83,6 @@ const state = {
   // player is the player filter: ALL_PLAYERS, FANTASY_PLAYERS or an ID.
   player: ALL_PLAYERS,
 };
-
 const byId = (id) => document.getElementById(id);
 const node = (tag, className, text) => {
   const result = document.createElement(tag);
@@ -97,18 +102,15 @@ async function graphql(query, variables) {
 }
 
 const setStatus = (text) => { byId("status").textContent = text; };
-
 function showReplay(visible) {
   byId("replay").hidden = !visible;
 }
-
 // replayError is the message of an error on the replayTimeline field (or of
 // the whole request), ignoring the box score's, which only costs the names.
 function replayError(errors) {
   const error = (errors ?? []).find((e) => !e.path || e.path[0] === REPLAY_FIELD);
   return error ? error.message : "";
 }
-
 async function loadGame(gameId) {
   const generation = ++state.generation;
   stopPlayback();
@@ -140,6 +142,7 @@ async function loadGame(gameId) {
   state.seen = 0;
   state.revealed = false;
   state.player = ALL_PLAYERS;
+  storyPanel.load(result.data.gameStory ?? null);
   // load resets the previous game's panels before its first await.
   const fantasy = panels.load(Number(gameId), generation);
   renderStatic();
@@ -252,6 +255,7 @@ function render() {
   renderEvents(events);
   renderShootout();
   panels.render(limit(), playerSet());
+  storyPanel.render(limit(), R.scrubLimit(timeline, state.spoilerFree, state.revealed, state.seen));
   byId("reveal").hidden = !spoilersHidden();
 }
 
@@ -464,6 +468,8 @@ const panels = globalThis.ReplayPanels.create({
     render();
   },
 });
+
+const storyPanel = globalThis.ReplayStory.create({ byId, node, teamName, scoreText, seek });
 
 const validGameId = (value) => GAME_PATTERN.test(value) && Number.isSafeInteger(Number(value));
 

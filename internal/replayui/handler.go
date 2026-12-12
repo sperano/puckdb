@@ -15,7 +15,7 @@ import (
 // The assets are listed one by one so the client's Node tests (web/*_test.js)
 // are not served.
 //
-//go:embed web/index.html web/model.js web/recap.js web/panels.js web/app.js web/style.css
+//go:embed web/index.html web/model.js web/recap.js web/panels.js web/story.js web/app.js web/style.css
 var assets embed.FS
 
 // Handler returns the embedded replay page mounted at prefix (such as
