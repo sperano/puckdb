@@ -30,6 +30,8 @@ func TestVerifyShots(t *testing.T) {
 	bad := side(1, "01:00", false)
 	bad.BadClocks = 1
 	assert.Equal(t, ExcludedClockInvalid, verifyShots(fsGame(1, 1, bad, side(1, "02:00", false))))
+	assert.Equal(t, ExcludedClockInvalid, verifyShots(fsGame(1, 1, side(1, "03:75", false), side(1, "02:00", false))),
+		"a first shot clock parseClock refuses excludes the game")
 }
 
 func TestFindFirstShotsTeamFilterAndGameFirstShot(t *testing.T) {

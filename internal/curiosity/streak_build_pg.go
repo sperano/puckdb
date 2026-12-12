@@ -2,6 +2,7 @@ package curiosity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -32,17 +33,23 @@ type StreakBuild struct {
 	GameType      GameType
 	InputRevision int64
 	// Cutoff is the latest final game date read; zero without games.
-	Cutoff               time.Time
-	FinalGames           int
+	Cutoff     time.Time
+	FinalGames int
+	// GamesWithoutBoxScore counts the final games where at least one club
+	// has no box-score row (its streaks are censored there).
 	GamesWithoutBoxScore int
 	SeasonOpen           bool
 	Streaks              int
 	BuiltAt              time.Time
+	// Superseded is true when a build of a newer input revision was
+	// already stored: this one was not saved.
+	Superseded bool
 }
 
 // RefreshStreaks rebuilds the stored player streaks of a season, both game
-// types, each from one database snapshot, and replaces the previous build
-// in one transaction (a corrected box score leaves no stale streak).
+// types, each from one database snapshot; each game type's build replaces
+// its previous build in its own transaction (a corrected box score leaves
+// no stale streak).
 // Repeating it is harmless.
 func (s *PGStore) RefreshStreaks(ctx context.Context, season int) ([]StreakBuild, error) {
 	if !ValidSeason(season) {
@@ -86,27 +93,29 @@ func (s *PGStore) refreshStreaks(ctx context.Context, season int, gameType GameT
 	build.BuiltAt = s.today()
 	streaks := computePlayerStreaks(in)
 	build.Streaks = len(streaks)
-	if err := s.saveStreaks(ctx, build, streaks); err != nil {
+	saved, err := s.saveStreaks(ctx, build, streaks)
+	if err != nil {
 		return StreakBuild{}, err
 	}
+	build.Superseded = !saved
 	return build, nil
 }
 
 // describeBuild counts a build's games and cutoff.
 func describeBuild(b *StreakBuild, in streakInput) {
 	b.SeasonOpen = in.SeasonOpen
-	withBox := map[int64]bool{}
+	missing := map[int64]bool{}
 	seen := map[int64]bool{}
 	for _, g := range in.ClubGames {
 		seen[g.GameID] = true
-		withBox[g.GameID] = withBox[g.GameID] || g.HasBoxScore
+		missing[g.GameID] = missing[g.GameID] || !g.HasBoxScore
 		if g.Date.After(b.Cutoff) {
 			b.Cutoff = g.Date
 		}
 	}
 	b.FinalGames = len(seen)
 	for id := range seen {
-		if !withBox[id] {
+		if missing[id] {
 			b.GamesWithoutBoxScore++
 		}
 	}
@@ -144,9 +153,16 @@ func loadSkaterRows(ctx context.Context, tx pgx.Tx, season int, gameType GameTyp
 	return out, nil
 }
 
+// storedRevisionSQL locks a season and game type's stored build and reads
+// its input revision, so two concurrent saves are serialized.
+const storedRevisionSQL = `
+SELECT input_revision FROM curiosity_streak_builds WHERE season = $1 AND game_type = $2::game_type FOR UPDATE`
+
+// errSuperseded rolls back the save of a build older than the stored one.
+var errSuperseded = errors.New("a build of a newer input revision is stored")
+
 // upsertBuildSQL records a build. Its row lock serializes two concurrent
-// refreshes of one season and game type, so the second replaces the
-// first's streaks after it committed.
+// first saves of one season and game type.
 const upsertBuildSQL = `
 INSERT INTO curiosity_streak_builds
   (season, game_type, definitions_version, input_revision, cutoff, final_games, games_without_box_score,
@@ -158,9 +174,21 @@ ON CONFLICT (season, game_type) DO UPDATE SET
   games_without_box_score = EXCLUDED.games_without_box_score, season_open = EXCLUDED.season_open,
   built_at = EXCLUDED.built_at`
 
-// saveStreaks replaces one season and game type's build and streaks.
-func (s *PGStore) saveStreaks(ctx context.Context, b StreakBuild, streaks []PlayerStreak) error {
+// saveStreaks replaces one season and game type's build and streaks,
+// unless the stored build read a newer input revision (a refresh that read
+// its input later, after an import, saved first): then it saves nothing
+// and reports false.
+func (s *PGStore) saveStreaks(ctx context.Context, b StreakBuild, streaks []PlayerStreak) (bool, error) {
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		var stored int64
+		err := tx.QueryRow(ctx, storedRevisionSQL, b.Season, string(b.GameType)).Scan(&stored)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return fmt.Errorf("lock build: %w", err)
+		case stored > b.InputRevision:
+			return errSuperseded
+		}
 		var cutoff *time.Time
 		if !b.Cutoff.IsZero() {
 			cutoff = &b.Cutoff
@@ -173,17 +201,20 @@ func (s *PGStore) saveStreaks(ctx context.Context, b StreakBuild, streaks []Play
 			b.Season, string(b.GameType)); err != nil {
 			return fmt.Errorf("delete streaks: %w", err)
 		}
-		_, err := tx.CopyFrom(ctx, pgx.Identifier{"curiosity_player_streaks"}, streakColumns,
+		_, err = tx.CopyFrom(ctx, pgx.Identifier{"curiosity_player_streaks"}, streakColumns,
 			pgx.CopyFromSlice(len(streaks), func(i int) ([]any, error) { return streakValues(streaks[i]), nil }))
 		if err != nil {
 			return fmt.Errorf("insert streaks: %w", err)
 		}
 		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("save streaks of %d %s: %w", b.Season, b.GameType, err)
+	if errors.Is(err, errSuperseded) {
+		return false, nil
 	}
-	return nil
+	if err != nil {
+		return false, fmt.Errorf("save streaks of %d %s: %w", b.Season, b.GameType, err)
+	}
+	return true, nil
 }
 
 // streakColumns are the columns streakValues fills.

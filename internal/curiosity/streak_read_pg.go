@@ -3,6 +3,7 @@ package curiosity
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -17,10 +18,8 @@ func validPosition(position string) error {
 	if position == "" {
 		return nil
 	}
-	for _, p := range Positions {
-		if p == position {
-			return nil
-		}
+	if slices.Contains(Positions, position) {
+		return nil
 	}
 	return fmt.Errorf("%w: position %q is not one of %v", ErrInvalidQuery, position, Positions)
 }

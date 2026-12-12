@@ -6,10 +6,12 @@ import (
 )
 
 // The milestone queries share one shape: the stat's season totals
-// (src_rows), a candidate set (cand, from $2), the candidates' box-score
-// rows in career order with the running total and games played (r), and
-// the verdict per player (every season's box-score sum equals its total,
-// none NULL). $1 is the game type.
+// (src_rows), a candidate set (cand), the candidates' box-score rows in
+// career order with the running total and games played (r), and the
+// verdict per player (every season's box-score sum equals its total, none
+// NULL). $1 is the game type. reachedSQL and playerMilestonesSQL take the
+// candidate set from $2; upcomingSQL takes the margin as $2, its
+// candidates being the role's active players.
 
 // sourceRowsSQL is the season totals CTE of a role, summed over a season's
 // rows (stints).

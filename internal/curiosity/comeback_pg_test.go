@@ -59,3 +59,27 @@ func TestComebacksRefuseAnInvalidQuery(t *testing.T) {
 	_, err := NewPGStore(nil).Comebacks(context.Background(), ComebackQuery{Scope: scope2324()})
 	assert.ErrorIs(t, err, ErrInvalidQuery)
 }
+
+func TestComebacksIgnoreShootoutGoalEvents(t *testing.T) {
+	f := newFixture(t)
+	f.season(fixSeason)
+	// AAA (home) leads 2-0, BBB ties 2-2 and wins the shootout: the stored
+	// score is 2-3, and the shootout goal event is not a timed goal.
+	f.game(fixGame{id: gameID(0), season: fixSeason, date: day(0), home: teamA, away: teamB,
+		homeScore: 2, awayScore: 3, decision: DecisionShootout})
+	f.goal(gameID(0), 1, "01:01", teamA)
+	f.goal(gameID(0), 1, "01:02", teamA)
+	f.goal(gameID(0), 2, "01:00", teamB)
+	f.goal(gameID(0), 3, "01:00", teamB)
+	f.goal(gameID(0), fixShootoutPeriod, "00:00", teamB)
+	store := NewPGStore(f.pool)
+
+	got, err := store.Comebacks(context.Background(), ComebackQuery{Scope: scope2324(), MinDeficit: 2})
+	require.NoError(t, err)
+
+	assert.Equal(t, Coverage{Cutoff: day(0), FinalGames: 1, EligibleGames: 1}, got.Coverage)
+	require.Len(t, got.Comebacks, 1)
+	c := got.Comebacks[0]
+	assert.Equal(t, []any{teamB, 2, ResultWin, DecisionShootout, 3, 2},
+		[]any{c.TeamID, c.Deficit, c.Result, c.Decision, c.TeamScore, c.OpponentScore})
+}

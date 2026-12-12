@@ -79,18 +79,31 @@ const secondsPerMinute = 60
 // anything else is an error.
 func parseClock(clock string) (int, error) {
 	minutes, seconds, ok := strings.Cut(clock, ":")
-	if !ok || len(minutes) != clockFieldLen || len(seconds) != clockFieldLen {
+	if !ok || !clockField(minutes) || !clockField(seconds) {
 		return 0, fmt.Errorf("clock %q is not MM:SS", clock)
 	}
 	m, err := strconv.Atoi(minutes)
-	if err != nil || m < 0 {
+	if err != nil {
 		return 0, fmt.Errorf("clock %q is not MM:SS", clock)
 	}
 	s, err := strconv.Atoi(seconds)
-	if err != nil || s < 0 || s >= secondsPerMinute {
+	if err != nil || s >= secondsPerMinute {
 		return 0, fmt.Errorf("clock %q is not MM:SS", clock)
 	}
 	return m*secondsPerMinute + s, nil
+}
+
+// clockField reports whether a clock field is exactly two ASCII digits.
+func clockField(field string) bool {
+	if len(field) != clockFieldLen {
+		return false
+	}
+	for _, c := range []byte(field) {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // formatClock writes seconds as MM:SS.

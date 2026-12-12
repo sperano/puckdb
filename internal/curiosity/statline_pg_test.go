@@ -20,7 +20,7 @@ const (
 )
 
 // statLineFixture: 2023-24 games 0-2, AAA home v BBB (AAA wins 4-0,
-// 2-3, 5-0), and a 1995-96 game.
+// loses 2-3, wins 5-0), and a 1995-96 game.
 //   - defA: game 0 2G 2A 10 hits; game 1 1G 3A 12 hits (a loss); game 2
 //     0G 4A 3 hits.
 //   - fwdB: game 0 0 points 11 hits.
@@ -103,6 +103,7 @@ func TestStatLinesDefensemanPointsAndHits(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, since.Lines, 1)
 	assert.Equal(t, gameID(0), since.Lines[0].GameID, "the latest match before game 1")
+	assert.Equal(t, day(2), since.Cutoff, "the cutoff is the searched seasons' latest final game, not the filtered rows'")
 
 	q.Outcome = ResultWin
 	q.BeforeGameID = 0

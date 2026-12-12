@@ -117,3 +117,21 @@ func TestPlayerStreakShorterThanTheMinimumIsNotStored(t *testing.T) {
 
 	assert.Empty(t, computePlayerStreaks(in))
 }
+
+func TestDescribeBuildCountsAGameMissingOneClubsBoxScore(t *testing.T) {
+	in := streakInput{ClubGames: []clubGame{
+		{GameID: gameID(0), Date: day(0), TeamID: teamA, HasBoxScore: true},
+		{GameID: gameID(0), Date: day(0), TeamID: teamB, HasBoxScore: true},
+		{GameID: gameID(1), Date: day(1), TeamID: teamA, HasBoxScore: true},
+		{GameID: gameID(1), Date: day(1), TeamID: teamB, HasBoxScore: false},
+		{GameID: gameID(2), Date: day(2), TeamID: teamA, HasBoxScore: false},
+		{GameID: gameID(2), Date: day(2), TeamID: teamB, HasBoxScore: false},
+	}}
+	var b StreakBuild
+
+	describeBuild(&b, in)
+
+	assert.Equal(t, 3, b.FinalGames)
+	assert.Equal(t, 2, b.GamesWithoutBoxScore, "game 1 lacks one club's box score, game 2 both")
+	assert.Equal(t, day(2), b.Cutoff)
+}

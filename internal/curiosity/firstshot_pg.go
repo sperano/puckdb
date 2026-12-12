@@ -10,11 +10,12 @@ import (
 // shotKindsSQL are the play-by-play event types counted as shots.
 const shotKindsSQL = `('shot-on-goal', 'goal')`
 
-// clockPatternSQL matches a MM:SS clock.
-const clockPatternSQL = `'^[0-9]{2}:[0-9]{2}$'`
+// clockPatternSQL matches a MM:SS clock whose seconds are below 60, the
+// clocks parseClock reads.
+const clockPatternSQL = `'^[0-9]{2}:[0-5][0-9]$'`
 
-// firstShotsSQL gives, per scope game and team, the timed shot count, the
-// count with an invalid clock, and the team's first shot in event order.
+// firstShotsSQL gives, per scope game and team, the shot count (every shot
+// event of the team), the count with an invalid clock, and the team's first shot in event order.
 const firstShotsSQL = `
 WITH shots AS (
   SELECT e.game_id, e.event_owner_team_id AS team_id, e.type_desc_key = 'goal' AS goal, e.period,

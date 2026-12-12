@@ -132,6 +132,10 @@ type PlayerMilestoneAnswer struct {
 	Milestones   []Milestone
 }
 
+// errNoMilestoneData refuses a player with neither season totals nor box
+// scores of the stat's role and game type.
+var errNoMilestoneData = fmt.Errorf("%w: no season totals or box scores for player", ErrInvalidQuery)
+
 // PlayerMilestones answers one player's milestones of a stat.
 func (s *PGStore) PlayerMilestones(ctx context.Context, q PlayerMilestoneQuery) (PlayerMilestoneAnswer, error) {
 	if err := validMilestoneStat(q.GameType, q.Stat); err != nil {
@@ -153,6 +157,9 @@ func (s *PGStore) PlayerMilestones(ctx context.Context, q PlayerMilestoneQuery) 
 	})
 	if err != nil {
 		return PlayerMilestoneAnswer{}, err
+	}
+	if len(rows) == 0 {
+		return PlayerMilestoneAnswer{}, fmt.Errorf("%w %d", errNoMilestoneData, q.PlayerID)
 	}
 	for _, row := range rows {
 		a.Name, a.Verified = row.verdict.Name, row.ok

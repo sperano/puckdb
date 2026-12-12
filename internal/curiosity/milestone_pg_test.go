@@ -20,8 +20,8 @@ const (
 	msGoalie   = int64(57) // 10 shutouts in 10 appearances
 )
 
-// msGames: game n is on day n of 2023-24 (n >= 10: 2022-23 games use
-// prevGame).
+// gameID(n) is the 2023-24 game n, on day(n); prevGame(n) is the 2022-23
+// game n (n = 0..11), on prevDay(n).
 func prevGame(n int) int64 { return int64(2022020000 + n) }
 
 func prevDay(n int) time.Time {
@@ -148,6 +148,12 @@ func TestPlayerMilestonesListsEveryValue(t *testing.T) {
 	require.NotNil(t, off.Unverifiable)
 	assert.Equal(t, UnverifiableTotalsMismatch, off.Unverifiable.Reason)
 	require.Len(t, off.Milestones, 1, "listed, with the caveat")
+
+	_, err = store.PlayerMilestones(context.Background(), PlayerMilestoneQuery{
+		GameType: RegularSeason, Stat: MilestoneGoals, PlayerID: 999,
+	})
+	assert.ErrorIs(t, err, ErrInvalidQuery)
+	assert.ErrorContains(t, err, "no season totals or box scores for player 999")
 }
 
 func TestUpcomingMilestones(t *testing.T) {
@@ -180,4 +186,58 @@ func TestMilestoneQueryValidation(t *testing.T) {
 	}
 	_, err := UpcomingQuery{GameType: RegularSeason, Stat: MilestoneGoalieShutouts, Margin: goalieShutoutsStep + 1}.normalize()
 	assert.ErrorIs(t, err, ErrInvalidQuery)
+}
+
+// addScorer adds an active AAA center with one box-score row per 2023-24
+// game listed in goals (game n: goals[n]) and his season total.
+func addScorer(t *testing.T, store *PGStore, id int64, goals map[int]int, total int) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := store.pool.Exec(ctx, `INSERT INTO players (id, first_name, last_name, position, is_active)
+		VALUES ($1, 'Fix', 'Scorer', 'C', true)`, id)
+	require.NoError(t, err)
+	for n, g := range goals {
+		_, err = store.pool.Exec(ctx, `INSERT INTO game_skater_stats (game_id, player_id, team_id, is_home,
+			sweater_number, position, goals, assists, points) VALUES ($1, $2, $3, false, 0, 'C', $4, 0, $4)`,
+			gameID(n), id, teamA, g)
+		require.NoError(t, err)
+	}
+	_, err = store.pool.Exec(ctx, `INSERT INTO player_season_totals (player_id, season, game_type, league_abbrev,
+		team_name, games_played, goals, assists, points) VALUES ($1, $2, 'regular_season', 'NHL', 'AAA club', $3, $4, 0, $4)`,
+		id, fixSeason, len(goals), total)
+	require.NoError(t, err)
+}
+
+func TestPlayerMilestonesListsTwoValuesInOrder(t *testing.T) {
+	store := milestoneFixture(t)
+	const twoHundred = int64(58)
+	addScorer(t, store, twoHundred, map[int]int{4: 150, 5: 60}, 210)
+
+	got, err := store.PlayerMilestones(context.Background(), PlayerMilestoneQuery{
+		GameType: RegularSeason, Stat: MilestoneGoals, PlayerID: twoHundred,
+	})
+	require.NoError(t, err)
+
+	assert.True(t, got.Verified)
+	require.Len(t, got.Milestones, 2)
+	assert.Equal(t, []any{100, gameID(4), 150}, []any{got.Milestones[0].Value, got.Milestones[0].GameID, got.Milestones[0].Total})
+	assert.Equal(t, []any{200, gameID(5), 210}, []any{got.Milestones[1].Value, got.Milestones[1].GameID, got.Milestones[1].Total})
+}
+
+func TestUpcomingMilestonesListsAnUnverifiablePlayerWithinTheMargin(t *testing.T) {
+	store := milestoneFixture(t)
+	const near = int64(59)
+	addScorer(t, store, near, map[int]int{6: 97}, 98)
+
+	got, err := store.UpcomingMilestones(context.Background(), UpcomingQuery{
+		GameType: RegularSeason, Stat: MilestoneGoals, Margin: 5,
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, got.UnverifiableTotal)
+	assert.Equal(t, []Unverifiable{
+		{PlayerID: near, Name: "Fix Scorer", Reason: UnverifiableTotalsMismatch, Seasons: []int{fixSeason}},
+	}, got.Unverifiable)
+	require.Len(t, got.Players, 1, "only msShort is listed")
+	assert.Equal(t, msShort, got.Players[0].PlayerID)
 }

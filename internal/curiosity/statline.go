@@ -229,7 +229,8 @@ type StatLine struct {
 // StatLineAnswer lists the matches, the latest first.
 type StatLineAnswer struct {
 	Version string
-	// Cutoff is the latest final game date of the searched seasons.
+	// Cutoff is the latest final game date of the searched seasons,
+	// whatever the filters (position, team, outcome, BeforeGameID).
 	Cutoff time.Time
 	// SearchedSeasons is the season range searched (both 0 when no season
 	// of the scope records every stat); UnsupportedSeasons the scope's

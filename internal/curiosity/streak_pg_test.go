@@ -186,3 +186,53 @@ func TestRefreshStreaksRefusesAMalformedSeason(t *testing.T) {
 	_, err := NewPGStore(nil).RefreshStreaks(context.Background(), 2023)
 	assert.ErrorIs(t, err, ErrInvalidQuery)
 }
+
+func TestRefreshStreaksKeepsABuildOfNewerInput(t *testing.T) {
+	f, store := streakFixture(t)
+	ctx := context.Background()
+	_, err := store.RefreshStreaks(ctx, fixSeason)
+	require.NoError(t, err)
+	// Another refresh read revision 5 and saved first; this one reads 0.
+	f.exec(`UPDATE curiosity_streak_builds SET input_revision = 5 WHERE season = $1`, fixSeason)
+	f.exec(`UPDATE game_skater_stats SET assists = 0, points = 0 WHERE game_id = $1 AND player_id = 100`, gameID(1))
+
+	builds, err := store.RefreshStreaks(ctx, fixSeason)
+	require.NoError(t, err)
+
+	assert.True(t, builds[0].Superseded)
+	got, err := store.PlayerStreaks(ctx, PlayerStreakQuery{Scope: scope2324(), Kind: StreakPoints, PlayerID: 100})
+	require.NoError(t, err)
+	require.Len(t, got.Streaks, 1)
+	assert.Equal(t, 4, got.Streaks[0].Games, "the newer build's 4-game streak stays")
+}
+
+func TestRefreshStreaksClosesThePlayoffsOnceTheCupIsWon(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		finalWin int
+		open     bool
+	}{
+		{"three final wins", 3, true},
+		{"the Cup won", 4, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, store := streakFixture(t)
+			store.now = func() time.Time { return time.Date(2024, time.June, 30, 0, 0, 0, 0, time.UTC) }
+			for n := 1; n <= tc.finalWin; n++ {
+				f.game(fixGame{id: int64(2023030410 + n), season: fixSeason, gameType: Playoffs,
+					date: day(240 + n), home: teamA, away: teamB, homeScore: 2, awayScore: 1})
+			}
+			// A first-round game AAA won does not count toward the Cup.
+			f.game(fixGame{id: 2023030111, season: fixSeason, gameType: Playoffs, date: day(200),
+				home: teamA, away: teamC, homeScore: 3})
+
+			builds, err := store.RefreshStreaks(context.Background(), fixSeason)
+			require.NoError(t, err)
+
+			require.Len(t, builds, 2)
+			assert.Equal(t, Playoffs, builds[1].GameType)
+			assert.Equal(t, tc.open, builds[1].SeasonOpen)
+			assert.False(t, builds[0].SeasonOpen, "the regular season ended with the first final playoff game")
+		})
+	}
+}

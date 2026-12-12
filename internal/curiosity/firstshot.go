@@ -100,13 +100,17 @@ type firstShotGame struct {
 	sides map[int64]firstShotSide
 }
 
-// verifyShots returns why a game's shots cannot be read: an invalid clock,
-// or a team whose play-by-play shot count differs from its header shots
+// verifyShots returns why a game's shots cannot be read: an invalid clock
+// (counted by the query, or a first shot's that parseClock refuses), or a
+// team whose play-by-play shot count differs from its header shots
 // on goal (or has none).
 func verifyShots(g firstShotGame) ExclusionReason {
 	for _, side := range []gameSide{g.Home, g.Away} {
 		s := g.sides[side.TeamID]
 		if s.BadClocks > 0 {
+			return ExcludedClockInvalid
+		}
+		if _, err := parseClock(s.First.Clock); side.Shots > 0 && err != nil {
 			return ExcludedClockInvalid
 		}
 		if side.Shots <= 0 || s.Shots != side.Shots {

@@ -83,7 +83,7 @@ func TestParseClock(t *testing.T) {
 	secs, err := parseClock("19:59")
 	assert.NoError(t, err)
 	assert.Equal(t, 19*60+59, secs)
-	for _, bad := range []string{"", "1:00", "01:60", "aa:00", "01:0a", "-1:00", "0100"} {
+	for _, bad := range []string{"", "1:00", "01:60", "aa:00", "01:0a", "-1:00", "0100", "+5:00", "01:+5", "-5:00"} {
 		_, err := parseClock(bad)
 		assert.Error(t, err, bad)
 	}

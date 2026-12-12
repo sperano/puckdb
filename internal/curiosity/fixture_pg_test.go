@@ -112,13 +112,19 @@ func (f *fixture) skater(gameID, playerID, teamID int64, position string, goals,
 		gameID, playerID, teamID, position, goals, assists, goals+assists)
 }
 
+// fixShootoutPeriod is the period of a fixture's shootout events.
+const fixShootoutPeriod = 5
+
 // event inserts a play-by-play event; shooter is the shooting player (the
 // scoring player of a goal).
 func (f *fixture) event(gameID int64, period int, clock, kind string, teamID, shooter int64, sortOrder int) int64 {
 	f.t.Helper()
 	f.nextEvent++
 	periodType := "REG"
-	if period > 3 {
+	switch {
+	case period >= fixShootoutPeriod:
+		periodType = "SO"
+	case period > 3:
 		periodType = "OT"
 	}
 	var shooting, scoring *int64

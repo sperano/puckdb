@@ -14,7 +14,8 @@ const finalGameSQL = `g.game_type = $1::game_type AND g.game_state IN ('OFF', 'F
 // $1 falls in seasons $2-$3: the debut, his first shot (from season $4,
 // FirstShotSeason) in event order, his games up to that shot's game (every
 // game without one) and how many of those are verified (each team's timed
-// shots equal its header shots on goal, every clock MM:SS).
+// shots equal its header shots on goal, the header has shots on goal for
+// both teams, every clock MM:SS).
 const playerFirstShotsSQL = `
 WITH scope_players AS (
   SELECT DISTINCT s.player_id FROM game_skater_stats s JOIN games g ON g.id = s.game_id

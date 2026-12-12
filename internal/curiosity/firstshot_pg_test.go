@@ -108,6 +108,8 @@ func TestPlayerFirstShotsFromTheDatabase(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 7, got.Debuts)
+	assert.Equal(t, day(2), got.Cutoff, "B3's debut is the latest")
+	assert.Equal(t, Page{Total: 4}, got.Page)
 	assert.Equal(t, []Exclusion{
 		{Reason: ExcludedBeforeCoverage, Games: 1}, {Reason: ExcludedNoShotYet, Games: 1},
 		{Reason: ExcludedShotsIncomplete, Games: 1},
@@ -130,4 +132,44 @@ func TestPlayerFirstShotsFromTheDatabase(t *testing.T) {
 			Opponent: "AAA", Period: 1, Clock: "02:00", ShooterID: shooterB2, Goal: true,
 		},
 	}, goals.Players[1])
+
+	one, err := store.PlayerFirstShots(context.Background(), PlayerFirstShotQuery{Scope: scope2324(), Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, one.Players, 1)
+	assert.Equal(t, shooterA1, one.Players[0].PlayerID)
+	assert.Equal(t, 4, one.Page.Total, "the limit cuts A2, B1 and B2")
+}
+
+func TestFirstShotsExcludeShootoutShotsAndUnreadableClocks(t *testing.T) {
+	f := newFixture(t)
+	f.season(fixSeason)
+	// Game 0: one shot a side, plus a shootout shot the header leaves out.
+	f.game(fixGame{id: gameID(0), season: fixSeason, date: day(0), home: teamA, away: teamB,
+		homeScore: 1, homeSOG: 1, awaySOG: 1, decision: DecisionShootout})
+	f.event(gameID(0), 1, "01:00", "shot-on-goal", teamA, shooterA1, 1)
+	f.event(gameID(0), 1, "02:00", "shot-on-goal", teamB, shooterB1, 2)
+	f.event(gameID(0), fixShootoutPeriod, "00:00", "goal", teamA, shooterA1, 3)
+	// Game 1: AAA's only shot has 75 seconds.
+	f.game(fixGame{id: gameID(1), season: fixSeason, date: day(1), home: teamA, away: teamB,
+		homeSOG: 1, awaySOG: 1})
+	f.event(gameID(1), 1, "03:75", "shot-on-goal", teamA, shooterA1, 1)
+	f.event(gameID(1), 1, "04:00", "shot-on-goal", teamB, shooterB1, 2)
+	f.player(shooterA1, "Shooter", "C", time.Time{}, true)
+	f.player(shooterB1, "Shooter", "C", time.Time{}, true)
+	f.skater(gameID(0), shooterA1, teamA, "C", 0, 0)
+	f.skater(gameID(0), shooterB1, teamB, "C", 0, 0)
+	store := NewPGStore(f.pool)
+
+	got, err := store.FirstShots(context.Background(), FirstShotQuery{Scope: scope2324()})
+	require.NoError(t, err)
+
+	assert.Equal(t, Coverage{
+		Cutoff: day(1), FinalGames: 2, EligibleGames: 1, Excluded: []Exclusion{{Reason: ExcludedClockInvalid, Games: 1}},
+	}, got.Coverage)
+	assert.Equal(t, 0, got.GameFirstShotGoals, "game 0 opens with AAA's 01:00 save, not the shootout goal")
+
+	players, err := store.PlayerFirstShots(context.Background(), PlayerFirstShotQuery{Scope: scope2324()})
+	require.NoError(t, err)
+	assert.Equal(t, 2, players.Eligible, "game 0 verifies: its shootout shot is not counted")
+	assert.Equal(t, 0, players.Goals)
 }

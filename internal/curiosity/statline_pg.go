@@ -107,6 +107,9 @@ func (s *PGStore) StatLines(ctx context.Context, q StatLineQuery) (StatLineAnswe
 		if err := countStatLines(ctx, tx, q, &a); err != nil {
 			return err
 		}
+		if err := readSearchedCutoff(ctx, tx, q.GameType, &a); err != nil {
+			return err
+		}
 		return listStatLines(ctx, tx, q, &a)
 	})
 	if err != nil {
@@ -134,15 +137,27 @@ func checkGame(ctx context.Context, tx pgx.Tx, id int64) error {
 	return nil
 }
 
-// countStatLines counts the eligible rows, the matches and the cutoff.
+// countStatLines counts the eligible rows and the matches.
 func countStatLines(ctx context.Context, tx pgx.Tx, q StatLineQuery, a *StatLineAnswer) error {
 	var args sqlArgs
 	from := statLineFrom(q, a.SearchedFrom, a.SearchedTo, "", &args)
-	sql := fmt.Sprintf("SELECT count(*), count(*) FILTER (WHERE %s), max(g.game_date) %s",
-		conditionsSQL(q, &args), from)
-	var cutoff *time.Time
-	if err := tx.QueryRow(ctx, sql, args...).Scan(&a.EligibleRows, &a.Matches, &cutoff); err != nil {
+	sql := fmt.Sprintf("SELECT count(*), count(*) FILTER (WHERE %s) %s", conditionsSQL(q, &args), from)
+	if err := tx.QueryRow(ctx, sql, args...).Scan(&a.EligibleRows, &a.Matches); err != nil {
 		return fmt.Errorf("count stat lines: %w", err)
+	}
+	return nil
+}
+
+// searchedCutoffSQL is the latest final game date of game type $1 in
+// seasons $2-$3, whatever the query's filters.
+const searchedCutoffSQL = `
+SELECT max(g.game_date) FROM games g WHERE ` + finalGameSQL + ` AND g.season BETWEEN $2 AND $3`
+
+// readSearchedCutoff sets the answer's cutoff from the searched seasons.
+func readSearchedCutoff(ctx context.Context, tx pgx.Tx, gameType GameType, a *StatLineAnswer) error {
+	var cutoff *time.Time
+	if err := tx.QueryRow(ctx, searchedCutoffSQL, string(gameType), a.SearchedFrom, a.SearchedTo).Scan(&cutoff); err != nil {
+		return fmt.Errorf("read stat line cutoff: %w", err)
 	}
 	if cutoff != nil {
 		a.Cutoff = *cutoff

@@ -73,8 +73,12 @@ func runCuriosityRefresh(ctx context.Context, w io.Writer, store streakRefresher
 			return err
 		}
 		for _, b := range builds {
-			if _, err := fmt.Fprintf(w, "%d %s: %d final games, %d without box score, %d streaks\n",
-				b.Season, b.GameType, b.FinalGames, b.GamesWithoutBoxScore, b.Streaks); err != nil {
+			note := ""
+			if b.Superseded {
+				note = " (not saved: a build of newer data is stored)"
+			}
+			if _, err := fmt.Fprintf(w, "%d %s: %d final games, %d without box score, %d streaks%s\n",
+				b.Season, b.GameType, b.FinalGames, b.GamesWithoutBoxScore, b.Streaks, note); err != nil {
 				return err
 			}
 		}

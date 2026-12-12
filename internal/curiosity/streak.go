@@ -2,6 +2,7 @@ package curiosity
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 )
@@ -31,10 +32,8 @@ var StreakKinds = []StreakKind{StreakPoints, StreakGoals, StreakAssists}
 
 // validStreakKind refuses an unknown kind.
 func validStreakKind(kind StreakKind) error {
-	for _, k := range StreakKinds {
-		if k == kind {
-			return nil
-		}
+	if slices.Contains(StreakKinds, kind) {
+		return nil
 	}
 	return fmt.Errorf("%w: streak kind %q is not points, goals or assists", ErrInvalidQuery, kind)
 }
@@ -121,7 +120,8 @@ func (k gameKey) before(o gameKey) bool {
 	return k.id < o.id
 }
 
-// missingBoxScores counts, per club, its games without a box score.
+// missingBoxScores lists, per club, the keys of its games without a box
+// score, sorted by date and ID.
 type missingBoxScores map[int64][]gameKey
 
 func newMissingBoxScores(games []clubGame) missingBoxScores {

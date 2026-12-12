@@ -37,6 +37,7 @@ func (r *recordingRefresher) RefreshStreaks(_ context.Context, season int) ([]cu
 	}
 	return []curiosity.StreakBuild{
 		{Season: season, GameType: curiosity.RegularSeason, FinalGames: 10, GamesWithoutBoxScore: 1, Streaks: 4},
+		{Season: season, GameType: curiosity.Playoffs, FinalGames: 2, Streaks: 1, Superseded: true},
 	}, nil
 }
 
@@ -48,7 +49,9 @@ func TestRunCuriosityRefreshRebuildsEachSeason(t *testing.T) {
 
 	assert.Equal(t, []int{20222023, 20232024}, store.seasons)
 	assert.Equal(t, "20222023 regular_season: 10 final games, 1 without box score, 4 streaks\n"+
-		"20232024 regular_season: 10 final games, 1 without box score, 4 streaks\n", out.String())
+		"20222023 playoffs: 2 final games, 0 without box score, 1 streaks (not saved: a build of newer data is stored)\n"+
+		"20232024 regular_season: 10 final games, 1 without box score, 4 streaks\n"+
+		"20232024 playoffs: 2 final games, 0 without box score, 1 streaks (not saved: a build of newer data is stored)\n", out.String())
 }
 
 func TestRunCuriosityRefreshStopsAtTheFirstFailure(t *testing.T) {
