@@ -25,4 +25,5 @@ func TestLogIntro(t *testing.T) {
 	assert.Contains(t, output, "PuckDB")
 	assert.Contains(t, output, `"cpus":`)
 	assert.Contains(t, output, "build")
+	assert.Contains(t, output, TryItURL)
 }
