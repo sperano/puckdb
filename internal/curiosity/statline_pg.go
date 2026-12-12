@@ -45,7 +45,7 @@ func statLineFrom(q StatLineQuery, from, to int, joins string, args *sqlArgs) st
 		b.WriteString(" AND s.toi_seconds > 0")
 	}
 	if q.Position != "" {
-		fmt.Fprintf(&b, " AND s.position::text = %s", args.add(q.Position))
+		fmt.Fprintf(&b, " AND s.position::text = ANY (%s::text[])", args.add(positionMatches(q.Position)))
 	}
 	if q.Decision != "" {
 		fmt.Fprintf(&b, " AND s.decision::text = %s", args.add(q.Decision))

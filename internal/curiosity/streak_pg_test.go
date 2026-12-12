@@ -111,6 +111,36 @@ func TestPlayerStreaksFiltersAndOpenStreaks(t *testing.T) {
 	assert.Equal(t, int64(200), byTeam.Streaks[0].PlayerID)
 }
 
+func TestPlayerStreaksPositionFSelectsEveryForward(t *testing.T) {
+	f, store := streakFixture(t)
+	// Forwards stored as LW, RW and F, each with a point in games 0 and 1
+	// and none in game 2: one 2-game streak each, beside the center's.
+	const fwdLW, fwdRW, fwdF = int64(102), int64(103), int64(104)
+	for id, pos := range map[int64]string{fwdLW: "LW", fwdRW: "RW", fwdF: "F"} {
+		f.player(id, "Forward", pos, time.Time{}, true)
+		for n, goals := range []int{1, 1, 0} {
+			f.skater(gameID(n), id, teamA, pos, goals, 0)
+		}
+	}
+	ctx := context.Background()
+	_, err := store.RefreshStreaks(ctx, fixSeason)
+	require.NoError(t, err)
+
+	forwards, err := store.PlayerStreaks(ctx, PlayerStreakQuery{
+		Scope: scope2324(), Kind: StreakPoints, Position: "F", IncludeOpen: true,
+	})
+	require.NoError(t, err)
+
+	got := map[int64]string{}
+	for _, s := range forwards.Streaks {
+		got[s.PlayerID] = s.Position
+	}
+	assert.Equal(t, map[int64]string{100: "C", fwdLW: "LW", fwdRW: "RW", fwdF: "F"}, got,
+		"every forward's streak; the defensemen's are left out")
+	assert.Len(t, forwards.Streaks, 4)
+	assert.Equal(t, Page{Total: 4}, forwards.Page)
+}
+
 func TestPlayerStreaksReportUnbuiltAndStaleSeasons(t *testing.T) {
 	f, store := streakFixture(t)
 	ctx := context.Background()

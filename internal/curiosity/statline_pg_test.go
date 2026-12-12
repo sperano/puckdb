@@ -28,6 +28,13 @@ const (
 //     game 2 (no shutout), golB plays every game.
 //   - defOld: 1995-96, 4 points (hits not recorded then).
 func statLineFixture(t *testing.T) *PGStore {
+	_, store := statLineFixtureWith(t)
+	return store
+}
+
+// statLineFixtureWith is statLineFixture, also returning the fixture so a
+// test can add rows.
+func statLineFixtureWith(t *testing.T) (*fixture, *PGStore) {
 	f := newFixture(t)
 	f.season(fixSeason)
 	f.season(fixOldSeason)
@@ -67,7 +74,7 @@ func statLineFixture(t *testing.T) *PGStore {
 		}
 		goalie(gameID(n), golB, teamB, dec, ga, 3600)
 	}
-	return NewPGStore(f.pool)
+	return f, NewPGStore(f.pool)
 }
 
 func TestStatLinesDefensemanPointsAndHits(t *testing.T) {
@@ -111,6 +118,41 @@ func TestStatLinesDefensemanPointsAndHits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, wins.Matches)
 	assert.Equal(t, 2, wins.EligibleRows, "the outcome filters the denominator too")
+}
+
+func TestStatLinesPositionFSelectsEveryForward(t *testing.T) {
+	f, store := statLineFixtureWith(t)
+	// Forwards stored as LW, RW and F, beside fwdB (C): LW 15 hits in game
+	// 1, RW 4 hits in game 2 (eligible, no match), F 10 hits in game 2.
+	const fwdLW, fwdRW, fwdF = int64(34), int64(35), int64(36)
+	for _, fwd := range []struct {
+		id   int64
+		pos  string
+		game int
+		hits int
+	}{{fwdLW, "LW", 1, 15}, {fwdRW, "RW", 2, 4}, {fwdF, "F", 2, 10}} {
+		f.player(fwd.id, "Forward", fwd.pos, time.Time{}, true)
+		f.skater(gameID(fwd.game), fwd.id, teamB, fwd.pos, 0, 0)
+		f.exec(`UPDATE game_skater_stats SET hits = $1 WHERE player_id = $2`, fwd.hits, fwd.id)
+	}
+
+	got, err := store.StatLines(context.Background(), StatLineQuery{
+		Scope: scope2324(), Position: "F", Conditions: []StatCondition{{Stat: "hits", Op: AtLeast, Value: 10}},
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, 4, got.EligibleRows, "the C, LW, RW and F rows; defA's games are left out")
+	assert.Equal(t, 3, got.Matches, "the RW's 4 hits fall short")
+	require.Len(t, got.Lines, 3)
+	type line struct {
+		player   int64
+		position string
+	}
+	lines := make([]line, 0, len(got.Lines))
+	for _, l := range got.Lines {
+		lines = append(lines, line{l.PlayerID, l.Position})
+	}
+	assert.Equal(t, []line{{fwdF, "F"}, {fwdLW, "LW"}, {fwdB, "C"}}, lines, "the latest game first")
 }
 
 func TestStatLinesPointsSinceTheEarliestSeason(t *testing.T) {

@@ -239,7 +239,7 @@ func TestGameLogToolsAgainstPostgres(t *testing.T) {
 	seedGameLogFixture(t, pool)
 
 	srv := server.NewMCPServer("test", serverVersion)
-	registerNHLTools(srv, sqlcdb.New(pool), playerfeature.NewPGStore(pool), usagealert.NewPGStore(pool), nil, nil, nil)
+	registerNHLTools(srv, sqlcdb.New(pool), playerfeature.NewPGStore(pool), usagealert.NewPGStore(pool), nil, nil, nil, nil)
 	game := func(n int) string { return strconv.FormatInt(gameLogTestGames[n-1].id, 10) }
 
 	tests := map[string]struct {
