@@ -36,3 +36,21 @@ func refreshPlayerFeatures(ctx workflow.Context, seasonID int) {
 	logger.Info("Usage alerts refreshed", "season", seasonID, "outcome", string(alerts.Outcome),
 		"cutoff", alerts.Cutoff, "alerts", alerts.Alerts)
 }
+
+// refreshCuriosityStreaks rebuilds the season's stored player streaks
+// (playerfeatures.Activities.RefreshCuriosityStreaks) after a successful
+// NHL season import, whose box scores they read. Like the other refreshes,
+// a failure only logs a warning: the season's build stays as it was, read
+// as stale once the import moved its input revision.
+func refreshCuriosityStreaks(ctx workflow.Context, seasonID int) {
+	ctx = workflow.WithActivityOptions(ctx, shared.DefaultActivityOptions())
+	var fa *playerfeatures.Activities
+	var result playerfeatures.StreakRefreshResult
+	in := playerfeatures.RefreshInput{Season: seasonID}
+	if err := workflow.ExecuteActivity(ctx, fa.RefreshCuriosityStreaks, in).Get(ctx, &result); err != nil {
+		workflow.GetLogger(ctx).Warn("Curiosity streak refresh failed; the season's streaks stay as they were",
+			"season", seasonID, "error", err)
+		return
+	}
+	workflow.GetLogger(ctx).Info("Curiosity streaks refreshed", "season", seasonID, "streaks", result.Streaks)
+}

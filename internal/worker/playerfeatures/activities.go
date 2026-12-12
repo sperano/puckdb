@@ -1,7 +1,8 @@
 // Package playerfeatures holds the Temporal activities that refresh a
 // season's precomputed analytics after an import changed its inputs: the
-// player feature snapshot (internal/playerfeature) and the player change
-// radar's usage alerts (internal/usagealert).
+// player feature snapshot (internal/playerfeature), the player change
+// radar's usage alerts (internal/usagealert) and the curiosity engine's
+// player streaks (internal/curiosity).
 package playerfeatures
 
 import (
@@ -17,10 +18,11 @@ type Refresher interface {
 	Refresh(ctx context.Context, season int, today time.Time) (playerfeature.RefreshResult, error)
 }
 
-// Activities are the player feature and usage alert activities.
+// Activities are the player feature, usage alert and streak activities.
 type Activities struct {
-	Store  Refresher
-	Alerts AlertRefresher
+	Store   Refresher
+	Alerts  AlertRefresher
+	Streaks StreakRefresher
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }

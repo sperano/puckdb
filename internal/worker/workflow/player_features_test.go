@@ -30,8 +30,16 @@ func expectRefresh(env *testsuite.TestWorkflowEnvironment, featureErr, alertErr 
 		Return(playerfeatures.AlertRefreshResult{Outcome: "built", Cutoff: "2023-10-12"}, alertErr).Once()
 }
 
-// countRefreshes counts the RefreshPlayerFeatures and RefreshUsageAlerts
-// calls.
+// expectStreakRefresh expects one RefreshCuriosityStreaks of
+// refreshTestSeasonID, returning err.
+func expectStreakRefresh(env *testsuite.TestWorkflowEnvironment, err error) {
+	var fa *playerfeatures.Activities
+	env.OnActivity(fa.RefreshCuriosityStreaks, mock.Anything, playerfeatures.RefreshInput{Season: refreshTestSeasonID}).
+		Return(playerfeatures.StreakRefreshResult{Streaks: 1}, err).Once()
+}
+
+// countRefreshes counts the RefreshPlayerFeatures, RefreshUsageAlerts and
+// RefreshCuriosityStreaks calls.
 func countRefreshes(env *testsuite.TestWorkflowEnvironment) *int {
 	var calls int
 	var fa *playerfeatures.Activities
@@ -44,6 +52,11 @@ func countRefreshes(env *testsuite.TestWorkflowEnvironment) *int {
 		func(context.Context, playerfeatures.RefreshInput) (playerfeatures.AlertRefreshResult, error) {
 			calls++
 			return playerfeatures.AlertRefreshResult{}, nil
+		}).Maybe()
+	env.OnActivity(fa.RefreshCuriosityStreaks, mock.Anything, mock.Anything).Return(
+		func(context.Context, playerfeatures.RefreshInput) (playerfeatures.StreakRefreshResult, error) {
+			calls++
+			return playerfeatures.StreakRefreshResult{}, nil
 		}).Maybe()
 	return &calls
 }
@@ -60,6 +73,7 @@ func importSeasonDays(t *testing.T, dayErr error) *testsuite.TestWorkflowEnviron
 func TestImportNHLSeasonWorkflow_RefreshesPlayerFeaturesAfterTheImport(t *testing.T) {
 	env := importSeasonDays(t, nil)
 	expectRefresh(env, nil, nil)
+	expectStreakRefresh(env, nil)
 
 	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
 
@@ -70,6 +84,7 @@ func TestImportNHLSeasonWorkflow_RefreshesPlayerFeaturesAfterTheImport(t *testin
 func TestImportNHLSeasonWorkflow_FailedRefreshDoesNotFailTheImport(t *testing.T) {
 	env := importSeasonDays(t, nil)
 	expectRefresh(env, temporal.NewNonRetryableApplicationError("refresh failed", "test", nil), nil)
+	expectStreakRefresh(env, nil)
 
 	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
 
@@ -80,6 +95,18 @@ func TestImportNHLSeasonWorkflow_FailedRefreshDoesNotFailTheImport(t *testing.T)
 func TestImportNHLSeasonWorkflow_FailedAlertRefreshDoesNotFailTheImport(t *testing.T) {
 	env := importSeasonDays(t, nil)
 	expectRefresh(env, nil, temporal.NewNonRetryableApplicationError("alerts failed", "test", nil))
+	expectStreakRefresh(env, nil)
+
+	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
+
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t) // the streak refresh still ran
+}
+
+func TestImportNHLSeasonWorkflow_FailedStreakRefreshDoesNotFailTheImport(t *testing.T) {
+	env := importSeasonDays(t, nil)
+	expectRefresh(env, nil, nil)
+	expectStreakRefresh(env, temporal.NewNonRetryableApplicationError("streaks failed", "test", nil))
 
 	env.ExecuteWorkflow(ImportNHLSeasonWorkflow, testSeasonW(2023, daysTestStart, daysTestEnd), ImportNHLSeasonOptions{})
 

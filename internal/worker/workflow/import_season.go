@@ -49,13 +49,15 @@ type ImportNHLSeasonOptions struct {
 // season rosters and club stats reads are not counted.
 // Player game log imports are handled separately by ImportSeasonPlayerLogsV2Workflow.
 // A successful import then refreshes the season's player feature snapshot
-// (refreshPlayerFeatures; a failed refresh does not fail the import).
+// (refreshPlayerFeatures) and its curiosity streaks (refreshCuriosityStreaks);
+// a failed refresh does not fail the import.
 func ImportNHLSeasonWorkflow(ctx workflow.Context, season nhl.SeasonInfo, opts ImportNHLSeasonOptions) (core.OriginCounts, error) {
 	counts, err := runSeasonDays(ctx, season, importSeasonDaysMode(opts))
 	if err != nil {
 		return nil, err
 	}
 	refreshPlayerFeatures(ctx, season.ID.ID())
+	refreshCuriosityStreaks(ctx, season.ID.ID())
 	return counts, nil
 }
 
