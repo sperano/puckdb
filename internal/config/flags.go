@@ -1307,6 +1307,23 @@ var XGEvalFlags = FlagGroup{
 }
 
 const (
+	// FlagCuriosityFromSeason is the first season (start year) `curiosity
+	// refresh-streaks` rebuilds.
+	FlagCuriosityFromSeason = "curiosity-from-season"
+	// FlagCuriosityToSeason is the last season (start year) it rebuilds;
+	// 0 is the current season.
+	FlagCuriosityToSeason = "curiosity-to-season"
+)
+
+// CuriosityFlags defines the flags of `curiosity refresh-streaks`.
+var CuriosityFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagCuriosityFromSeason, "", DefaultCuriosityFromSeason, "First season start year to rebuild", false},
+		{FlagCuriosityToSeason, "", DefaultCuriosityToSeason, "Last season start year to rebuild (0: the current season)", false},
+	},
+}
+
+const (
 	FlagWinProbFirstTrainingSeason = "winprob-first-training-season"
 	FlagWinProbFirstHoldoutSeason  = "winprob-first-holdout-season"
 	FlagWinProbLastHoldoutSeason   = "winprob-last-holdout-season"

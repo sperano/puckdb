@@ -33,7 +33,7 @@ func Root() *cobra.Command {
 	config.InitLoggingFlags(flags, config.DefaultLogLevel, config.DefaultLogFile)
 	config.APIServerAddrFlags.Init(flags)
 
-	rootCmd.AddCommand(cmdAPI(), cmdDB(), cmdDraft(), cmdForecast(), cmdMaurice(), cmdMCPServer(), cmdMetrics(), cmdNews(), cmdRedis(), cmdReplay(), cmdSim(), cmdSync(), cmdUser(), cmdWinProb(), cmdWorker(), cmdXG(), cmdYahoo())
+	rootCmd.AddCommand(cmdAPI(), cmdCuriosity(), cmdDB(), cmdDraft(), cmdForecast(), cmdMaurice(), cmdMCPServer(), cmdMetrics(), cmdNews(), cmdRedis(), cmdReplay(), cmdSim(), cmdSync(), cmdUser(), cmdWinProb(), cmdWorker(), cmdXG(), cmdYahoo())
 
 	cobra.OnInitialize(func() {
 		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stdout})

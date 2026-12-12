@@ -15,6 +15,14 @@ const (
 	DefaultYahooSeasonsFile  = "yahoo-seasons.yaml"
 )
 
+// Curiosity streak refresh defaults (`curiosity refresh-streaks`).
+const (
+	// DefaultCuriosityFromSeason is the first NHL season (1917-18).
+	DefaultCuriosityFromSeason = 1917
+	// DefaultCuriosityToSeason (0) is the current season.
+	DefaultCuriosityToSeason = 0
+)
+
 // Win-probability evaluation defaults (`winprob eval`).
 const (
 	DefaultWinProbFirstTrainingSeason = 0
