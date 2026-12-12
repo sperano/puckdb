@@ -111,6 +111,23 @@ func TestPlayerStreaksFiltersAndOpenStreaks(t *testing.T) {
 	assert.Equal(t, int64(200), byTeam.Streaks[0].PlayerID)
 }
 
+func TestPlayerStreaksPositionFSelectsEveryForward(t *testing.T) {
+	_, store := streakFixture(t)
+	ctx := context.Background()
+	_, err := store.RefreshStreaks(ctx, fixSeason)
+	require.NoError(t, err)
+
+	forwards, err := store.PlayerStreaks(ctx, PlayerStreakQuery{
+		Scope: scope2324(), Kind: StreakPoints, Position: "F", IncludeOpen: true,
+	})
+	require.NoError(t, err)
+
+	require.Len(t, forwards.Streaks, 1, "the center's streak; the defensemen's are left out")
+	assert.Equal(t, int64(100), forwards.Streaks[0].PlayerID)
+	assert.Equal(t, "C", forwards.Streaks[0].Position)
+	assert.Equal(t, Page{Total: 1}, forwards.Page)
+}
+
 func TestPlayerStreaksReportUnbuiltAndStaleSeasons(t *testing.T) {
 	f, store := streakFixture(t)
 	ctx := context.Background()

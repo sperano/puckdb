@@ -64,13 +64,21 @@ func TestCuriosityComebacksMapArgumentsAndRender(t *testing.T) {
 		MinDeficit: 3, EnteringPeriod: 3, Outcome: curiosity.ComebackPoint, TeamID: 16, Limit: curiosityDefaultLimit,
 	}, reader.queries[0])
 	assert.Equal(t, "# family=comebacks version=comebacks-v1 game_type=playoffs from_season=19171918 to_season=20252026 "+
-		"min_deficit=3 entering_period=3 cutoff=2026-04-16 final_games=100 eligible_games=96 "+
+		"min_deficit=3 outcome=point entering_period=3 cutoff=2026-04-16 final_games=100 eligible_games=96 "+
 		"excluded=goals_incomplete:3,no_play_by_play:1 unsupported_seasons=19171918 "+
 		"total=1 offset=0 listed=1 more_at_last_rank=0\n"+
 		"# "+comebacksDefinition+"\n"+
 		"# comebacks\n"+
 		"rank,game_id,date,season,team_id,team,opponent_id,opponent,deficit,deficit_period,deficit_clock,result,decision,score\n"+
 		"1,2009020050,2009-10-12,20092010,16,CHI,20,CGY,5,1,12:30,win,OT,6-5\n", text)
+}
+
+func TestCuriosityComebacksHeaderStatesTheDefaultOutcome(t *testing.T) {
+	reader := &fakeCuriosityReader{}
+	_, text := curiosityCall(t, reader, comebacksToolName, scopeArgs(map[string]any{"min_deficit": float64(2)}))
+	assert.Equal(t, curiosity.ComebackOutcome(""), reader.queries[0].(curiosity.ComebackQuery).Outcome,
+		"the store applies the default")
+	assert.Contains(t, text, " min_deficit=2 outcome=win cutoff=")
 }
 
 // rankedComebacks are n (at least 3) comebacks ranked 1, 2, 2, 4, ...
@@ -239,13 +247,14 @@ func TestCuriosityPlayerStreaksReportStaleAndUnbuiltSeasons(t *testing.T) {
 		OpenLeftOut: 4,
 	}}
 	_, text := curiosityCall(t, reader, playerStreaksToolName, scopeArgs(map[string]any{
-		"kind": "Points", "position": " c ", "player_id": float64(8478402), "include_open": true,
+		"kind": "Points", "position": " c ", "player_id": float64(8478402), "include_open": true, "team_id": float64(22),
 	}))
 
 	require.Len(t, reader.queries, 1)
 	assert.Equal(t, curiosity.PlayerStreakQuery{
 		Scope: curiosity.Scope{GameType: curiosity.RegularSeason, FromSeason: 19171918, ToSeason: 20252026},
-		Kind:  curiosity.StreakPoints, PlayerID: 8478402, Position: "C", IncludeOpen: true, Limit: curiosityDefaultLimit,
+		Kind:  curiosity.StreakPoints, PlayerID: 8478402, Position: "C", TeamID: 22, IncludeOpen: true,
+		Limit: curiosityDefaultLimit,
 	}, reader.queries[0])
 	assert.Equal(t, "# family=player_streaks version=streaks-v1 game_type=regular_season from_season=19171918 "+
 		"to_season=20252026 kind=points cutoff=2025-12-01 final_games=50 eligible_games=50 excluded=none "+
@@ -275,12 +284,16 @@ func TestCuriosityTeamStreaksKeepTiedRanksInStoreOrder(t *testing.T) {
 		},
 		Page: curiosity.Page{Total: 5, MoreAtLastRank: 1}, ActiveLeftOut: 2,
 	}}
-	_, text := curiosityCall(t, reader, teamStreaksToolName, scopeArgs(map[string]any{"kind": "wins", "limit": float64(3)}))
+	_, text := curiosityCall(t, reader, teamStreaksToolName, scopeArgs(map[string]any{
+		"kind": "wins", "limit": float64(3), "include_open": true, "team_id": float64(5)}))
 	lines := strings.Split(text, "\n")
 	assert.Contains(t, lines[0], " kind=wins ")
 	assert.Contains(t, lines[0], " total=5 offset=0 listed=3 more_at_last_rank=1 next_offset=3 active_left_out=2")
 	assert.Equal(t, []string{"1,5", "2,4", "2,6"}, firstTwoColumns(lines[4:7]))
-	assert.Equal(t, curiosity.TeamStreakWins, reader.queries[0].(curiosity.TeamStreakQuery).Kind)
+	assert.Equal(t, curiosity.TeamStreakQuery{
+		Scope: curiosity.Scope{GameType: curiosity.RegularSeason, FromSeason: 19171918, ToSeason: 20252026},
+		Kind:  curiosity.TeamStreakWins, TeamID: 5, IncludeActive: true, Limit: 3,
+	}, reader.queries[0])
 }
 
 func TestCuriosityTeamFirstShotsListExampleGames(t *testing.T) {
@@ -348,10 +361,33 @@ func TestCuriosityStatLinesParseConditionsAndRender(t *testing.T) {
 			{Stat: "hits", Op: curiosity.AtLeast, Value: 10}, {Stat: "plus_minus", Op: curiosity.AtMost, Value: -3}},
 		Position: "D", OpponentID: 15, Outcome: curiosity.ResultWin, BeforeGameID: 2025020001, Limit: curiosityDefaultLimit,
 	}, reader.queries[0])
-	assert.Contains(t, text, " cutoff=2026-04-16 searched_seasons=19971998-20252026 unsupported_seasons=19951996-19961997 "+
+	assert.Contains(t, text, " to_season=20252026 conditions=\"points>=4;hits>=10;plus_minus<=-3\" position=D "+
+		"opponent_id=15 outcome=win before_game_id=2025020001 cutoff=2026-04-16 searched_seasons=19971998-20252026 unsupported_seasons=19951996-19961997 "+
 		"eligible_player_games=2000000 matches=3 rarity=1.5e-06 total=3 ")
 	assert.Contains(t, text, "player_id,player,position,game_id,date,season,team,opponent,result,score,decision,line\n"+
 		"8471675,Sidney Crosby,C,2010020500,2011-01-01,20102011,PIT,WSH,win,5-2,,goals=2;assists=2;points=4;hits=10\n")
+}
+
+func TestCuriosityStatLinesGoalieDecisionAndTeam(t *testing.T) {
+	reader := &fakeCuriosityReader{statLines: curiosity.StatLineAnswer{
+		Version: curiosity.StatLinesVersion, Cutoff: day("2026-04-16"), SearchedFrom: 19551956, SearchedTo: 20252026,
+		EligibleRows: 500, Matches: 1, Rarity: 1.0 / 500,
+		Lines: []curiosity.StatLine{{PlayerID: 8471679, Name: "Carey Price", Position: "G", GameID: 2014020100,
+			Date: day("2014-11-01"), Season: 20142015, Team: "MTL", Opponent: "TOR", Result: curiosity.ResultWin,
+			TeamScore: 3, OppScore: 1, Decision: "W", Stats: map[string]int{"saves": 50}}},
+		Page: curiosity.Page{Total: 1},
+	}}
+	_, text := curiosityCall(t, reader, statLinesToolName, scopeArgs(map[string]any{
+		"conditions": []any{"saves>=50"}, "team_id": float64(8), "decision": "w",
+	}))
+
+	assert.Equal(t, curiosity.StatLineQuery{
+		Scope:      curiosity.Scope{GameType: curiosity.RegularSeason, FromSeason: 19171918, ToSeason: 20252026},
+		Conditions: []curiosity.StatCondition{{Stat: "saves", Op: curiosity.AtLeast, Value: 50}},
+		TeamID:     8, Decision: "W", Limit: curiosityDefaultLimit,
+	}, reader.queries[0])
+	assert.Contains(t, text, " to_season=20252026 conditions=\"saves>=50\" team_id=8 decision=W cutoff=2026-04-16 ")
+	assert.Contains(t, text, "8471679,Carey Price,G,2014020100,2014-11-01,20142015,MTL,TOR,win,3-1,W,saves=50\n")
 }
 
 func TestCuriosityStatLinesRefuseMalformedConditions(t *testing.T) {
@@ -422,6 +458,25 @@ func TestCuriosityPlayerMilestonesWarnWhenUnverifiable(t *testing.T) {
 		PlayerID: 8471214}, reader.queries[0])
 	assert.Contains(t, text, " player_id=8471214 player=\"Alex Ovechkin\" cutoff=2026-04-16 verified=false\n")
 	assert.Contains(t, text, "# warning: unverifiable (totals_missing) in seasons 20242025: the milestones may sit in the wrong game\n")
+}
+
+func TestCuriosityMilestonesHeaderStatesTheDefaultOrder(t *testing.T) {
+	reader := &fakeCuriosityReader{}
+	_, text := curiosityCall(t, reader, milestonesToolName, map[string]any{"stat": "goals", "value": float64(500)})
+	assert.Equal(t, curiosity.MilestoneOrder(""), reader.queries[0].(curiosity.MilestoneQuery).Order,
+		"the store applies the default")
+	assert.Contains(t, text, " value=500 order=earliest cutoff=")
+}
+
+func TestCuriosityVerifiedPlayerMilestonesCarryNoWarning(t *testing.T) {
+	reader := &fakeCuriosityReader{playerMiles: curiosity.PlayerMilestoneAnswer{
+		Version: curiosity.MilestonesVersion, Cutoff: day("2026-04-16"), PlayerID: 8478402, Name: "Connor McDavid",
+		Verified:   true,
+		Milestones: []curiosity.Milestone{{Rank: 1, Value: 1000, GameID: 2024020500, Date: day("2025-01-01"), AgeDays: -1}},
+	}}
+	_, text := curiosityCall(t, reader, playerMilestonesToolName, map[string]any{"stat": "points", "player_id": float64(8478402)})
+	assert.Contains(t, text, " player_id=8478402 player=\"Connor McDavid\" cutoff=2026-04-16 verified=true\n")
+	assert.NotContains(t, text, "warning")
 }
 
 func TestCuriosityUpcomingMilestones(t *testing.T) {

@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -147,7 +148,7 @@ func milestonesAnswer(q curiosity.MilestoneQuery, answer curiosity.MilestoneAnsw
 	a.header.add("game_type", q.GameType)
 	a.header.add(curiosityStatArg, q.Stat)
 	a.header.add(milestoneValueParam.name, q.Value)
-	a.header.add(milestoneOrderArg, q.Order)
+	a.header.add(milestoneOrderArg, cmp.Or(q.Order, curiosity.OrderEarliest))
 	a.header.add("cutoff", dateOrNone(answer.Cutoff))
 	listed := window(answer.Milestones, page)
 	addPage(&a.header, answer.Page, page, len(listed))

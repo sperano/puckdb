@@ -10,8 +10,26 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Positions are the box-score positions a query may filter on.
+// Positions are the box-score positions a query may filter on; F selects
+// every forward (positionMatches).
 var Positions = []string{"C", "LW", "RW", "F", "D"}
+
+// forwardPositions are the stored positions position F selects: C, LW and
+// RW, and players stored as F (no specific forward position).
+var forwardPositions = []string{"C", "LW", "RW", "F"}
+
+// positionMatches lists the stored positions a query's position selects:
+// none for any position, every forward for F, else the position itself.
+func positionMatches(position string) []string {
+	switch position {
+	case "":
+		return []string{}
+	case "F":
+		return forwardPositions
+	default:
+		return []string{position}
+	}
+}
 
 // validPosition refuses an unknown position; empty means any.
 func validPosition(position string) error {
@@ -91,7 +109,7 @@ JOIN curiosity_streak_builds b ON b.season = st.season AND b.game_type = st.game
 LEFT JOIN players p ON p.id = st.player_id
 WHERE st.game_type = $1::game_type AND st.season BETWEEN $2 AND $3 AND st.kind = $4
   AND b.definitions_version = '` + StreaksVersion + `'
-  AND ($5::bigint = 0 OR st.player_id = $5) AND ($6::text = '' OR st.position::text = $6)
+  AND ($5::bigint = 0 OR st.player_id = $5) AND (cardinality($6::text[]) = 0 OR st.position::text = ANY ($6::text[]))
   AND ($7::bigint = 0 OR $7 = ANY (st.team_ids))`
 
 // openFilterSQL leaves out the censored and active streaks unless $8.
@@ -191,7 +209,7 @@ func readBuildCoverage(ctx context.Context, tx pgx.Tx, scope Scope, a *PlayerStr
 
 // readStreaks lists the ranked streaks and counts the rest.
 func readStreaks(ctx context.Context, tx pgx.Tx, q PlayerStreakQuery, a *PlayerStreakAnswer) error {
-	args := []any{string(q.GameType), q.FromSeason, q.ToSeason, string(q.Kind), q.PlayerID, q.Position,
+	args := []any{string(q.GameType), q.FromSeason, q.ToSeason, string(q.Kind), q.PlayerID, positionMatches(q.Position),
 		q.TeamID, q.IncludeOpen, q.Limit}
 	rows, err := tx.Query(ctx, streakListSQL, args...)
 	if err != nil {

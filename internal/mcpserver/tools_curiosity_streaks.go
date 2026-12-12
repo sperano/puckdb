@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -26,7 +27,8 @@ const (
 		"(outcome=point); running score from play-by-play goal events, which must add up to the final score. " +
 		"Ranked by deficit, then the earlier deficit; ties share a rank."
 	teamStreaksDefinition = "team streak: consecutive final games of one team in one season and game type, each " +
-		"a win (wins), a standings point (points; an OT loss earns one from 1999-2000, a shootout loss always), " +
+		"a win (wins), a standings point (points; a win or tie, or in the regular season an OT loss from 1999-2000 " +
+		"and a shootout loss; no playoff loss earns one), " +
 		"a regulation loss (regulation_losses) or no win (winless). Active streaks reach the team's last game of " +
 		"a season still open: their length is a lower bound."
 	playerStreaksDefinition = "player streak: consecutive games a skater appeared in (box-score row) in one season " +
@@ -117,6 +119,7 @@ func comebacksAnswer(q curiosity.ComebackQuery, answer curiosity.ComebackAnswer,
 	a := newCuriosityAnswer("comebacks", answer.Version)
 	a.addScope(q.Scope)
 	a.header.add("min_deficit", q.MinDeficit)
+	a.header.add(curiosityOutcomeArg, cmp.Or(q.Outcome, curiosity.ComebackWin))
 	if q.EnteringPeriod != 0 {
 		a.header.add(comebackEnteringPeriodArg, q.EnteringPeriod)
 	}

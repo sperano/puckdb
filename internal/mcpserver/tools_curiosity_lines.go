@@ -302,6 +302,7 @@ type statLineRow struct {
 func statLinesAnswer(q curiosity.StatLineQuery, answer curiosity.StatLineAnswer, page curiosityPage) (*curiosityAnswer, error) {
 	a := newCuriosityAnswer("stat_lines", answer.Version)
 	a.addScope(q.Scope)
+	addStatLineFilters(&a.header, q)
 	a.header.add("cutoff", dateOrNone(answer.Cutoff))
 	a.header.add("searched_seasons", searchedText(answer.SearchedFrom, answer.SearchedTo))
 	a.header.add("unsupported_seasons", seasonRanges(answer.UnsupportedSeasons))
@@ -318,6 +319,31 @@ func statLinesAnswer(q curiosity.StatLineQuery, answer curiosity.StatLineAnswer,
 			Score: scoreText(l.TeamScore, l.OppScore), Decision: l.Decision, Line: statLineText(l.Stats)}
 	}
 	return a, a.section("games", rows)
+}
+
+// addStatLineFilters writes the conditions searched and every filter set.
+func addStatLineFilters(h *metadataHeader, q curiosity.StatLineQuery) {
+	conditions := make([]string, len(q.Conditions))
+	for i, c := range q.Conditions {
+		conditions[i] = fmt.Sprintf("%s%s%d", c.Stat, c.Op, c.Value)
+	}
+	h.add(conditionsArg, strings.Join(conditions, statPairSeparator))
+	for _, filter := range []struct {
+		name  string
+		value any
+		set   bool
+	}{
+		{curiosityPositionArg, q.Position, q.Position != ""},
+		{teamIDParam.name, q.TeamID, q.TeamID != 0},
+		{opponentIDParam.name, q.OpponentID, q.OpponentID != 0},
+		{curiosityOutcomeArg, q.Outcome, q.Outcome != ""},
+		{decisionArg, q.Decision, q.Decision != ""},
+		{beforeGameIDName, q.BeforeGameID, q.BeforeGameID != 0},
+	} {
+		if filter.set {
+			h.add(filter.name, filter.value)
+		}
+	}
 }
 
 // searchedText is the searched season range, or none.

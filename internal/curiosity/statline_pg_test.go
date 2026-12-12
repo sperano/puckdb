@@ -113,6 +113,20 @@ func TestStatLinesDefensemanPointsAndHits(t *testing.T) {
 	assert.Equal(t, 2, wins.EligibleRows, "the outcome filters the denominator too")
 }
 
+func TestStatLinesPositionFSelectsEveryForward(t *testing.T) {
+	store := statLineFixture(t)
+
+	got, err := store.StatLines(context.Background(), StatLineQuery{
+		Scope: scope2324(), Position: "F", Conditions: []StatCondition{{Stat: "hits", Op: AtLeast, Value: 10}},
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, got.EligibleRows, "fwdB's game, stored as C; defA's games are left out")
+	require.Len(t, got.Lines, 1)
+	assert.Equal(t, fwdB, got.Lines[0].PlayerID)
+	assert.Equal(t, "C", got.Lines[0].Position)
+}
+
 func TestStatLinesPointsSinceTheEarliestSeason(t *testing.T) {
 	store := statLineFixture(t)
 
