@@ -1045,3 +1045,71 @@ func TestNewSeasonsActivitiesWiresEveryQueryField(t *testing.T) {
 	assert.Same(t, mem, got.Storage)
 	assert.Same(t, client, got.NHLClient)
 }
+
+// dailySyncPreviousDownloadAge is the age of the manifest the previous daily
+// sync downloaded when the next one starts: its import step re-downloaded it
+// a few minutes into that run, so its age is a few minutes under a day.
+const dailySyncPreviousDownloadAge = 24*time.Hour - 4*time.Minute
+
+// TestDownloadSeasonsManifest_PreviousDailyRunRefreshes is the regression for
+// the season fetch stopping one day behind the import: the daily sync's fetch
+// found the manifest its previous run downloaded still fresh, so it used
+// yesterday's StandingsEnd, while its import, a few minutes later, downloaded
+// today's.
+func TestDownloadSeasonsManifest_PreviousDailyRunRefreshes(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	mr := miniredis.RunT(t)
+	gobCache := cache.NewGobCache(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	mem := store.NewMemStorage()
+	nhlClient := &MockNHLClient{}
+
+	yesterdays := []nhlapi.SeasonInfo{
+		{ID: nhlapi.NewSeason(2026), StandingsStart: d("2026-09-29"), StandingsEnd: d("2026-12-19")},
+	}
+	todays := []nhlapi.SeasonInfo{
+		{ID: nhlapi.NewSeason(2026), StandingsStart: d("2026-09-29"), StandingsEnd: d("2026-12-20")},
+	}
+	mem.SetFileWithTime(resource.SeasonsManifest{}.Path(), marshalSeasonsManifest(t, yesterdays),
+		time.Now().Add(-dailySyncPreviousDownloadAge))
+	require.NoError(t, gobCache.Set(ctx, redisSeasonsManifestKey, nhlapi.SeasonsResponse{Seasons: yesterdays}))
+	nhlClient.On("SeasonStandingManifest", ctx).Return(todays, nil)
+
+	result, err := (&SeasonsActivities{Storage: mem, GobCache: gobCache, NHLClient: nhlClient}).FetchSeasonsManifest(ctx, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, core.OriginRemoteNHLAPI, result.Origin)
+	assert.Equal(t, todays, result.Seasons)
+	nhlClient.AssertNumberOfCalls(t, "SeasonStandingManifest", 1)
+}
+
+// sameSyncDownloadAge is how long before the import the same sync's fetch
+// downloaded the manifest.
+const sameSyncDownloadAge = 4 * time.Minute
+
+// TestDownloadSeasonsManifest_SameSyncDownloadIsShared checks that the
+// workflows of one sync share the manifest its first workflow downloaded, so
+// the season fetch and import cover the same days.
+func TestDownloadSeasonsManifest_SameSyncDownloadIsShared(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	mr := miniredis.RunT(t)
+	gobCache := cache.NewGobCache(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	mem := store.NewMemStorage()
+	nhlClient := &MockNHLClient{}
+
+	seasons := []nhlapi.SeasonInfo{
+		{ID: nhlapi.NewSeason(2026), StandingsStart: d("2026-09-29"), StandingsEnd: d("2026-12-20")},
+	}
+	mem.SetFileWithTime(resource.SeasonsManifest{}.Path(), marshalSeasonsManifest(t, seasons),
+		time.Now().Add(-sameSyncDownloadAge))
+
+	result, err := (&SeasonsActivities{Storage: mem, GobCache: gobCache, NHLClient: nhlClient}).FetchSeasonsManifest(ctx, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, core.OriginFileSystem, result.Origin)
+	assert.Equal(t, seasons, result.Seasons)
+	nhlClient.AssertNotCalled(t, "SeasonStandingManifest", mock.Anything)
+}

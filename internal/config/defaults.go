@@ -186,11 +186,21 @@ const (
 
 // Cache defaults
 const (
-	DefaultGobCacheTTL             = 60
-	DefaultGobCacheConfig          = "" // empty = no per-type config, use flat TTL
-	DefaultBoxscorePlayerCacheTTL  = 60
-	DefaultSeasonsManifestStaleTTL = 24 * time.Hour // Filesystem staleness
+	DefaultGobCacheTTL            = 60
+	DefaultGobCacheConfig         = "" // empty = no per-type config, use flat TTL
+	DefaultBoxscorePlayerCacheTTL = 60
 )
+
+// DefaultSeasonsManifestStaleTTL is the age after which the cached NHL
+// seasons manifest file is downloaded again. The manifest carries the
+// in-progress season's standingsEnd, the last day the season fetch and
+// import cover, and it moves every day: a daily sync must never find the
+// previous run's download still fresh, which a 24 h TTL allowed whenever the
+// previous download came a few minutes later in its run (the fetch then
+// stopped one day behind the import). An hour is far below the gap between
+// two scheduled syncs and still lets one sync's workflows share a download,
+// so its fetch and import cover the same days.
+const DefaultSeasonsManifestStaleTTL = time.Hour
 
 // Redis defaults
 const (
