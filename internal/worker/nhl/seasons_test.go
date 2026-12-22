@@ -1088,10 +1088,10 @@ func TestDownloadSeasonsManifest_PreviousDailyRunRefreshes(t *testing.T) {
 // downloaded the manifest.
 const sameSyncDownloadAge = 4 * time.Minute
 
-// TestDownloadSeasonsManifest_SameSyncDownloadIsShared checks that the
-// workflows of one sync share the manifest its first workflow downloaded, so
-// the season fetch and import cover the same days.
-func TestDownloadSeasonsManifest_SameSyncDownloadIsShared(t *testing.T) {
+// TestDownloadSeasonsManifest_RecentDownloadServedFromFile checks that a
+// manifest downloaded minutes earlier is served from the file without a
+// download.
+func TestDownloadSeasonsManifest_RecentDownloadServedFromFile(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
