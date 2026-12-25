@@ -68,6 +68,10 @@ func sourceDataHash(cfg Config, input Input) (string, error) {
 		return !ok || age >= cfg.LookbackSeasons
 	})
 	input.GoalieStarts = goalieStartHashRows(cfg, input)
+	input.SeasonLengths = seasonLengthHashRows(cfg, input, func(season int) bool {
+		age, ok := seasonAge(input.TargetSeason, season)
+		return season != input.TargetSeason && (!ok || age >= cfg.LookbackSeasons)
+	})
 	return inputDataHash(input, cfg.ModelVersion)
 }
 
@@ -87,7 +91,23 @@ func evaluationDataHash(cfg Config, input Input) (string, error) {
 		return season < teamFloor || season > input.TargetSeason
 	})
 	input.GoalieStarts = goalieStartHashRows(cfg, input)
+	input.SeasonLengths = seasonLengthHashRows(cfg, input, func(season int) bool {
+		return season < teamFloor || season > input.TargetSeason
+	})
 	return inputDataHash(input, cfg.ModelVersion)
+}
+
+// seasonLengthHashRows returns the season lengths a model reads: none
+// before nhl-baseline-v8, so earlier hashes stay what those versions
+// computed, and otherwise the lengths outside excluded (the history window
+// and the target season).
+func seasonLengthHashRows(cfg Config, input Input, excluded func(season int) bool) []SeasonLength {
+	if !followsSeasonLength(cfg.ModelVersion) {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(input.SeasonLengths), func(row SeasonLength) bool {
+		return excluded(row.Season)
+	})
 }
 
 // teamEnvironmentHashRows returns the team-environment rows a model reads:
@@ -267,6 +287,7 @@ func hashInputParts(input Input, skaters, goalies []string) (string, error) {
 		TargetTeams       []string `json:",omitempty"`
 		SkaterClubSeasons []string `json:",omitempty"`
 		GoalieStarts      []string `json:",omitempty"`
+		SeasonLengths     []string `json:",omitempty"`
 	}{
 		TargetSeason: input.TargetSeason, AsOf: input.AsOf.UTC(),
 		SourceMaxGameDate: input.SourceMaxGameDate.UTC(), Skaters: skaters, Goalies: goalies,
@@ -275,6 +296,7 @@ func hashInputParts(input Input, skaters, goalies []string) (string, error) {
 		TargetTeams:       sources.targetTeams,
 		SkaterClubSeasons: sources.skaterClubSeasons,
 		GoalieStarts:      sources.goalieStarts,
+		SeasonLengths:     sources.seasonLengths,
 	}
 	hash, err := canonhash.JSON(canonical)
 	if err != nil {
@@ -285,7 +307,7 @@ func hashInputParts(input Input, skaters, goalies []string) (string, error) {
 
 // encodedSourceRows are the sorted encodings of an input's non-history rows.
 type encodedSourceRows struct {
-	playerPool, overrides, teamSeasons, targetTeams, skaterClubSeasons, goalieStarts []string
+	playerPool, overrides, teamSeasons, targetTeams, skaterClubSeasons, goalieStarts, seasonLengths []string
 }
 
 func encodeSourceRows(input Input) (encodedSourceRows, error) {
@@ -306,7 +328,10 @@ func encodeSourceRows(input Input) (encodedSourceRows, error) {
 	if rows.skaterClubSeasons, err = encodedValues(input.SkaterClubSeasons); err != nil {
 		return rows, err
 	}
-	rows.goalieStarts, err = encodedValues(input.GoalieStarts)
+	if rows.goalieStarts, err = encodedValues(input.GoalieStarts); err != nil {
+		return rows, err
+	}
+	rows.seasonLengths, err = encodedValues(input.SeasonLengths)
 	return rows, err
 }
 

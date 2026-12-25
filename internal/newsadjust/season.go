@@ -11,8 +11,9 @@ import (
 // Season places event dates on the target season's schedule. Games is the
 // season length in club games that a missed game is a share of: the club
 // games the baseline projection's season totals spread over
-// (projection.Config.SeasonGames), which can differ from the schedule's
-// games per club.
+// (projection.Config.SeasonGames): from nhl-baseline-v8 the target season's
+// scheduled games per club when the projection knew them, else (and in
+// earlier versions) the default 82 whatever the schedule.
 type Season struct {
 	Start time.Time `json:"start"`
 	End   time.Time `json:"end"`

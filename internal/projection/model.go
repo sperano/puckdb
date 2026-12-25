@@ -21,7 +21,8 @@ const (
 // included; MissingStats is then computed from its values), and returns
 // the snapshot sorted by player key. It is deterministic: the same config and
 // input give the same snapshot. Model versions that support an aging curve
-// fit one from the input when cfg carries none.
+// fit one from the input when cfg carries none, and nhl-baseline-v8 and later
+// take MaxGames from the target season's length when the input has it.
 func Generate(cfg Config, input Input) (Snapshot, error) {
 	if err := cfg.Validate(); err != nil {
 		return Snapshot{}, err
@@ -31,6 +32,12 @@ func Generate(cfg Config, input Input) (Snapshot, error) {
 	}
 	if input.AsOf.IsZero() {
 		return Snapshot{}, fmt.Errorf("as-of time is required")
+	}
+	if followsSeasonLength(cfg.ModelVersion) {
+		if err := validateSeasonLengths(input.SeasonLengths); err != nil {
+			return Snapshot{}, err
+		}
+		cfg = withTargetSeasonLength(cfg, input)
 	}
 	if supportsAgingCurve(cfg.ModelVersion) && cfg.AgingCurve == nil {
 		cfg.AgingCurve = fitAgingCurve(input)
@@ -43,8 +50,9 @@ func Generate(cfg Config, input Input) (Snapshot, error) {
 	}
 
 	env := buildTeamEnvironment(cfg, input.TargetSeason, input.TeamSeasons, input.TargetTeams, input.SkaterClubSeasons)
-	players := projectSkaters(cfg, input.TargetSeason, input.Skaters, env)
-	players = append(players, projectGoalies(cfg, input)...)
+	scale := newGamesScale(cfg, input)
+	players := projectSkaters(cfg, input.TargetSeason, input.Skaters, env, scale)
+	players = append(players, projectGoalies(cfg, input, scale)...)
 	players, err := includePlayerPool(players, input.PlayerPool, input.AsOf, cfg.MaximumUncertainty)
 	if err != nil {
 		return Snapshot{}, err
