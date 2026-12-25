@@ -59,6 +59,21 @@ func TestRefreshDraftRanking_InternalFailureIsRetried(t *testing.T) {
 	assert.Error(t, err, "a database failure is returned so Temporal retries it")
 }
 
+// fixedSchedules is a ScheduleSource giving every club the same games.
+type fixedSchedules struct{ games int }
+
+func (f fixedSchedules) ScheduledGames(context.Context, int, string) (int, bool, error) {
+	return f.games, true, nil
+}
+
+func TestNewRefresherCarriesSchedulesAndClock(t *testing.T) {
+	schedules := fixedSchedules{games: 84}
+	activities := &Activities{Schedules: schedules, Now: func() time.Time { return testNow }}
+	refresher := activities.newRefresher()
+	assert.Equal(t, schedules, refresher.Projections.Schedules, "the baseline reads the target season's length from the worker's schedules")
+	assert.Equal(t, testNow, refresher.Now())
+}
+
 func TestCancelDraftRankingRefreshes(t *testing.T) {
 	pool := openTestDB(t)
 	store := draftrank.NewPGStore(pool)

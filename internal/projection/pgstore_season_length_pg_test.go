@@ -36,7 +36,9 @@ var lengthPGCutoff = time.Date(2099, time.April, 30, 0, 0, 0, 0, time.UTC)
 // lengthPGGames: 2097-98 has three clubs playing three regular-season games
 // (6 club games / 3 clubs = 2) plus a playoff game; 2098-99 has two clubs,
 // two games on or before the cutoff (one still LIVE) and one after it; the
-// completed 2099-00 has three games between two clubs, all after the cutoff.
+// completed 2099-00 has three games between two clubs, all after the cutoff;
+// the newest 2100-01 has one imported game, so its length must come from the
+// club schedules, not from a partial count of the games table.
 var lengthPGGames = []struct {
 	season     int
 	kind, date string
@@ -53,6 +55,7 @@ var lengthPGGames = []struct {
 	{season: lengthPGDoneSeason, kind: "regular_season", date: "2099-11-01", state: "FINAL", home: lengthPGClubA, away: lengthPGClubB},
 	{season: lengthPGDoneSeason, kind: "regular_season", date: "2099-11-02", state: "FINAL", home: lengthPGClubB, away: lengthPGClubA},
 	{season: lengthPGDoneSeason, kind: "regular_season", date: "2099-11-03", state: "FINAL", home: lengthPGClubA, away: lengthPGClubB},
+	{season: lengthPGNewestSeason, kind: "regular_season", date: "2100-10-06", state: "FINAL", home: lengthPGClubA, away: lengthPGClubB},
 }
 
 func seedSeasonLengths(t *testing.T, pool *pgxpool.Pool) {
@@ -125,7 +128,7 @@ func TestLoadSeasonLengths(t *testing.T) {
 		lengths, err := store.loadSeasonLengths(ctx, cfg, lengthPGNewestSeason, cutoff)
 		require.NoError(t, err)
 		require.Equal(t, append(history, SeasonLength{Season: lengthPGNewestSeason, ClubGames: 83.5}), lengths,
-			"2099-00 has no game on or before the cutoff")
+			"2099-00 has no game on or before the cutoff; 2100-01's imported game is not its length")
 		require.Equal(t, []int{2100, 2100}, schedules.asked, "start year, NHL clubs only")
 	})
 

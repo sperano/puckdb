@@ -45,11 +45,7 @@ type RefreshInput struct {
 // heartbeatInterval while it runs, which is how a workflow cancellation
 // reaches it and keeps a slow step from being timed out.
 func (a *Activities) RefreshDraftRanking(ctx context.Context, input RefreshInput) (draftrank.Refresh, error) {
-	refresher := draftrank.NewRefresher(a.Pool)
-	refresher.Projections.Schedules = a.Schedules
-	if a.Now != nil {
-		refresher.Now = a.Now
-	}
+	refresher := a.newRefresher()
 	step, stop := startPulse(ctx, heartbeatInterval, func(step string) { activity.RecordHeartbeat(ctx, step) })
 	defer stop()
 	refresher.Heartbeat = step
@@ -62,6 +58,17 @@ func (a *Activities) RefreshDraftRanking(ctx context.Context, input RefreshInput
 		return outcome, nil
 	}
 	return outcome, err
+}
+
+// newRefresher is the refresher of one activity: its baseline projection
+// reads the target season's length from a.Schedules, on a.Now's clock.
+func (a *Activities) newRefresher() *draftrank.Refresher {
+	refresher := draftrank.NewRefresher(a.Pool)
+	refresher.Projections.Schedules = a.Schedules
+	if a.Now != nil {
+		refresher.Now = a.Now
+	}
+	return refresher
 }
 
 // CancelInput names a canceled run.
