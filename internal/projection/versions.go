@@ -12,6 +12,7 @@ const (
 	capTeamEnvironment
 	capGoalieAppearances
 	capGoalieStartShare
+	capSeasonLength
 )
 
 // modelVersions lists every model version oldest first with the
@@ -30,6 +31,7 @@ var modelVersions = []struct {
 	{version: TeamEnvironmentModelVersion, introduces: []capability{capTeamEnvironment}},
 	{version: GoalieAppearancesModelVersion, introduces: []capability{capGoalieAppearances}},
 	{version: GoalieShareModelVersion, introduces: []capability{capGoalieStartShare}},
+	{version: SeasonLengthModelVersion, introduces: []capability{capSeasonLength}},
 }
 
 // knownModelVersion reports whether modelVersion is in modelVersions.
@@ -84,4 +86,10 @@ func countsGoalieAppearances(modelVersion string) bool {
 // of his club's recent starts into his projected starts.
 func supportsGoalieStartShare(modelVersion string) bool {
 	return supports(modelVersion, capGoalieStartShare)
+}
+
+// followsSeasonLength reports whether a model sets MaxGames to the target
+// season's length and scales each history season's games to it.
+func followsSeasonLength(modelVersion string) bool {
+	return supports(modelVersion, capSeasonLength)
 }

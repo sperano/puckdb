@@ -16,8 +16,9 @@ const noOwner = -1
 const weeklyGoalieMinimumSetting = "min_games_played"
 
 // typicalStarterWeeklyStarts is how many games a starting goalie plays in a
-// fantasy week: an NHL team plays ~82 games over ~26 weeks (~3.15 a week)
-// and a starter takes ~65% of them.
+// fantasy week: an NHL team plays 82 to 84 games (84 from 2026-27) over ~26
+// weeks (~3.2 a week) and a starter takes ~65% of them, about two a week
+// either way.
 const typicalStarterWeeklyStarts = 2.0
 
 var (

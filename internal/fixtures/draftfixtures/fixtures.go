@@ -49,7 +49,6 @@ const (
 	assistWeight     = 1
 	winWeight        = 3
 	numTeams         = 2
-	seasonGames      = 82
 	suspensionGames  = 20
 	skaterGames      = 80
 	secondsPerGame   = 20 * 60
@@ -166,9 +165,11 @@ func Adjustment() (newsadjust.Result, error) {
 			ReportedAt: ReportedAt, RetrievedAt: ReportedAt.Add(time.Minute), Quote: "suspended for 20 games",
 		}},
 	}
+	baseline := Baseline()
 	return newsadjust.Apply(newsadjust.Request{
-		Baseline: Baseline(), Events: []newsadjust.Event{event}, Policy: newsadjust.DefaultPolicy(),
-		Season: newsadjust.Season{Start: seasonStart, End: seasonEnd, Games: seasonGames}, AsOf: AsOf, LeagueKey: LeagueKey,
+		Baseline: baseline, Events: []newsadjust.Event{event}, Policy: newsadjust.DefaultPolicy(),
+		// The season length is the baseline's, as the draft refresh passes it.
+		Season: newsadjust.Season{Start: seasonStart, End: seasonEnd, Games: baseline.Config.SeasonGames()}, AsOf: AsOf, LeagueKey: LeagueKey,
 	})
 }
 

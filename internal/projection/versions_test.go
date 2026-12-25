@@ -14,6 +14,7 @@ var gates = map[capability]func(string) bool{
 	capTeamEnvironment:   supportsTeamEnvironment,
 	capGoalieAppearances: countsGoalieAppearances,
 	capGoalieStartShare:  supportsGoalieStartShare,
+	capSeasonLength:      followsSeasonLength,
 }
 
 // TestModelVersionCapabilities spells out, for every published version,
@@ -38,6 +39,10 @@ func TestModelVersionCapabilities(t *testing.T) {
 			capFaceoffs, capLinemateContext, capAgingCurve, capTeamEnvironment, capGoalieAppearances,
 			capGoalieStartShare,
 		}},
+		{"nhl-baseline-v8", []capability{
+			capFaceoffs, capLinemateContext, capAgingCurve, capTeamEnvironment, capGoalieAppearances,
+			capGoalieStartShare, capSeasonLength,
+		}},
 	}
 	require.Len(t, modelVersions, len(want), "a new model version needs a row here")
 	for i, row := range want {
@@ -51,7 +56,7 @@ func TestModelVersionCapabilities(t *testing.T) {
 			require.Equal(t, supported, gate(row.version), "%s capability %d", row.version, c)
 		}
 	}
-	require.Equal(t, "nhl-baseline-v7", CurrentModelVersion)
+	require.Equal(t, "nhl-baseline-v8", CurrentModelVersion)
 	require.Equal(t, CurrentModelVersion, modelVersions[len(modelVersions)-1].version)
 }
 
@@ -79,7 +84,7 @@ func TestEveryCapabilityIsIntroducedOnce(t *testing.T) {
 func TestUnknownModelVersionSupportsNothingAndIsRefused(t *testing.T) {
 	t.Parallel()
 
-	for _, version := range []string{"nhl-baseline-v8", "nhl-baseline-v0", "NHL-BASELINE-V7", "nhl-baseline-v7 "} {
+	for _, version := range []string{"nhl-baseline-v9", "nhl-baseline-v0", "NHL-BASELINE-V8", "nhl-baseline-v8 "} {
 		for c, gate := range gates {
 			require.False(t, gate(version), "%q capability %d", version, c)
 		}
@@ -93,8 +98,9 @@ func TestUnknownModelVersionSupportsNothingAndIsRefused(t *testing.T) {
 // TestDefaultConfigUsesCurrentModelVersion checks the default config is
 // valid for the current version, which supports every capability, and that
 // the settings a capability needs are not left at zero, which would turn it
-// off. Faceoffs and goalie appearances have no setting; the aging curve is
-// fitted from the input when the config has none (Generate).
+// off. Faceoffs, goalie appearances and the season length have no setting
+// (the season length is the input's, MaxGames only its fallback); the aging
+// curve is fitted from the input when the config has none (Generate).
 func TestDefaultConfigUsesCurrentModelVersion(t *testing.T) {
 	t.Parallel()
 
@@ -111,4 +117,5 @@ func TestDefaultConfigUsesCurrentModelVersion(t *testing.T) {
 	require.Positive(t, cfg.GoalieShareWindowGames, "goalie start share")
 	require.Positive(t, cfg.GoalieShareHalfLifeGames, "goalie start share")
 	require.Positive(t, cfg.GoalieShareBlend, "goalie start share")
+	require.Equal(t, float64(DefaultMaxGames), cfg.MaxGames, "season length fallback")
 }

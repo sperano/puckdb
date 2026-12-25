@@ -52,13 +52,17 @@ type skaterHistory struct {
 	games         int
 	weight        float64
 	totals        skaterTotals
-	linemates     map[string]linemateTotals
+	// scaledGames is totals.games with each season's games scaled to the
+	// target season's length (gamesScale); only nhl-baseline-v8 and later
+	// read it.
+	scaledGames float64
+	linemates   map[string]linemateTotals
 	// teamGames is the player's season-weighted games per club, which
 	// weights their history's team environment (see teamenv.go).
 	teamGames map[int64]float64
 }
 
-func projectSkaters(cfg Config, targetSeason int, rows []SkaterSeason, env teamEnvironment) []PlayerProjection {
+func projectSkaters(cfg Config, targetSeason int, rows []SkaterSeason, env teamEnvironment, scale gamesScale) []PlayerProjection {
 	peers := make(map[string]skaterTotals)
 	faceoffPeers := make(map[string]skaterTotals)
 	history := make(map[int64]*skaterHistory)
@@ -101,6 +105,7 @@ func projectSkaters(cfg Config, targetSeason int, rows []SkaterSeason, env teamE
 		env.addClubGames(player, row, weight, !seen)
 		player.games += row.GamesPlayed
 		addSkaterSeason(&player.totals, row, weight)
+		player.scaledGames += weight * float64(row.GamesPlayed) * scale.of(row.Season)
 		playerContext := player.linemates[group]
 		addLinemateSeason(&playerContext, row, weight)
 		player.linemates[group] = playerContext
@@ -170,7 +175,7 @@ func buildSkaterProjection(
 	faceoffPeers skaterTotals,
 	leagueLinemates map[string]linemateTotals,
 ) PlayerProjection {
-	expectedGames := clamp(history.totals.games/history.weight, 0, cfg.MaxGames)
+	expectedGames := clamp(history.expectedGamesTotal(cfg)/history.weight, 0, cfg.MaxGames)
 	priorGames := cfg.SkaterPriorTOISeconds / typicalSkaterTOIPerGame
 	fraction := uncertainty(cfg, history.totals.games+priorGames)
 	values := map[Stat]Estimate{
@@ -208,6 +213,16 @@ func buildSkaterProjection(
 	projection := skaterProjection(playerID, history, fraction, cfg.MinimumHistoryGames, values)
 	projection.LinemateContext = linemateContext
 	return projection
+}
+
+// expectedGamesTotal is the season-weighted games played that expected
+// games average: scaled to the target season's length from nhl-baseline-v8
+// on, the raw games before it.
+func (h skaterHistory) expectedGamesTotal(cfg Config) float64 {
+	if followsSeasonLength(cfg.ModelVersion) {
+		return h.scaledGames
+	}
+	return h.totals.games
 }
 
 func adjustForLinemates(

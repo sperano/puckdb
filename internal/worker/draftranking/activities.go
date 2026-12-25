@@ -11,12 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/draftrank"
 	"github.com/sperano/puckdb/internal/news"
+	"github.com/sperano/puckdb/internal/projection"
 	"go.temporal.io/sdk/activity"
 )
 
 // Activities are the draft ranking refresh activities.
 type Activities struct {
 	Pool *pgxpool.Pool
+	// Schedules gives the baseline projection the target season's length
+	// (the cached club schedules); nil leaves an upcoming season's length
+	// unknown, so its snapshot keeps the default season length.
+	Schedules projection.ScheduleSource
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -41,6 +46,7 @@ type RefreshInput struct {
 // reaches it and keeps a slow step from being timed out.
 func (a *Activities) RefreshDraftRanking(ctx context.Context, input RefreshInput) (draftrank.Refresh, error) {
 	refresher := draftrank.NewRefresher(a.Pool)
+	refresher.Projections.Schedules = a.Schedules
 	if a.Now != nil {
 		refresher.Now = a.Now
 	}

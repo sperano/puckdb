@@ -8,7 +8,7 @@ import (
 // Model versions, each building on the previous one: nhl-baseline-v1 is the
 // original baseline, v2 adds faceoffs, v3 the linemate correction, v4 the
 // aging curve and v5 the team-environment adjustment; v6 and v7 are described
-// below. A stored snapshot keeps the version that produced it, and Validate
+// below, as is v8. A stored snapshot keeps the version that produced it, and Validate
 // refuses an unknown version and settings a version does not support;
 // modelVersions (versions.go) lists which capabilities each version has.
 const (
@@ -26,10 +26,16 @@ const (
 	// and blends a goalie's share of his club's recent starts, playoffs
 	// included, into his projected starts; see goalie_share.go.
 	GoalieShareModelVersion = "nhl-baseline-v7"
+	// SeasonLengthModelVersion (nhl-baseline-v8) builds on nhl-baseline-v7
+	// and follows the target season's length: MaxGames becomes the target
+	// season's scheduled regular-season games per club (Input.SeasonLengths),
+	// and each history season's games played and starts count as a share of
+	// that season's length; see season_length.go.
+	SeasonLengthModelVersion = "nhl-baseline-v8"
 	// CurrentModelVersion is the version DefaultConfig produces. Bumping it
 	// means appending a version to modelVersions; it never changes what an
 	// earlier version supports.
-	CurrentModelVersion = GoalieShareModelVersion
+	CurrentModelVersion = SeasonLengthModelVersion
 )
 
 // AgingCurveVersion, AgingTrainingFloorSeason and AgingAgeReference identify
@@ -46,7 +52,8 @@ const (
 // read and the weight decay per season of age, the skater (TOI seconds) and
 // goalie (shots against) priors regressing rates toward peers, the linemate
 // regression strength, the TOI a goalie needs for a shutout to count, the
-// games cap, the interval z-score with the uncertainty bounds it is clamped
+// games cap (the season length; nhl-baseline-v8 replaces it with the target
+// season's when the input knows it), the interval z-score with the uncertainty bounds it is clamped
 // to, and the games below which a history is insufficient; the
 // team-environment and goalie start-share defaults are described below.
 const (
@@ -151,10 +158,13 @@ func DefaultConfig() Config {
 }
 
 // SeasonGames is the club games a snapshot's season totals spread over:
-// MaxGames, which caps projected games played. Expected games come from the
-// history seasons' games played, so the totals are a line over a season of
-// that length whatever the target season's schedule; a consumer turning a
-// total into a per-game line or a share of the season divides by it.
+// MaxGames, which caps projected games played. Before nhl-baseline-v8,
+// expected games come from the history seasons' games played, so the totals
+// are a line over a season of that length whatever the target season's
+// schedule; from v8, Generate sets MaxGames to the target season's scheduled
+// games per club when the input knows them and scales the history to it. A
+// consumer turning a total into a per-game line or a share of the season
+// divides by it.
 func (c Config) SeasonGames() float64 {
 	return c.MaxGames
 }

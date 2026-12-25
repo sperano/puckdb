@@ -18,6 +18,10 @@ import (
 type PGStore struct {
 	pool    *pgxpool.Pool
 	queries *sqlcdb.Queries
+	// Schedules, when set, gives nhl-baseline-v8 the target season's length
+	// while the games table holds only its imported days; without it such
+	// a season's length is unknown and snapshots keep the config's MaxGames.
+	Schedules ScheduleSource
 }
 
 // BuildRequest is what BuildSnapshot projects beyond the NHL history: the
@@ -122,6 +126,9 @@ func (r *PGStore) loadInput(
 	if input.GoalieStarts, err = r.loadGoalieStarts(ctx, cfg, targetSeason, cutoff); err != nil {
 		return Input{}, err
 	}
+	if input.SeasonLengths, err = r.loadSeasonLengths(ctx, cfg, targetSeason, cutoff); err != nil {
+		return Input{}, err
+	}
 	return input, nil
 }
 
@@ -173,6 +180,9 @@ func (r *PGStore) LoadEvaluationInput(
 		return Input{}, err
 	}
 	if input.GoalieStarts, err = r.loadGoalieStarts(ctx, cfg, targetSeason, dateValue(projectionAsOf)); err != nil {
+		return Input{}, err
+	}
+	if input.SeasonLengths, err = r.loadSeasonLengths(ctx, cfg, targetSeason, dateValue(projectionAsOf)); err != nil {
 		return Input{}, err
 	}
 	return input, nil

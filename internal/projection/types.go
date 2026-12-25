@@ -64,7 +64,8 @@ const (
 
 // Estimate is one projected season total: Mean within the interval
 // [Low, High], nominally Mean ± Uncertainty × Mean, floored at zero for
-// counts; the upper bound of games played is capped at Config.MaxGames.
+// counts; the upper bound of games played is capped at Config.MaxGames (the
+// season length).
 type Estimate struct {
 	Mean float64
 	Low  float64
@@ -295,6 +296,10 @@ type Input struct {
 	// GoalieStarts are the clubs' most recent started games, for the goalie
 	// start share; only nhl-baseline-v7 and later load or hash them.
 	GoalieStarts []GoalieStart
+	// SeasonLengths are the games per club of the history seasons and, when
+	// known, the target season; only nhl-baseline-v8 and later load or hash
+	// them (see season_length.go).
+	SeasonLengths []SeasonLength
 }
 
 // Value returns the estimate for stat, or the zero Estimate when the

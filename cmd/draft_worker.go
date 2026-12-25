@@ -3,7 +3,9 @@ package cmd
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/curiosity"
+	"github.com/sperano/puckdb/internal/planner"
 	"github.com/sperano/puckdb/internal/playerfeature"
+	"github.com/sperano/puckdb/internal/store"
 	"github.com/sperano/puckdb/internal/usagealert"
 	"github.com/sperano/puckdb/internal/worker/draftranking"
 	"github.com/sperano/puckdb/internal/worker/playerfeatures"
@@ -11,9 +13,10 @@ import (
 )
 
 // registerDraftRankingActivities registers the draft ranking refresh
-// activities.
-func registerDraftRankingActivities(w worker.Worker, pool *pgxpool.Pool) {
-	activities := &draftranking.Activities{Pool: pool}
+// activities; the cached club schedules in storage give the baseline
+// projection the target season's length.
+func registerDraftRankingActivities(w worker.Worker, pool *pgxpool.Pool, storage store.Storage) {
+	activities := &draftranking.Activities{Pool: pool, Schedules: planner.CachedSchedules{Storage: storage}}
 	w.RegisterActivity(activities.RefreshDraftRanking)
 	w.RegisterActivity(activities.CancelDraftRankingRefreshes)
 }
