@@ -3,8 +3,8 @@
 -- its owner, but its rows are kept (prompts and usage are kept forever).
 
 -- name: CreateConversation :one
-INSERT INTO maurice_conversations (user_id)
-VALUES ($1)
+INSERT INTO maurice_conversations (user_id, title)
+VALUES ($1, sqlc.narg('title'))
 RETURNING id, title, created_at, updated_at;
 
 -- name: GetConversation :one

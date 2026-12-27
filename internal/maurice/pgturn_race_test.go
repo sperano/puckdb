@@ -52,7 +52,7 @@ func TestPg_SameKeyRaceReplaysTheWinner(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = winner.Rollback(ctx) })
 	q := sqlcdb.New(winner)
-	conv, err := q.CreateConversation(ctx, userID)
+	conv, err := q.CreateConversation(ctx, sqlcdb.CreateConversationParams{UserID: userID})
 	require.NoError(t, err)
 	turn, err := q.InsertTurn(ctx, sqlcdb.InsertTurnParams{
 		ConversationID: conv.ID, UserID: userID, IdempotencyKey: params.IdempotencyKey, RequestHash: params.RequestHash,

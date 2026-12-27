@@ -41,8 +41,8 @@ func TestChat_ToolLoopRequestsCarryEffort(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, svc.Close())
 
-	assert.Equal(t, []string{llm.EffortMedium, llm.EffortMedium, ""}, requestEfforts(llmMock),
-		"both tool-loop rounds at the configured effort; the title call sends none")
+	assert.Equal(t, []string{llm.EffortMedium, llm.EffortMedium, llm.EffortLow}, requestEfforts(llmMock),
+		"both tool-loop rounds at the configured effort; the title call at the final-answer effort")
 }
 
 func TestChat_EmptyAnswerRetryCarriesFinalAnswerEffort(t *testing.T) {
@@ -57,7 +57,7 @@ func TestChat_EmptyAnswerRetryCarriesFinalAnswerEffort(t *testing.T) {
 	require.NoError(t, svc.Close())
 
 	assert.Equal(t, "Answer", resp.Content)
-	assert.Equal(t, []string{llm.EffortMedium, llm.EffortLow, ""}, requestEfforts(llmMock))
+	assert.Equal(t, []string{llm.EffortMedium, llm.EffortLow, llm.EffortLow}, requestEfforts(llmMock))
 	assert.Equal(t, emptyAnswerNudge, llmMock.requests[1].Messages[len(llmMock.requests[1].Messages)-1].Content)
 }
 
@@ -76,7 +76,7 @@ func TestChat_ForcedFinalAnswerCarriesFinalAnswerEffort(t *testing.T) {
 	require.NoError(t, svc.Close())
 
 	assert.Equal(t, []CallKind{CallChatRound, CallForcedFinal}, callKinds(db.finishedTurns()[0].Calls))
-	assert.Equal(t, []string{llm.EffortMedium, llm.EffortLow, ""}, requestEfforts(llmMock))
+	assert.Equal(t, []string{llm.EffortMedium, llm.EffortLow, llm.EffortLow}, requestEfforts(llmMock))
 }
 
 func TestModelEntry_RequestEffort(t *testing.T) {

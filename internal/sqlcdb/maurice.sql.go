@@ -90,10 +90,15 @@ func (q *Queries) CompleteTurn(ctx context.Context, arg CompleteTurnParams) (pgt
 
 const createConversation = `-- name: CreateConversation :one
 
-INSERT INTO maurice_conversations (user_id)
-VALUES ($1)
+INSERT INTO maurice_conversations (user_id, title)
+VALUES ($1, $2)
 RETURNING id, title, created_at, updated_at
 `
+
+type CreateConversationParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Title  pgtype.Text `json:"title"`
+}
 
 type CreateConversationRow struct {
 	ID        pgtype.UUID        `json:"id"`
@@ -105,8 +110,8 @@ type CreateConversationRow struct {
 // Every conversation query is scoped by its owner: knowing a conversation
 // UUID is not authorization. A conversation with deleted_at set is gone for
 // its owner, but its rows are kept (prompts and usage are kept forever).
-func (q *Queries) CreateConversation(ctx context.Context, userID pgtype.UUID) (CreateConversationRow, error) {
-	row := q.db.QueryRow(ctx, createConversation, userID)
+func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversationParams) (CreateConversationRow, error) {
+	row := q.db.QueryRow(ctx, createConversation, arg.UserID, arg.Title)
 	var i CreateConversationRow
 	err := row.Scan(
 		&i.ID,

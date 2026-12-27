@@ -105,8 +105,8 @@ func ensureSQLiteConversation(ctx context.Context, tx *sql.Tx, params BeginTurnP
 		id := uuid.NewString()
 		stamp := now.Format(sqliteTimeLayout)
 		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO conversations (id, user_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
-			id, params.UserID, stamp, stamp,
+			"INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+			id, params.UserID, sql.NullString{String: params.Title, Valid: params.Title != ""}, stamp, stamp,
 		); err != nil {
 			return "", fmt.Errorf("create conversation: %w", err)
 		}
