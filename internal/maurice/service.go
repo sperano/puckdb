@@ -285,8 +285,9 @@ func (s *service) DeleteConversation(ctx context.Context, userID, id string) err
 
 // loadHistory returns the request messages for a turn (system prompt, capped
 // history, current prompt) and, aligned with them, the stored ID of each
-// history message ("" for the system prompt and the unsaved prompt).
-func (s *service) loadHistory(ctx context.Context, userID, convID, currentUserMessage string) ([]llm.Message, []string, error) {
+// history message ("" for the system prompt and the unsaved prompt). The
+// prompt is dated with its CreatedAt, the send time it is stored under.
+func (s *service) loadHistory(ctx context.Context, userID, convID string, prompt TurnMessage) ([]llm.Message, []string, error) {
 	msgs, err := s.db.GetMessages(ctx, userID, convID)
 	if err != nil {
 		return nil, nil, err
@@ -296,7 +297,7 @@ func (s *service) loadHistory(ctx context.Context, userID, convID, currentUserMe
 	// Append the current user turn (not yet persisted) as the newest message
 	// so it participates in history capping exactly as a persisted message
 	// would.
-	msgs = append(msgs, &Message{Role: "user", Content: currentUserMessage})
+	msgs = append(msgs, &Message{Role: "user", Content: prompt.Content, CreatedAt: prompt.CreatedAt})
 
 	msgs = capHistory(msgs, s.maxHistory)
 
@@ -310,9 +311,13 @@ func (s *service) loadHistory(ctx context.Context, userID, convID, currentUserMe
 	messages = append(messages, llm.Message{Role: "system", Content: SystemPrompt(teams)})
 	ids = append(ids, "")
 	for _, m := range msgs {
+		content := m.Content
+		if m.Role == "user" {
+			content = datedUserContent(content, m.CreatedAt)
+		}
 		messages = append(messages, llm.Message{
 			Role:       m.Role,
-			Content:    m.Content,
+			Content:    content,
 			ToolCallID: m.ToolCallID,
 			ToolCalls:  m.ToolCalls,
 		})

@@ -1070,7 +1070,9 @@ type MauriceReportingCall struct {
 	ToolCallCount         int64  `json:"toolCallCount"`
 }
 
-// The exact retained provider input of one LLM call.
+// The retained provider input of one LLM call. The linked messages are stored
+// as typed: each user message was sent with its created_at's UTC date before it
+// ("[YYYY-MM-DD] "), which this input does not show.
 type MauriceReportingCallInput struct {
 	Call *MauriceReportingCall `json:"call"`
 	// Null when none is stored.

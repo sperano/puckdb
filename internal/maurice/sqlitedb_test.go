@@ -243,3 +243,48 @@ func TestNewSQLiteDB_AddsTurnToolNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"goals"}, turn.ToolsUsed)
 }
+
+// A prompt stored under a commit time on a later UTC date than its turn's
+// start, as before prompts kept their send time, is moved to the turn's start
+// at open; a prompt committed the same day and the turn's answer are not.
+func TestNewSQLiteDB_BackfillsPromptSendTime(t *testing.T) {
+	ctx := context.Background()
+	raw, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { raw.Close() })
+	_, err = NewSQLiteDB(raw)
+	require.NoError(t, err)
+	at := func(day, hour, minute, second int) string {
+		return time.Date(2026, 12, day, hour, minute, second, 0, time.UTC).Format(sqliteTimeLayout)
+	}
+	_, err = raw.Exec(`INSERT INTO conversations (id, user_id, created_at, updated_at) VALUES ('c', ?, ?, ?)`,
+		LocalUserID, at(1, 23, 59, 30), at(2, 10, 0, 5))
+	require.NoError(t, err)
+	_, err = raw.Exec(`INSERT INTO turns (id, conversation_id, user_id, turn_number, idempotency_key, request_hash, status, started_at) VALUES
+		('t0', 'c', ?, 0, 'k0', x'00', 'succeeded', ?), ('t1', 'c', ?, 1, 'k1', x'00', 'succeeded', ?)`,
+		LocalUserID, at(1, 23, 59, 30), LocalUserID, at(2, 10, 0, 0))
+	require.NoError(t, err)
+	_, err = raw.Exec(`INSERT INTO messages (id, conversation_id, turn_id, message_number, role, content, created_at) VALUES
+		('m0', 'c', 't0', 0, 'user', 'across midnight', ?),
+		('m1', 'c', 't0', 1, 'assistant', 'answer after midnight', ?),
+		('m2', 'c', 't1', 0, 'user', 'same day', ?)`,
+		at(2, 0, 0, 10), at(2, 0, 0, 10), at(2, 10, 0, 5))
+	require.NoError(t, err)
+
+	db, err := NewSQLiteDB(raw)
+	require.NoError(t, err)
+	_, err = NewSQLiteDB(raw)
+	require.NoError(t, err, "reopening changes nothing more")
+
+	msgs, err := db.GetMessages(ctx, LocalUserID, "c")
+	require.NoError(t, err)
+	got := map[string]time.Time{}
+	for _, m := range msgs {
+		got[m.Content] = m.CreatedAt.UTC()
+	}
+	assert.Equal(t, map[string]time.Time{
+		"across midnight":       time.Date(2026, 12, 1, 23, 59, 30, 0, time.UTC),
+		"answer after midnight": time.Date(2026, 12, 2, 0, 0, 10, 0, time.UTC),
+		"same day":              time.Date(2026, 12, 2, 10, 0, 5, 0, time.UTC),
+	}, got)
+}

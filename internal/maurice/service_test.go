@@ -241,6 +241,7 @@ func TestChat_LoadHistoryError(t *testing.T) {
 	db.getMessagesErr = errors.New("redis lost")
 
 	svc := NewService(&mockLLMClient{}, newMockMCP(), db, testConfig)
+	pinClock(svc)
 	resp, err := svc.Chat(context.Background(), askIn(convID, "hi"))
 
 	require.Error(t, err)
@@ -250,7 +251,8 @@ func TestChat_LoadHistoryError(t *testing.T) {
 	require.Len(t, finished, 1)
 	assert.Equal(t, TurnFailed, finished[0].Status)
 	assert.Equal(t, ErrorClassInternal, finished[0].ErrorClass)
-	assert.Equal(t, []TurnMessage{{Role: "user", Content: "hi"}}, finished[0].Messages, "the prompt is kept")
+	assert.Equal(t, []TurnMessage{{Role: "user", Content: "hi", CreatedAt: testPromptTime}}, finished[0].Messages,
+		"the prompt is kept")
 }
 
 func TestChat_AllMCPDiscoveryFailsBeforeLLMCall(t *testing.T) {
@@ -457,10 +459,10 @@ func TestLoadHistory_TruncatesToMaxHistory(t *testing.T) {
 	require.NoError(t, err)
 
 	// system + the last maxHistory messages, the prompt among them.
-	first := llmMock.requests[0]
-	require.Len(t, first.Messages, 1+maxHistory)
-	assert.Equal(t, "m26", first.Messages[1].Content)
-	assert.Equal(t, "follow-up", first.Messages[maxHistory].Content)
+	first := undated(t, llmMock.requests[0].Messages)
+	require.Len(t, first, 1+maxHistory)
+	assert.Equal(t, "m26", first[1].Content)
+	assert.Equal(t, "follow-up", first[maxHistory].Content)
 }
 
 // capHistory drops every message before the first "user" message left by
@@ -484,10 +486,10 @@ func TestLoadHistory_SkipsLeadingToolAfterTruncation(t *testing.T) {
 	_, err := svc.Chat(context.Background(), askIn(convID, "follow-up"))
 	require.NoError(t, err)
 
-	first := llmMock.requests[0]
-	require.Len(t, first.Messages, 3)
-	assert.Equal(t, "system", first.Messages[0].Role)
-	assert.Equal(t, []llm.Message{{Role: "user", Content: "user-content"}, {Role: "user", Content: "follow-up", Cacheable: true}}, first.Messages[1:])
+	first := undated(t, llmMock.requests[0].Messages)
+	require.Len(t, first, 3)
+	assert.Equal(t, "system", first[0].Role)
+	assert.Equal(t, []llm.Message{{Role: "user", Content: "user-content"}, {Role: "user", Content: "follow-up", Cacheable: true}}, first[1:])
 }
 
 // --- logLLMResponse: covers all conditional branches ---
@@ -633,7 +635,7 @@ func TestLoadHistory_SkipsBlankAssistantReply(t *testing.T) {
 			_, err = svc.Chat(context.Background(), askIn(convID, "q1"))
 			require.NoError(t, err)
 
-			sent := llmMock.requests[0].Messages
+			sent := undated(t, llmMock.requests[0].Messages)
 			require.Len(t, sent, 3)
 			assert.Equal(t, "system", sent[0].Role)
 			assert.Equal(t, llm.Message{Role: "user", Content: "q0"}, sent[1])
@@ -689,7 +691,7 @@ func TestLoadHistory_BlankAssistantReplyTakesNoHistorySlot(t *testing.T) {
 	_, err := svc.Chat(context.Background(), askIn(convID, "q2"))
 	require.NoError(t, err)
 
-	sent := llmMock.requests[0].Messages
+	sent := undated(t, llmMock.requests[0].Messages)
 	require.Len(t, sent, 1+maxHistory)
 	assert.Equal(t, []string{"q0", "a0", "q1", "q2"}, []string{sent[1].Content, sent[2].Content, sent[3].Content, sent[4].Content})
 }

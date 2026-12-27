@@ -208,3 +208,12 @@ func TestSystemPrompt_ChecksStatusBeforeRecommending(t *testing.T) {
 			`without saying so. "none" means Yahoo lists no status; "unknown" means no data. When the player has neither a `+
 			`Yahoo status nor a news event, say "status unknown", never "no injury".`)
 }
+
+// TestSystemPrompt_RequeriesChangingData pins the guideline against reusing
+// an earlier turn's tool results: the date prefix is explained and changing
+// data is queried again.
+func TestSystemPrompt_RequeriesChangingData(t *testing.T) {
+	prompt := SystemPrompt(nil)
+	assert.Contains(t, prompt, "Each user message starts with the UTC date it was sent, as [YYYY-MM-DD].")
+	assert.Contains(t, prompt, "query the tools again in this turn instead of reusing an earlier turn's result")
+}

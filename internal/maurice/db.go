@@ -171,6 +171,11 @@ type TurnMessage struct {
 	Content    string
 	ToolCalls  []llm.ToolCall
 	ToolCallID string
+	// CreatedAt is the time to store the message under; zero means the
+	// commit time. The turn's prompt carries the time it was sent, the one
+	// its date prefix names (datedUserContent), so a turn finishing after
+	// midnight UTC replays under the date it was first sent with.
+	CreatedAt time.Time
 }
 
 // TurnRecord is everything FinishTurn commits for one turn.

@@ -172,6 +172,7 @@ func TestChat_EmptyAnswerExhaustsAttemptsFailsTurn(t *testing.T) {
 	}}
 
 	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	pinClock(svc)
 	_, err := svc.Chat(context.Background(), ask("q"))
 	require.NoError(t, svc.Close())
 
@@ -185,7 +186,8 @@ func TestChat_EmptyAnswerExhaustsAttemptsFailsTurn(t *testing.T) {
 	assert.Equal(t, []CallKind{CallChatRound, CallForcedFinal, CallForcedFinal}, callKinds(record.Calls))
 	assert.Equal(t, []string{"end_turn", "max_tokens", "stop"},
 		[]string{record.Calls[0].FinishReason, record.Calls[1].FinishReason, record.Calls[2].FinishReason})
-	assert.Equal(t, []TurnMessage{{Role: "user", Content: "q"}}, record.Messages, "no empty answer is stored")
+	assert.Equal(t, []TurnMessage{{Role: "user", Content: "q", CreatedAt: testPromptTime}}, record.Messages,
+		"no empty answer is stored")
 
 	empty := linesWithMessage(logged(), "LLM final response has no text")
 	require.Len(t, empty, wantAttempts)
@@ -423,6 +425,7 @@ func TestChat_BlankLastAttemptAfterTruncationIsEmptyAnswer(t *testing.T) {
 	}}
 
 	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	pinClock(svc)
 	_, err := svc.Chat(context.Background(), ask("q"))
 	require.NoError(t, svc.Close())
 

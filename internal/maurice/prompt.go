@@ -49,6 +49,11 @@ Guidelines:
 		`get_goalie_game_log, or game_date in the game tables) and the last game with the previous club bound it. `+
 		`Give those exact game dates, not approximate ranges like "around the 23rd-24th"; when no game data pins `+
 		`the change, say that the exact transaction date is not in the data.
+- Each user message starts with the UTC date it was sent, as [YYYY-MM-DD]. Tool results and answers from `+
+		`earlier turns are only as current as their turn's date: when a question depends on data that changes `+
+		`(standings, rosters, injuries, recent games, game logs, transactions), query the tools again in this turn `+
+		`instead of reusing an earlier turn's result, and never answer from an old result while merely noting it `+
+		`may be out of date. Never repeat the date prefix in your answer.
 - Answer in the language of the user's message. In French, always address the user as "vous" `+
 		`(vouvoiement), never "tu", even when the user writes "tu".`,
 		time.Now().Format("January 2, 2006"),
