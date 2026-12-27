@@ -146,7 +146,8 @@ func TestV6ConfigBuildsOnV5(t *testing.T) {
 	require.True(t, countsGoalieAppearances(GoalieAppearancesModelVersion))
 	require.True(t, countsGoalieAppearances(GoalieShareModelVersion))
 	for version := range publishedPins {
-		appearances := version == GoalieAppearancesModelVersion || version == GoalieShareModelVersion
+		appearances := version == GoalieAppearancesModelVersion || version == GoalieShareModelVersion ||
+			version == SeasonLengthModelVersion
 		require.Equal(t, appearances, countsGoalieAppearances(version), version)
 		cfg := versionConfig(version)
 		if !supportsLinemateContext(version) {

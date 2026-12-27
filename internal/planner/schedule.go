@@ -11,6 +11,7 @@ import (
 
 	"github.com/sperano/nhl-api-go/nhl"
 
+	"github.com/sperano/puckdb/internal/projection"
 	"github.com/sperano/puckdb/internal/resource"
 	"github.com/sperano/puckdb/internal/store"
 )
@@ -41,6 +42,8 @@ type ScheduledGame struct {
 	// Start is the scheduled start; zero when unknown.
 	Start    time.Time
 	Playable bool
+	// Cancelled is a game the NHL cancelled: it will never be played.
+	Cancelled bool
 }
 
 // notPlayableScheduleStates are the NHL schedule states of a game that will
@@ -110,6 +113,26 @@ func (s CachedSchedules) ClubSchedule(ctx context.Context, season int, teamAbbre
 	return schedule, nil
 }
 
+// ScheduledGames implements projection.ScheduleSource: the club's
+// regular-season games in its cached schedule of the season (start year),
+// cancelled games left out, postponed ones kept; false when none is cached.
+func (s CachedSchedules) ScheduledGames(ctx context.Context, season int, teamAbbrev string) (int, bool, error) {
+	schedule, err := s.ClubSchedule(ctx, season, teamAbbrev)
+	if errors.Is(err, ErrNoSchedule) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	games := 0
+	for _, game := range schedule.Games {
+		if !game.Cancelled {
+			games++
+		}
+	}
+	return games, true, nil
+}
+
 func (g cachedScheduleGame) scheduled() (ScheduledGame, error) {
 	if g.GameDate == nil {
 		return ScheduledGame{}, errors.New("no game date")
@@ -122,6 +145,7 @@ func (g cachedScheduleGame) scheduled() (ScheduledGame, error) {
 		ID: g.ID, HomeTeamID: g.HomeTeam.ID, AwayTeamID: g.AwayTeam.ID, Date: date,
 		Playable: g.GameState != string(nhl.GameStatePostponed) && g.GameState != string(nhl.GameStateSuspended) &&
 			!slices.Contains(notPlayableScheduleStates, g.GameScheduleState),
+		Cancelled: g.GameScheduleState == string(nhl.GameScheduleStateCancelled),
 	}
 	if g.StartTimeUTC != "" {
 		if game.Start, err = time.Parse(time.RFC3339, g.StartTimeUTC); err != nil {
@@ -130,3 +154,6 @@ func (g cachedScheduleGame) scheduled() (ScheduledGame, error) {
 	}
 	return game, nil
 }
+
+// CachedSchedules gives the projection the target season's length.
+var _ projection.ScheduleSource = CachedSchedules{}

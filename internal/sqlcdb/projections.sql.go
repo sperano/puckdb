@@ -318,6 +318,31 @@ func (q *Queries) DeleteProjectionPlayersBySnapshot(ctx context.Context, snapsho
 	return err
 }
 
+const getProjectionCompletedSeasonLength = `-- name: GetProjectionCompletedSeasonLength :one
+WITH club_games AS (
+    SELECT g.home_team_id AS team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season' AND g.season = $1
+    UNION ALL
+    SELECT g.away_team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season' AND g.season = $1
+)
+SELECT COALESCE(COUNT(*)::float8 / NULLIF(COUNT(DISTINCT team_id), 0), 0)::float8 AS club_games
+FROM club_games
+WHERE EXISTS (SELECT 1 FROM seasons s WHERE s.id > $1)
+`
+
+// Games per club of a regular season the seasons table already follows
+// with a later season, so its games are all imported; 0 for the newest
+// season or one without games (nhl-baseline-v8's target season length).
+func (q *Queries) GetProjectionCompletedSeasonLength(ctx context.Context, season int32) (float64, error) {
+	row := q.db.QueryRow(ctx, getProjectionCompletedSeasonLength, season)
+	var club_games float64
+	err := row.Scan(&club_games)
+	return club_games, err
+}
+
 const getProjectionSnapshot = `-- name: GetProjectionSnapshot :one
 SELECT id, target_season, as_of, source_max_game_date, model_version, config_hash, source_data_hash, lookback_seasons, season_decay, skater_prior_toi_seconds, goalie_prior_shots, goalie_shutout_min_toi, max_games, interval_z, minimum_uncertainty, maximum_uncertainty, minimum_history_games, created_at, linemate_regression_strength, aging_curve, team_environment_prior_games, team_environment_max_change, goalie_share_window_games, goalie_share_half_life_games, goalie_playoff_weight, goalie_share_blend FROM projection_snapshots WHERE id = $1
 `
@@ -706,6 +731,62 @@ func (q *Queries) ListProjectionPlayers(ctx context.Context, snapshotID pgtype.U
 			&i.LinemateAdjustmentFactor,
 			&i.TeamEnvironment,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectionSeasonLengths = `-- name: ListProjectionSeasonLengths :many
+WITH club_games AS (
+    SELECT g.season, g.home_team_id AS team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season'
+      AND g.season >= $1 AND g.season < $2
+      AND g.game_date <= $3
+    UNION ALL
+    SELECT g.season, g.away_team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season'
+      AND g.season >= $1 AND g.season < $2
+      AND g.game_date <= $3
+)
+SELECT season, (COUNT(*)::float8 / COUNT(DISTINCT team_id))::float8 AS club_games
+FROM club_games
+GROUP BY season
+ORDER BY season
+`
+
+type ListProjectionSeasonLengthsParams struct {
+	MinSeason    int32       `json:"min_season"`
+	TargetSeason int32       `json:"target_season"`
+	Cutoff       pgtype.Date `json:"cutoff"`
+}
+
+type ListProjectionSeasonLengthsRow struct {
+	Season    int32   `json:"season"`
+	ClubGames float64 `json:"club_games"`
+}
+
+// Games per club of each regular season in [min_season, target_season):
+// the season's games on or before the cutoff, each counted once per club,
+// over its clubs (nhl-baseline-v8's history season lengths). Every row
+// counts, whatever its state, so a played game whose stored state lags
+// (a row left LIVE) still counts toward its season.
+func (q *Queries) ListProjectionSeasonLengths(ctx context.Context, arg ListProjectionSeasonLengthsParams) ([]ListProjectionSeasonLengthsRow, error) {
+	rows, err := q.db.Query(ctx, listProjectionSeasonLengths, arg.MinSeason, arg.TargetSeason, arg.Cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectionSeasonLengthsRow{}
+	for rows.Next() {
+		var i ListProjectionSeasonLengthsRow
+		if err := rows.Scan(&i.Season, &i.ClubGames); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -415,3 +415,44 @@ ON CONFLICT (evaluation_id, stat) DO UPDATE SET
 
 -- name: DeleteProjectionEvaluationMetrics :exec
 DELETE FROM projection_evaluation_metrics WHERE evaluation_id = $1;
+
+-- name: ListProjectionSeasonLengths :many
+-- Games per club of each regular season in [min_season, target_season):
+-- the season's games on or before the cutoff, each counted once per club,
+-- over its clubs (nhl-baseline-v8's history season lengths). Every row
+-- counts, whatever its state, so a played game whose stored state lags
+-- (a row left LIVE) still counts toward its season.
+WITH club_games AS (
+    SELECT g.season, g.home_team_id AS team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season'
+      AND g.season >= sqlc.arg(min_season) AND g.season < sqlc.arg(target_season)
+      AND g.game_date <= sqlc.arg(cutoff)
+    UNION ALL
+    SELECT g.season, g.away_team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season'
+      AND g.season >= sqlc.arg(min_season) AND g.season < sqlc.arg(target_season)
+      AND g.game_date <= sqlc.arg(cutoff)
+)
+SELECT season, (COUNT(*)::float8 / COUNT(DISTINCT team_id))::float8 AS club_games
+FROM club_games
+GROUP BY season
+ORDER BY season;
+
+-- name: GetProjectionCompletedSeasonLength :one
+-- Games per club of a regular season the seasons table already follows
+-- with a later season, so its games are all imported; 0 for the newest
+-- season or one without games (nhl-baseline-v8's target season length).
+WITH club_games AS (
+    SELECT g.home_team_id AS team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season' AND g.season = sqlc.arg(season)
+    UNION ALL
+    SELECT g.away_team_id
+    FROM games g
+    WHERE g.game_type = 'regular_season' AND g.season = sqlc.arg(season)
+)
+SELECT COALESCE(COUNT(*)::float8 / NULLIF(COUNT(DISTINCT team_id), 0), 0)::float8 AS club_games
+FROM club_games
+WHERE EXISTS (SELECT 1 FROM seasons s WHERE s.id > sqlc.arg(season));

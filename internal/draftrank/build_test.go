@@ -202,14 +202,14 @@ func TestBuild_IdentitiesGolden(t *testing.T) {
 }
 
 const (
-	goldenSnapshotIdentity = "draft-rankings-v1:1fe8243efd435187ca551a8d64cc2a3e32a464c0ca3eff1a994f6d00f15305b7"
+	goldenSnapshotIdentity = "draft-rankings-v1:a24a15210aa204e24f0c661d6cdfb4a3f31bdae991549cdeae33a41952a11c52"
 	goldenRulesHash        = "4da859d940c6d0bc17cda449fa2fd74d4108d91307397e07b1126ff724e73b2e"
-	goldenAdjustmentID     = "news-adjust-v2:c6377268c0204526a5fda52146ba7b855d470a483f8acfc30ffbb17a1a1b0a32"
+	goldenAdjustmentID     = "news-adjust-v2:cc2c24ce04150c84c1c2db65aa864b7ed94370e4376446b99f76f4d70fa9b3e6"
 )
 
 var goldenScenarioVersions = map[draftrank.Scenario]string{
-	draftrank.ScenarioBaseline:     "league-replacement-v2:e4f224953afdbc2792b24990abccc2108ea15e09b757750e0180a0e10510d2f3",
-	draftrank.ScenarioConservative: "league-replacement-v2:85209d510249a0f9f7e02ed0ed20393f2b6c8d6c337a6ad76d2b4a4ff9949ef4",
-	draftrank.ScenarioBase:         "league-replacement-v2:db8339a03b7762acabff6c913a4195ae113e681ebe9ce2e2f9e803af3d070259",
-	draftrank.ScenarioOptimistic:   "league-replacement-v2:67b46d83d559959bd010f5d38c45a6fa247d17abe0ec0b08f8885f7da9b6f42f",
+	draftrank.ScenarioBaseline:     "league-replacement-v2:a67f515b06f228cb23f6c9669bae97b7f8e2a7ab7e09903d421b29720f9c5047",
+	draftrank.ScenarioConservative: "league-replacement-v2:64e677d589a0b1838bdfd63609b80b1bc8413a085233c299cf811c382569059e",
+	draftrank.ScenarioBase:         "league-replacement-v2:ff234f33a379444650870a990437f5eb467ae73731a958aceec5e79d80033b1e",
+	draftrank.ScenarioOptimistic:   "league-replacement-v2:2ec32707cf51d4bf545891ba2b3603f814fd0cc01ff4d8263bceb3f94a39dfbf",
 }

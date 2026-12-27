@@ -94,12 +94,44 @@ func TestCachedSchedulesReadsRegularSeasonGamesAndPostponements(t *testing.T) {
 		{ID: 3, HomeTeamID: 10, AwayTeamID: 30, Date: day(12, 9), Start: at("2026-12-10T00:00:00Z")},
 		{ID: 4, HomeTeamID: 40, AwayTeamID: 10, Date: day(12, 10), Start: at("2026-12-11T00:00:00Z")},
 		{ID: 5, HomeTeamID: 10, AwayTeamID: 50, Date: day(12, 11), Start: at("2026-12-12T00:00:00Z")},
-		{ID: 6, HomeTeamID: 10, AwayTeamID: 60, Date: day(12, 12), Start: at("2026-12-13T00:00:00Z")},
+		{ID: 6, HomeTeamID: 10, AwayTeamID: 60, Date: day(12, 12), Start: at("2026-12-13T00:00:00Z"), Cancelled: true},
 		{ID: 7, HomeTeamID: 10, AwayTeamID: 70, Date: day(12, 1), Start: at("2026-12-02T00:00:00Z"), Playable: true},
 		{ID: 8, HomeTeamID: 80, AwayTeamID: 10, Date: day(12, 14), Playable: true},
 		{ID: 9, HomeTeamID: 10, AwayTeamID: 90, Date: day(12, 15), Start: at("2026-12-16T00:00:00Z")},
 		{ID: 11, HomeTeamID: 100, AwayTeamID: 10, Date: day(12, 16), Start: at("2026-12-17T00:00:00Z")},
 	}, schedule.Games)
+}
+
+// TestCachedSchedulesCountsScheduledGames counts a club's regular-season
+// games for the projection's season length: preseason and cancelled games
+// left out, postponed, suspended and played ones kept.
+func TestCachedSchedulesCountsScheduledGames(t *testing.T) {
+	storage := store.NewMemStorage()
+	preseason := regularGame(1, "2026-09-25", "2026-09-25T23:00:00Z", 10, 20)
+	preseason.GameType = 1
+	cancelled := regularGame(3, "2026-12-12", "2026-12-13T00:00:00Z", 10, 60)
+	cancelled.GameScheduleState = "CNCL"
+	postponed := regularGame(4, "2026-12-11", "2026-12-12T00:00:00Z", 10, 50)
+	postponed.GameScheduleState = "PPD"
+	final := regularGame(5, "2026-12-01", "2026-12-02T00:00:00Z", 10, 70)
+	final.GameState = "OFF"
+	writeSchedule(t, storage, clubTOR, time.Now(), preseason,
+		regularGame(2, "2026-12-08", "2026-12-09T00:00:00Z", 10, 20), cancelled, postponed, final)
+	schedules := CachedSchedules{Storage: storage}
+
+	games, ok, err := schedules.ScheduledGames(context.Background(), scheduleSeason, clubTOR)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, 3, games)
+
+	games, ok, err = schedules.ScheduledGames(context.Background(), scheduleSeason, clubMTL)
+	require.NoError(t, err, "a missing schedule is no error")
+	assert.False(t, ok)
+	assert.Zero(t, games)
+
+	storage.SetFile(schedulePath(scheduleSeason, clubMTL), []byte("{"))
+	_, _, err = schedules.ScheduledGames(context.Background(), scheduleSeason, clubMTL)
+	require.EqualError(t, err, "parse club schedule MTL 2026: unexpected end of JSON input")
 }
 
 func TestCachedSchedulesReportsAMissingSchedule(t *testing.T) {

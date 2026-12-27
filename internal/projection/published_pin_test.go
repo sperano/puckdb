@@ -26,6 +26,12 @@ const (
 	pinBackupRecentStarts = 25
 	pinPlayoffStarts      = 6
 
+	// pinShortSeasonGames and pinTargetSeasonGames are the season lengths
+	// of seasonLengthPinnedInput: a shortened 2023-24 and a longer target.
+	pinShortSeasonGames  = 70
+	pinFullSeasonGames   = 82
+	pinTargetSeasonGames = 84
+
 	// pinOutputSignificantDigits is the precision the generated players and
 	// evaluation metrics are pinned at. Go fuses multiply-adds on arm64 but
 	// not on amd64, so the last bits of a float depend on the machine;
@@ -105,11 +111,21 @@ var publishedPins = map[string]pinnedHashes{
 		players:    "82cb05a4583482e52a02a9d1440d16c2ce71fc687ca488d9a3bad26e33cabc13",
 		evaluated:  "bc7712df05257604ac26911f766d3c9c3f3c830bc2f9b3f2ef93b79e988bce52",
 	},
+	// Captured before any later version, on seasonLengthPinnedInput (see
+	// pinInputs) so the season lengths are in every identity and output.
+	SeasonLengthModelVersion: {
+		config:     "83547017cb2bb5cc6d74af860b4e98025773e4f07d0a3f15bb41396e641caae4",
+		source:     "a6b2deca55ad2e364842e3cf7721c6f8aa42d13e5476339b7f5bba502a033a23",
+		evaluation: "14c200099b935a247e0e2ed0034d7f554ae51c1b06484deb0a3a8a37ecdb10d3",
+		players:    "ca925539fa5a5e23d444be0d116f0c07a824633d9151c904e766fd6186ef4ff5",
+		evaluated:  "10e5059e86efadaf15b0f91f6839a3937e94df1243526ccc3f1f83f9894f015a",
+	},
 }
 
 // pinInputs gives the versions pinned on another input than pinnedInput.
 var pinInputs = map[string]func() Input{
-	GoalieShareModelVersion: goalieSharePinnedInput,
+	GoalieShareModelVersion:  goalieSharePinnedInput,
+	SeasonLengthModelVersion: seasonLengthPinnedInput,
 }
 
 // TestPublishedVersionsKeepHashesAndOutputs pins every published version's
@@ -257,6 +273,22 @@ func TestGoalieSharePinReadsRecentStarts(t *testing.T) {
 	require.Less(t, goalieStarts(t, with, pinStarterID), goalieStarts(t, without, pinStarterID))
 }
 
+// TestSeasonLengthPinReadsSeasonLengths checks seasonLengthPinnedInput
+// exercises the season length, so the nhl-baseline-v8 pin covers it: the
+// snapshot spreads over the target's 84 games, and without the lengths the
+// output differs.
+func TestSeasonLengthPinReadsSeasonLengths(t *testing.T) {
+	t.Parallel()
+
+	cfg := versionConfig(SeasonLengthModelVersion)
+	with := mustGenerate(t, cfg, seasonLengthPinnedInput())
+	require.Equal(t, float64(pinTargetSeasonGames), with.Config.SeasonGames())
+	withoutInput := seasonLengthPinnedInput()
+	withoutInput.SeasonLengths = nil
+	without := mustGenerate(t, cfg, withoutInput)
+	require.NotEqual(t, mustHashJSON(t, without.Players), mustHashJSON(t, with.Players))
+}
+
 // pinnedInput has a starter who sat on the bench in a third of the games he
 // dressed for, a backup who dressed far more often than he played, and one
 // skater so both evaluation kinds have outcomes.
@@ -307,6 +339,20 @@ func goalieSharePinnedInput() Input {
 			GameDate: lastDay.AddDate(0, 0, -2*rank), Playoff: playoff,
 			RecencyRank: rank, RegularSeasonRank: regularRank,
 		})
+	}
+	return input
+}
+
+// seasonLengthPinnedInput is goalieSharePinnedInput with season lengths,
+// one history season shortened and a longer target season, so
+// nhl-baseline-v8's scaling is in every identity and output.
+func seasonLengthPinnedInput() Input {
+	input := goalieSharePinnedInput()
+	input.SeasonLengths = []SeasonLength{
+		{Season: 20222023, ClubGames: pinFullSeasonGames},
+		{Season: 20232024, ClubGames: pinShortSeasonGames},
+		{Season: 20242025, ClubGames: pinFullSeasonGames},
+		{Season: pinTargetSeason, ClubGames: pinTargetSeasonGames},
 	}
 	return input
 }

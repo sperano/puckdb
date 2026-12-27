@@ -133,7 +133,7 @@ func registerTaskQueueActivities(w worker.Worker, d taskActivityDeps) {
 	registerNHLActivities(w, d, importYahooActivities)
 	registerPlayerActivities(w, d)
 	registerNewsActivities(w, d.pool, d.queries)
-	registerDraftRankingActivities(w, d.pool)
+	registerDraftRankingActivities(w, d.pool, d.storage)
 	registerPlayerFeatureActivities(w, d.pool)
 }
 

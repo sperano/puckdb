@@ -491,7 +491,7 @@ func TestBuildRanking_VersionGolden(t *testing.T) {
 	}
 }
 
-const goldenRankingVersion = "league-replacement-v2:c810adb50c328d4158cf2b2a9b215bac818b3d24422c70c3a5d1bcf9b01a815d"
+const goldenRankingVersion = "league-replacement-v2:c950e3f102aa20114d8bd80b6ea70e273299d7ff643c91e8720cd9e4eed0f037"
 
 func TestNHLSeasonID(t *testing.T) {
 	for startYear, want := range map[int]int{2024: 20242025, 1999: 19992000} {

@@ -29,6 +29,11 @@ type goalieHistory struct {
 	games         int
 	weight        float64
 	totals        goalieTotals
+	// scaledGames and scaledStarts are totals.games and totals.starts with
+	// each season scaled to the target season's length (gamesScale); only
+	// nhl-baseline-v8 and later read them.
+	scaledGames  float64
+	scaledStarts float64
 }
 
 // goalieWorkload is a goalie's projected games, starts, shots against and
@@ -43,8 +48,8 @@ type goalieWorkload struct {
 	toiPerGame   float64
 }
 
-func projectGoalies(cfg Config, input Input) []PlayerProjection {
-	history, peers := collectGoalieHistory(cfg, input.TargetSeason, input.Goalies)
+func projectGoalies(cfg Config, input Input, scale gamesScale) []PlayerProjection {
+	history, peers := collectGoalieHistory(cfg, input.TargetSeason, input.Goalies, scale)
 	priorGames := cfg.GoaliePriorShots / typicalGoalieShotsPerGame
 	workloads := make(map[int64]goalieWorkload, len(history))
 	for playerID, player := range history {
@@ -62,7 +67,7 @@ func projectGoalies(cfg Config, input Input) []PlayerProjection {
 
 // collectGoalieHistory accumulates each goalie's decay-weighted seasons in
 // the lookback window, and every goalie's together as the peer baseline.
-func collectGoalieHistory(cfg Config, targetSeason int, rows []GoalieSeason) (map[int64]*goalieHistory, goalieTotals) {
+func collectGoalieHistory(cfg Config, targetSeason int, rows []GoalieSeason, scale gamesScale) (map[int64]*goalieHistory, goalieTotals) {
 	var peers goalieTotals
 	history := make(map[int64]*goalieHistory)
 	for _, row := range goalieModelRows(cfg.ModelVersion, rows) {
@@ -84,6 +89,9 @@ func collectGoalieHistory(cfg Config, targetSeason int, rows []GoalieSeason) (ma
 		}
 		player.games += row.GamesPlayed
 		addGoalieSeason(&player.totals, row, weight)
+		factor := scale.of(row.Season)
+		player.scaledGames += weight * float64(row.GamesPlayed) * factor
+		player.scaledStarts += weight * float64(row.GamesStarted) * factor
 	}
 	return history, peers
 }
@@ -187,8 +195,12 @@ func ageGoalieValues(curve *AgingCurve, history goalieHistory, targetSeason int,
 }
 
 func projectGoalieWorkload(cfg Config, history goalieHistory, peers goalieTotals, priorGames float64) goalieWorkload {
-	games := clamp(history.totals.games/history.weight, 0, cfg.MaxGames)
-	starts := clamp(history.totals.starts/history.weight, 0, games)
+	gamesTotal, startsTotal := history.totals.games, history.totals.starts
+	if followsSeasonLength(cfg.ModelVersion) {
+		gamesTotal, startsTotal = history.scaledGames, history.scaledStarts
+	}
+	games := clamp(gamesTotal/history.weight, 0, cfg.MaxGames)
+	starts := clamp(startsTotal/history.weight, 0, games)
 	shotsPerGame := regressedGoalieRate(
 		history.totals.shotsAgainst,
 		history.totals.games,

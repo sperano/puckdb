@@ -254,10 +254,10 @@ func TestApply_IdentitiesGolden(t *testing.T) {
 	assert.Equal(t, goldenScenarioSourceHashes, hashes)
 }
 
-const goldenAdjustmentID = "news-adjust-v2:9f8ed9641a77b8ee0e08386e1b14b038ab47d299ec93141fd0a6bcdf3d738399"
+const goldenAdjustmentID = "news-adjust-v2:951ae1fc1e6e767d44e9ca2db6f16a531731c73f9286727bd2d5e6939b7803d5"
 
 var goldenScenarioSourceHashes = map[Scenario]string{
-	ScenarioConservative: "4c68b017d245645665cefb67df3a4173589553abbe8bbe1988573e4f52a065ab",
-	ScenarioBase:         "43ef6d00dae590a5c7bd7c06dd6799a9795137e0925cd0289900379ca2a91848",
-	ScenarioOptimistic:   "f645bc5c9eb4e567ba14980619993df75b18549a48f677d4e0c254bd5ab0b97a",
+	ScenarioConservative: "b698bdeca70a92c3708d149af88b215c61dc5fa69f807a6349458620bcdf4062",
+	ScenarioBase:         "2a189a9a3fee12b917df9d1df00d507a1d3128b2f2db5a511e08379cbe25cc2d",
+	ScenarioOptimistic:   "53f09cef72125dbd0941716fc2db07eb0d9a4628d54f7e9c8b898c8f38055551",
 }
