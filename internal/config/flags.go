@@ -404,6 +404,12 @@ const (
 	// (appuser.Members): who each login email is (first name) and the Yahoo
 	// email whose teams are theirs. Empty: no file.
 	FlagMauriceMembers = "maurice-members"
+
+	// FlagInviteURL is the instance address `user send-invites` links to.
+	FlagInviteURL = "invite-url"
+	// FlagInviteDryRun makes `user send-invites` list the invites without
+	// sending any.
+	FlagInviteDryRun = "invite-dry-run"
 )
 
 // API client basic-auth flags. CLI commands that call the GraphQL API
@@ -489,14 +495,22 @@ var YahooAccessCheckFlags = FlagGroup{
 	},
 }
 
-// NotifyEmailFlags defines the SMTP submission flags for notification emails.
-var NotifyEmailFlags = FlagGroup{
+// SMTPFlags defines the SMTP submission flags of the commands sending email
+// (`yahoo check-access`, `user send-invites`).
+var SMTPFlags = FlagGroup{
 	Flags: []FlagDef{
-		{FlagSMTPHost, "", "", "SMTP submission host for notification emails", false},
+		{FlagSMTPHost, "", "", "SMTP submission host", false},
 		{FlagSMTPPort, "", DefaultSMTPPort, "SMTP submission port (STARTTLS is used when the server offers it)", false},
 		{FlagSMTPUsername, "", "", "SMTP username (empty sends without authentication)", false},
 		{FlagSMTPPassword, "", "", "SMTP password", true},
-		{FlagSMTPFrom, "", "", "Sender address of notification emails", false},
+		{FlagSMTPFrom, "", "", "Sender address of the emails", false},
+	},
+}
+
+// NotifyEmailFlags defines the recipients of notification emails, sent
+// through SMTPFlags.
+var NotifyEmailFlags = FlagGroup{
+	Flags: []FlagDef{
 		{FlagNotifyEmailTo, "", "", "Comma-separated recipients of notification emails (empty disables the email)", false},
 	},
 }
@@ -614,6 +628,16 @@ var AppSessionFlags = FlagGroup{
 var UserTeamLinkFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagInstance, "", "", "Name of the API instance whose users to manage (required)", false},
+	},
+}
+
+// UserSendInvitesFlags defines the flags `user send-invites` adds to
+// UserTeamLinkFlags and SMTPFlags.
+var UserSendInvitesFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagMauriceMembers, "", DefaultMauriceMembers, "Path of the instance's members file, whose send_invite: true entries are invited (required)", false},
+		{FlagInviteURL, "", DefaultInviteURL, "Address of the instance the invitation links to (required)", false},
+		{FlagInviteDryRun, "", DefaultInviteDryRun, "List who is invited already and who would be, sending nothing", false},
 	},
 }
 
@@ -1138,7 +1162,7 @@ var allFlagGroups = []*FlagGroup{
 	&AdminTokenClientFlags,
 	&AppSessionFlags,
 	&APIBasicAuthFlags,
-	&NotifyEmailFlags,
+	&SMTPFlags,
 }
 
 // LogFlagValues logs all viper settings at debug level, redacting sensitive values.

@@ -1,0 +1,222 @@
+package memberinvite
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sperano/puckdb/internal/appuser"
+	"github.com/sperano/puckdb/internal/fixtures/pgtest"
+	"github.com/sperano/puckdb/internal/notify"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	testInstance = "maurice-test"
+	testURL      = "https://maurice.example.com"
+	testFrom     = "maurice@example.com"
+)
+
+var (
+	zoe  = appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}
+	eric = appuser.Invitee{Email: "eric@example.com", Name: "Eric"}
+)
+
+// recordingMailer records every email it is given and fails those to the
+// addresses in fail.
+type recordingMailer struct {
+	mu   sync.Mutex
+	sent []notify.Email
+	fail map[string]error
+}
+
+func (m *recordingMailer) send(_ context.Context, e notify.Email) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail[e.To[0]]; err != nil {
+		return err
+	}
+	m.sent = append(m.sent, e)
+	return nil
+}
+
+func (m *recordingMailer) recipients() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var to []string
+	for _, e := range m.sent {
+		to = append(to, e.To...)
+	}
+	return to
+}
+
+func openStore(t *testing.T) (*pgxpool.Pool, *PGStore) {
+	t.Helper()
+	pool := pgtest.Open(t, "app_member_invites")
+	return pool, NewPGStore(pool)
+}
+
+func fixedClock(at time.Time) func() time.Time { return func() time.Time { return at } }
+
+func newInviter(store *PGStore, mailer *recordingMailer, at time.Time) Inviter {
+	return Inviter{Store: store, Mail: mailer.send, Instance: testInstance, URL: testURL, From: testFrom, Now: fixedClock(at)}
+}
+
+func TestInviter_SendsOnceAndRecords(t *testing.T) {
+	_, store := openStore(t)
+	mailer := &recordingMailer{}
+	first := time.Date(2026, 12, 27, 18, 0, 0, 123456789, time.UTC)
+	inviter := newInviter(store, mailer, first)
+
+	outcomes, err := inviter.Send(context.Background(), []appuser.Invitee{eric})
+	require.NoError(t, err)
+	wantAt := first.Truncate(time.Microsecond)
+	assert.Equal(t, []Outcome{{Invitee: eric, Status: StatusSent, SentAt: wantAt}}, outcomes)
+	require.Len(t, mailer.sent, 1)
+	assert.Equal(t, Message(eric, testURL, testFrom, wantAt), mailer.sent[0])
+
+	second := wantAt.Add(time.Hour)
+	inviter.Now = fixedClock(second)
+	outcomes, err = inviter.Send(context.Background(), []appuser.Invitee{eric, zoe})
+	require.NoError(t, err)
+	assert.Equal(t, []Outcome{
+		{Invitee: eric, Status: StatusAlreadySent, SentAt: wantAt},
+		{Invitee: zoe, Status: StatusSent, SentAt: second},
+	}, outcomes)
+	assert.Equal(t, []string{"eric@example.com", "zoe@example.com"}, mailer.recipients(), "eric is not sent twice")
+
+	sent, err := store.Sent(context.Background(), testInstance)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{"eric@example.com": wantAt, "zoe@example.com": second}, sent)
+}
+
+func TestInviter_InvitesArePerInstance(t *testing.T) {
+	_, store := openStore(t)
+	mailer := &recordingMailer{}
+	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
+	inviter := newInviter(store, mailer, at)
+	_, err := inviter.Send(context.Background(), []appuser.Invitee{eric})
+	require.NoError(t, err)
+
+	other := inviter
+	other.Instance = "puckdb"
+	outcomes, err := other.Send(context.Background(), []appuser.Invitee{eric})
+	require.NoError(t, err)
+	assert.Equal(t, StatusSent, outcomes[0].Status, "an invite to another instance does not count")
+	assert.Len(t, mailer.sent, 2)
+}
+
+func TestInviter_FailedSendRecordsNothingAndGoesOn(t *testing.T) {
+	_, store := openStore(t)
+	refused := errors.New("554 recipient not verified")
+	mailer := &recordingMailer{fail: map[string]error{"eric@example.com": refused}}
+	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
+	inviter := newInviter(store, mailer, at)
+
+	outcomes, err := inviter.Send(context.Background(), []appuser.Invitee{eric, zoe})
+	require.NoError(t, err)
+	assert.Equal(t, []Outcome{
+		{Invitee: eric, Status: StatusFailed, Err: refused},
+		{Invitee: zoe, Status: StatusSent, SentAt: at},
+	}, outcomes)
+	assert.Equal(t, 1, Failed(outcomes))
+
+	sent, err := store.Sent(context.Background(), testInstance)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{"zoe@example.com": at}, sent, "the failed invite is not recorded")
+
+	mailer.fail = nil
+	outcomes, err = inviter.Send(context.Background(), []appuser.Invitee{eric})
+	require.NoError(t, err)
+	assert.Equal(t, StatusSent, outcomes[0].Status, "the next run tries the failed invitee again")
+}
+
+func TestInviter_Preview(t *testing.T) {
+	_, store := openStore(t)
+	mailer := &recordingMailer{}
+	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
+	inviter := newInviter(store, mailer, at)
+	_, err := inviter.Send(context.Background(), []appuser.Invitee{eric})
+	require.NoError(t, err)
+
+	outcomes, err := inviter.Preview(context.Background(), []appuser.Invitee{eric, zoe})
+	require.NoError(t, err)
+	assert.Equal(t, []Outcome{
+		{Invitee: eric, Status: StatusAlreadySent, SentAt: at},
+		{Invitee: zoe, Status: StatusPending},
+	}, outcomes)
+	assert.Len(t, mailer.sent, 1, "a preview sends nothing")
+}
+
+func TestInviter_ValidateRefusesBeforeSending(t *testing.T) {
+	_, store := openStore(t)
+	cases := map[string]struct {
+		edit func(*Inviter)
+		want string
+	}{
+		"no instance":    {func(in *Inviter) { in.Instance = "" }, "instance name is empty"},
+		"relative url":   {func(in *Inviter) { in.URL = "maurice.example.com" }, "not an absolute http(s) URL"},
+		"no sender":      {func(in *Inviter) { in.From = "" }, "no sender address"},
+		"invalid sender": {func(in *Inviter) { in.From = "maurice" }, `sender "maurice"`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			mailer := &recordingMailer{}
+			inviter := newInviter(store, mailer, time.Now())
+			tc.edit(&inviter)
+			_, err := inviter.Send(context.Background(), []appuser.Invitee{eric})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, mailer.sent)
+		})
+	}
+}
+
+func TestDeliver_ConcurrentDeliverWaitsAndSendsOnce(t *testing.T) {
+	pool, store := openStore(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
+	inSend, release := make(chan struct{}), make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		_, _, err := store.Deliver(ctx, testInstance, eric.Email, at, func(context.Context) error {
+			close(inSend)
+			<-release
+			return nil
+		})
+		firstDone <- err
+	}()
+	<-inSend
+
+	type result struct {
+		sentAt    time.Time
+		delivered bool
+		err       error
+	}
+	secondDone := make(chan result, 1)
+	var secondSends int
+	go func() {
+		sentAt, delivered, err := store.Deliver(ctx, testInstance, eric.Email, at.Add(time.Hour), func(context.Context) error {
+			secondSends++
+			return nil
+		})
+		secondDone <- result{sentAt, delivered, err}
+	}()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted`).Scan(&waiting)
+		return err == nil && waiting > 0
+	}, 10*time.Second, 10*time.Millisecond, "the second Deliver waits for the first's record")
+
+	close(release)
+	require.NoError(t, <-firstDone)
+	second := <-secondDone
+	require.NoError(t, second.err)
+	assert.False(t, second.delivered)
+	assert.Equal(t, at, second.sentAt, "the first invite's time")
+	assert.Zero(t, secondSends)
+}

@@ -9,13 +9,14 @@ import (
 	"net/http"
 	"net/mail"
 	"os"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 // Member is one entry of an instance's members file: who a login email
-// belongs to. Both fields are optional.
+// belongs to. Every field is optional.
 type Member struct {
 	// Name is the person's first name, used as their display name and
 	// greeting instead of what the login provider gives (Cloudflare Access
@@ -25,6 +26,15 @@ type Member struct {
 	// from the login email: Yahoo team managers with that email are linked
 	// to them too (yahoolink.SyncEmailLinks).
 	YahooEmail string
+	// SendInvite asks `puckdb user send-invites` to email the person an
+	// invitation to the instance, once (internal/memberinvite).
+	SendInvite bool
+}
+
+// Invitee is a member to invite: their login email, lower-cased, and name.
+type Invitee struct {
+	Email string
+	Name  string
 }
 
 // Members maps login emails, compared case-insensitively, to their Member.
@@ -37,6 +47,7 @@ type Members struct {
 type memberEntry struct {
 	Name       string `yaml:"name"`
 	YahooEmail string `yaml:"yahoo_email"`
+	SendInvite bool   `yaml:"send_invite"`
 }
 
 // LoadMembers reads and parses the members file at path (ParseMembers).
@@ -53,11 +64,13 @@ func LoadMembers(path string) (Members, error) {
 }
 
 // ParseMembers parses a members file: a YAML mapping of login emails to
-// entries with an optional name and yahoo_email, for example
+// entries with an optional name, yahoo_email and send_invite (default
+// false), for example
 //
 //	friend@gmail.com:
 //	  name: Jean
 //	  yahoo_email: jean.t@yahoo.ca
+//	  send_invite: true
 //	you@example.com:
 //
 // It refuses a key or yahoo_email that is not a bare email address, an
@@ -106,7 +119,7 @@ func memberFromEntry(entry *memberEntry) (Member, error) {
 	if entry == nil {
 		return Member{}, nil
 	}
-	member := Member{Name: strings.TrimSpace(entry.Name)}
+	member := Member{Name: strings.TrimSpace(entry.Name), SendInvite: entry.SendInvite}
 	if yahoo := strings.TrimSpace(entry.YahooEmail); yahoo != "" {
 		if _, err := memberEmail(yahoo); err != nil {
 			return Member{}, fmt.Errorf("yahoo_email %q: %w", entry.YahooEmail, err)
@@ -127,6 +140,18 @@ func memberEmail(email string) (string, error) {
 		return "", errors.New("not a bare email address")
 	}
 	return strings.ToLower(email), nil
+}
+
+// Invitees lists the members with send_invite: true, by email.
+func (m Members) Invitees() []Invitee {
+	var invitees []Invitee
+	for email, member := range m.byEmail {
+		if member.SendInvite {
+			invitees = append(invitees, Invitee{Email: email, Name: member.Name})
+		}
+	}
+	slices.SortFunc(invitees, func(a, b Invitee) int { return strings.Compare(a.Email, b.Email) })
+	return invitees
 }
 
 // Len is the number of entries.
