@@ -64,7 +64,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_turn_number ON messages(turn_id, 
 // fall on different UTC dates, so it replays under the date it was sent with
 // (datedUserContent). Timestamps are sqliteTimeLayout, UTC, so the first ten
 // characters are the UTC date; a fixed row matches no more, so reopening
-// changes nothing. The PostgreSQL store's migration 000052 does the same.
+// changes nothing. The PostgreSQL store's migration 000053 does the same.
 const sqlitePromptSentAtBackfill = `
 UPDATE messages
 SET created_at = (SELECT t.started_at FROM turns t WHERE t.id = messages.turn_id)

@@ -12,7 +12,7 @@ import (
 
 // mauricePromptSentAtVersion backfills the send time of prompts stored under
 // their commit time.
-const mauricePromptSentAtVersion = 52
+const mauricePromptSentAtVersion = 53
 
 // Up moves a prompt committed on a later UTC date than its turn started to the
 // turn's start, and leaves a prompt committed the same day and a turn's other
