@@ -104,7 +104,7 @@ func lockOrCreateConversation(ctx context.Context, q *sqlcdb.Queries, user pgtyp
 	id := params.ConversationID
 	if id == "" {
 		row, err := q.CreateConversation(ctx, sqlcdb.CreateConversationParams{
-			UserID: user, Title: pgtype.Text{String: params.Title, Valid: params.Title != ""},
+			UserID: user, Title: optionalText(params.Title),
 		})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("create conversation: %w", err)
