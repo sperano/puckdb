@@ -10,6 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const emptyTitleWarning = "conversation title generation returned no text; keeping the first-message title"
+
+// wantTitleBudget is the summary request's token budget, thinking included:
+// stated apart from titleMaxTokens so a return to a budget too small for
+// thinking fails the test.
+const wantTitleBudget = 1024
+
 const longFirstMessage = "Which defensemen had the most power play points in the 2023-24 regular season?"
 
 // storedTitle reads a conversation's stored title ("" when none).
@@ -46,15 +53,18 @@ func TestStartChat_FallbackTitleOnStartThenSummary(t *testing.T) {
 // thinking), leaves the first-message title rather than none.
 func TestChat_SummaryWithoutTitleKeepsFallback(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		resp *llm.Response
-		err  error
+		name         string
+		resp         *llm.Response
+		err          error
+		warning      string
+		finishReason string
 	}{
-		{"failed", nil, errors.New("title model down")},
-		{"no text", &llm.Response{FinishReason: llm.FinishReasonMaxTokens}, nil},
-		{"only quotes", &llm.Response{Content: "\"\""}, nil},
+		{"failed", nil, errors.New("title model down"), "failed to generate conversation title", ""},
+		{"no text", &llm.Response{FinishReason: llm.FinishReasonMaxTokens}, nil, emptyTitleWarning, llm.FinishReasonMaxTokens},
+		{"only quotes", &llm.Response{Content: "\"\""}, nil, emptyTitleWarning, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			logged := captureLog(t)
 			db := newTestDB(t)
 			llmMock := &mockLLMClient{
 				responses: []*llm.Response{{Content: "answer"}, tc.resp},
@@ -67,6 +77,14 @@ func TestChat_SummaryWithoutTitleKeepsFallback(t *testing.T) {
 
 			require.Len(t, db.titleRecords(), 1, "the summary call is still recorded")
 			assert.Equal(t, "who leads in goals?", storedTitle(t, db, resp.ConversationID))
+
+			warnings := linesWithMessage(logged(), tc.warning)
+			require.Len(t, warnings, 1)
+			assert.Equal(t, "warn", warnings[0]["level"])
+			assert.Equal(t, resp.ConversationID, warnings[0]["conversation"])
+			if tc.finishReason != "" {
+				assert.Equal(t, tc.finishReason, warnings[0]["finish_reason"])
+			}
 		})
 	}
 }
@@ -85,7 +103,7 @@ func TestChat_SummaryRequestBudget(t *testing.T) {
 
 	require.Len(t, llmMock.requests, 2)
 	title := llmMock.requests[1]
-	assert.Equal(t, titleMaxTokens, title.MaxTokens)
+	assert.Equal(t, wantTitleBudget, title.MaxTokens)
 	assert.Equal(t, llm.EffortLow, title.Effort)
 }
 

@@ -135,7 +135,8 @@ type ServiceConfig struct {
 	// Effort is the llm.Request.Effort of the tool loop's rounds;
 	// FinalAnswerEffort that of the completions without tools that write the
 	// answer once the loop ended without one (forcedFinalAnswer,
-	// nudgedFinalAnswer). Empty sends no setting (the model default).
+	// nudgedFinalAnswer), and of the conversation title summary. Empty sends
+	// no setting (the model default).
 	Effort            string
 	FinalAnswerEffort string
 	Teams             TeamLister
