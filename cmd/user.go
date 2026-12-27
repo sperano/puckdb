@@ -27,9 +27,9 @@ func cmdUser() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "user",
 		Short: "Maurice user administration",
-		Long:  `Manage the Yahoo team links behind Maurice's "my team": link-team, unlink-team, list-teams; reset-team-offer opens the team picker's first-login offer again.`,
+		Long:  `Manage the Yahoo team links behind Maurice's "my team": link-team, unlink-team, list-teams; reset-team-offer opens the team picker's first-login offer again; send-invites emails the members file's send_invite entries an invitation.`,
 	}
-	cmd.AddCommand(cmdUserLinkTeam(), cmdUserUnlinkTeam(), cmdUserListTeams(), cmdUserResetTeamOffer())
+	cmd.AddCommand(cmdUserLinkTeam(), cmdUserUnlinkTeam(), cmdUserListTeams(), cmdUserResetTeamOffer(), cmdUserSendInvites())
 	return cmd
 }
 

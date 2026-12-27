@@ -378,6 +378,10 @@ const (
 	// DefaultMauriceMembers is empty: no members file, identities are taken
 	// as the login provider gives them.
 	DefaultMauriceMembers = ""
+	// DefaultInviteURL is empty: `user send-invites` requires the address.
+	DefaultInviteURL = ""
+	// DefaultInviteDryRun sends the invitations.
+	DefaultInviteDryRun = false
 )
 
 // Draft helper report defaults

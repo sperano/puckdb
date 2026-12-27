@@ -25,6 +25,7 @@ var yahooCheckFlagGroups = []*config.FlagGroup{
 	&config.YahooSeasonsFlags,
 	&config.DataPathFlags,
 	&config.YahooAccessCheckFlags,
+	&config.SMTPFlags,
 	&config.NotifyEmailFlags,
 }
 
