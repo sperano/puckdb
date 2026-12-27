@@ -82,6 +82,7 @@ func commandFlagGroups() map[string][]*config.FlagGroup {
 		"puckdb user unlink-team":          userTeamLinkFlagGroups,
 		"puckdb user list-teams":           userTeamLinkFlagGroups,
 		"puckdb user reset-team-offer":     userResetTeamOfferFlagGroups,
+		"puckdb user send-invites":         userSendInvitesFlagGroups,
 	}
 }
 

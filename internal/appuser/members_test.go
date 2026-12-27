@@ -73,6 +73,26 @@ func TestParseMembers_Refuses(t *testing.T) {
 			yaml: "jean@example.com: {yahoo_email: jean}\n",
 			want: `yahoo_email "jean": not an email address`,
 		},
+		"send_invite not a boolean": {
+			yaml: "jean@example.com: {send_invite: maybe}\n",
+			want: `send_invite must be true or false, not "maybe"`,
+		},
+		"send_invite as YAML 1.1 yes": {
+			yaml: "jean@example.com: {send_invite: yes}\n",
+			want: `line 1: send_invite must be true or false, not "yes"`,
+		},
+		"send_invite as YAML 1.1 on": {
+			yaml: "jean@example.com: {send_invite: on}\n",
+			want: `send_invite must be true or false, not "on"`,
+		},
+		"send_invite quoted": {
+			yaml: "jean@example.com: {send_invite: \"true\"}\n",
+			want: `send_invite must be true or false, not "true"`,
+		},
+		"send_invite a sequence": {
+			yaml: "jean@example.com: {send_invite: [true]}\n",
+			want: `send_invite must be true or false, not ""`,
+		},
 		"unknown field": {
 			yaml: "jean@example.com: {yahoo_emails: [jean@yahoo.ca]}\n",
 			want: "field yahoo_emails not found",
@@ -109,6 +129,40 @@ func TestParseMembers_Refuses(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+func TestParseMembers_SendInvite(t *testing.T) {
+	members, err := ParseMembers([]byte(`
+zoe@example.com:
+  name: " Zoé "
+  send_invite: true
+Eric@Example.com:
+  send_invite: true
+jean@example.com:
+  name: Jean
+  send_invite: false
+nobody@example.com:
+`))
+	require.NoError(t, err)
+
+	zoe, ok := members.Lookup("zoe@example.com")
+	require.True(t, ok)
+	assert.Equal(t, Member{Name: "Zoé", SendInvite: true}, zoe)
+	jean, ok := members.Lookup("jean@example.com")
+	require.True(t, ok)
+	assert.Equal(t, Member{Name: "Jean"}, jean, "send_invite: false is no invite")
+
+	assert.Equal(t, []Invitee{
+		{Email: "eric@example.com"},
+		{Email: "zoe@example.com", Name: "Zoé"},
+	}, members.Invitees(), "only send_invite: true, lower-cased emails, sorted by email")
+}
+
+func TestMembers_InviteesOfNoInvite(t *testing.T) {
+	members, err := ParseMembers([]byte(membersYAML))
+	require.NoError(t, err)
+	assert.Empty(t, members.Invitees(), "send_invite defaults to false")
+	assert.Empty(t, Members{}.Invitees())
 }
 
 func TestLoadMembers(t *testing.T) {

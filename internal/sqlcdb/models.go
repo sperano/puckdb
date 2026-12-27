@@ -741,6 +741,12 @@ func (ns NullZoneCode) Value() (driver.Value, error) {
 	return string(ns.ZoneCode), nil
 }
 
+type AppMemberInvite struct {
+	Instance string             `json:"instance"`
+	Email    string             `json:"email"`
+	SentAt   pgtype.Timestamptz `json:"sent_at"`
+}
+
 type AppSession struct {
 	ID             pgtype.UUID        `json:"id"`
 	UserID         pgtype.UUID        `json:"user_id"`
@@ -851,6 +857,35 @@ type ClubSkaterStat struct {
 	FaceoffWinPctg   float32            `json:"faceoff_win_pctg"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type CuriosityPlayerStreak struct {
+	Season      int32          `json:"season"`
+	GameType    GameType       `json:"game_type"`
+	Kind        string         `json:"kind"`
+	PlayerID    int64          `json:"player_id"`
+	StartGameID int64          `json:"start_game_id"`
+	EndGameID   int64          `json:"end_game_id"`
+	StartDate   pgtype.Date    `json:"start_date"`
+	EndDate     pgtype.Date    `json:"end_date"`
+	Games       int32          `json:"games"`
+	StatTotal   int32          `json:"stat_total"`
+	Position    PlayerPosition `json:"position"`
+	TeamIds     []int64        `json:"team_ids"`
+	Censored    bool           `json:"censored"`
+	Active      bool           `json:"active"`
+}
+
+type CuriosityStreakBuild struct {
+	Season               int32              `json:"season"`
+	GameType             GameType           `json:"game_type"`
+	DefinitionsVersion   string             `json:"definitions_version"`
+	InputRevision        int64              `json:"input_revision"`
+	Cutoff               pgtype.Date        `json:"cutoff"`
+	FinalGames           int32              `json:"final_games"`
+	GamesWithoutBoxScore int32              `json:"games_without_box_score"`
+	SeasonOpen           bool               `json:"season_open"`
+	BuiltAt              pgtype.Timestamptz `json:"built_at"`
 }
 
 type DraftRankingPlayer struct {
@@ -2393,6 +2428,66 @@ type UsageAlertSnapshot struct {
 	InputRevision         int64              `json:"input_revision"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	LastSeenAt            pgtype.Timestamptz `json:"last_seen_at"`
+}
+
+type WinProbabilityPublication struct {
+	ID                 int64              `json:"id"`
+	Season             int32              `json:"season"`
+	GameType           string             `json:"game_type"`
+	CalculationVersion string             `json:"calculation_version"`
+	ModelVersion       string             `json:"model_version"`
+	ModelHash          string             `json:"model_hash"`
+	TrainingCutoff     pgtype.Date        `json:"training_cutoff"`
+	Model              []byte             `json:"model"`
+	BuiltAt            pgtype.Timestamptz `json:"built_at"`
+}
+
+type XgPublication struct {
+	ID                 int64              `json:"id"`
+	Season             int32              `json:"season"`
+	GameType           string             `json:"game_type"`
+	CalculationVersion string             `json:"calculation_version"`
+	FeatureVersion     string             `json:"feature_version"`
+	FeatureHash        string             `json:"feature_hash"`
+	ModelVersion       string             `json:"model_version"`
+	ModelHash          string             `json:"model_hash"`
+	TrainingCutoff     pgtype.Date        `json:"training_cutoff"`
+	SourceMaxGameDate  pgtype.Date        `json:"source_max_game_date"`
+	Coverage           []byte             `json:"coverage"`
+	Model              []byte             `json:"model"`
+	BuiltAt            pgtype.Timestamptz `json:"built_at"`
+}
+
+type XgQuality struct {
+	PublicationID      int64       `json:"publication_id"`
+	Scope              string      `json:"scope"`
+	GameID             int64       `json:"game_id"`
+	PlayerID           pgtype.Int8 `json:"player_id"`
+	TeamID             pgtype.Int8 `json:"team_id"`
+	Role               string      `json:"role"`
+	Attempts           int32       `json:"attempts"`
+	Goals              int32       `json:"goals"`
+	ExpectedGoals      float64     `json:"expected_goals"`
+	GoalsAboveExpected float64     `json:"goals_above_expected"`
+}
+
+type XgShot struct {
+	PublicationID int64         `json:"publication_id"`
+	GameID        int64         `json:"game_id"`
+	EventID       int64         `json:"event_id"`
+	GameDate      pgtype.Date   `json:"game_date"`
+	Period        int32         `json:"period"`
+	Clock         string        `json:"clock"`
+	TeamID        pgtype.Int8   `json:"team_id"`
+	ShooterID     pgtype.Int8   `json:"shooter_id"`
+	GoalieID      pgtype.Int8   `json:"goalie_id"`
+	ShotType      string        `json:"shot_type"`
+	X             pgtype.Float8 `json:"x"`
+	Y             pgtype.Float8 `json:"y"`
+	Goal          bool          `json:"goal"`
+	EmptyNet      bool          `json:"empty_net"`
+	ExpectedGoal  pgtype.Float8 `json:"expected_goal"`
+	Exclusions    []byte        `json:"exclusions"`
 }
 
 type YahooDraftResult struct {
