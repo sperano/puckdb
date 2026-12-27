@@ -123,3 +123,36 @@ func TestSendInvites_FailsWhenAnInvitationFailed(t *testing.T) {
 	assert.Contains(t, out.String(), "eric@example.com  Eric  sent    2026-12-27T18:00:00Z")
 	assert.Contains(t, out.String(), "554 refused")
 }
+
+func TestSendInvites_PrintsOutcomesBeforeARunError(t *testing.T) {
+	pool := pgtest.Open(t, "app_member_invites")
+	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var sent []string
+	calls := 0
+	inviter := memberinvite.Inviter{
+		Store: memberinvite.NewPGStore(pool),
+		Mail: func(_ context.Context, e notify.Email) error {
+			sent = append(sent, e.To[0])
+			return nil
+		},
+		Instance: "maurice-test", URL: "https://maurice.example.com", From: "maurice@example.com",
+		Now: func() time.Time {
+			if calls++; calls == 2 {
+				cancel() // the second invite fails in the database
+			}
+			return at
+		},
+	}
+	invitees := []appuser.Invitee{{Email: "eric@example.com", Name: "Eric"}, {Email: "zoe@example.com"}}
+
+	var out bytes.Buffer
+	err := sendInvites(ctx, &out, inviter, invitees, false)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.ErrorContains(t, err, "invite zoe@example.com: ")
+	assert.Equal(t, []string{"eric@example.com"}, sent)
+	assert.Equal(t, `EMAIL             NAME  STATUS  SENT_AT               ERROR
+eric@example.com  Eric  sent    2026-12-27T18:00:00Z  
+`, out.String(), "the outcomes before the error are printed")
+}

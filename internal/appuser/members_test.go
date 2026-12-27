@@ -75,7 +75,23 @@ func TestParseMembers_Refuses(t *testing.T) {
 		},
 		"send_invite not a boolean": {
 			yaml: "jean@example.com: {send_invite: maybe}\n",
-			want: "cannot unmarshal !!str `maybe` into bool",
+			want: `send_invite must be true or false, not "maybe"`,
+		},
+		"send_invite as YAML 1.1 yes": {
+			yaml: "jean@example.com: {send_invite: yes}\n",
+			want: `line 1: send_invite must be true or false, not "yes"`,
+		},
+		"send_invite as YAML 1.1 on": {
+			yaml: "jean@example.com: {send_invite: on}\n",
+			want: `send_invite must be true or false, not "on"`,
+		},
+		"send_invite quoted": {
+			yaml: "jean@example.com: {send_invite: \"true\"}\n",
+			want: `send_invite must be true or false, not "true"`,
+		},
+		"send_invite a sequence": {
+			yaml: "jean@example.com: {send_invite: [true]}\n",
+			want: `send_invite must be true or false, not ""`,
 		},
 		"unknown field": {
 			yaml: "jean@example.com: {yahoo_emails: [jean@yahoo.ca]}\n",

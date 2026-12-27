@@ -45,9 +45,27 @@ type Members struct {
 
 // memberEntry is one entry of the members file, as written.
 type memberEntry struct {
-	Name       string `yaml:"name"`
-	YahooEmail string `yaml:"yahoo_email"`
-	SendInvite bool   `yaml:"send_invite"`
+	Name       string     `yaml:"name"`
+	YahooEmail string     `yaml:"yahoo_email"`
+	SendInvite strictBool `yaml:"send_invite"`
+}
+
+// strictBool is a YAML boolean written as one: the core schema's true or
+// false (any case), never the YAML 1.1 words (yes, no, on, off, y, n) that
+// yaml.v3 otherwise decodes into a bool, so a typo cannot send an invite.
+type strictBool bool
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (b *strictBool) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!bool" {
+		return fmt.Errorf("line %d: send_invite must be true or false, not %q", node.Line, node.Value)
+	}
+	var v bool
+	if err := node.Decode(&v); err != nil {
+		return err
+	}
+	*b = strictBool(v)
+	return nil
 }
 
 // LoadMembers reads and parses the members file at path (ParseMembers).
@@ -64,8 +82,8 @@ func LoadMembers(path string) (Members, error) {
 }
 
 // ParseMembers parses a members file: a YAML mapping of login emails to
-// entries with an optional name, yahoo_email and send_invite (default
-// false), for example
+// entries with an optional name, yahoo_email and send_invite (true or
+// false, default false), for example
 //
 //	friend@gmail.com:
 //	  name: Jean
@@ -119,7 +137,7 @@ func memberFromEntry(entry *memberEntry) (Member, error) {
 	if entry == nil {
 		return Member{}, nil
 	}
-	member := Member{Name: strings.TrimSpace(entry.Name), SendInvite: entry.SendInvite}
+	member := Member{Name: strings.TrimSpace(entry.Name), SendInvite: bool(entry.SendInvite)}
 	if yahoo := strings.TrimSpace(entry.YahooEmail); yahoo != "" {
 		if _, err := memberEmail(yahoo); err != nil {
 			return Member{}, fmt.Errorf("yahoo_email %q: %w", entry.YahooEmail, err)

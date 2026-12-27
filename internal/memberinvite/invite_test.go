@@ -220,3 +220,31 @@ func TestDeliver_ConcurrentDeliverWaitsAndSendsOnce(t *testing.T) {
 	assert.Equal(t, at, second.sentAt, "the first invite's time")
 	assert.Zero(t, secondSends)
 }
+
+func TestInviter_DatabaseErrorStopsTheRun(t *testing.T) {
+	_, store := openStore(t)
+	mailer := &recordingMailer{}
+	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inviter := newInviter(store, mailer, at)
+	calls := 0
+	inviter.Now = func() time.Time {
+		// The second invite starts with a cancelled context, so its Deliver
+		// fails in the database before any email.
+		if calls++; calls == 2 {
+			cancel()
+		}
+		return at
+	}
+
+	outcomes, err := inviter.Send(ctx, []appuser.Invitee{eric, zoe, {Email: "jean@example.com"}})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.ErrorContains(t, err, "invite zoe@example.com: ")
+	assert.Equal(t, []Outcome{{Invitee: eric, Status: StatusSent, SentAt: at}}, outcomes, "the outcomes before the error")
+	assert.Equal(t, []string{"eric@example.com"}, mailer.recipients(), "no invitee after the error is tried")
+
+	sent, err := store.Sent(context.Background(), testInstance)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{"eric@example.com": at}, sent)
+}
