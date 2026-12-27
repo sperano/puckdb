@@ -59,6 +59,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_turns_one_running ON turns(conversation_id
 CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_turn_number ON messages(turn_id, message_number) WHERE turn_id IS NOT NULL;
 `
 
+// sqlitePromptSentAtBackfill gives a turn's prompt stored under its commit
+// time, before prompts kept their send time, its turn's start when the two
+// fall on different UTC dates, so it replays under the date it was sent with
+// (datedUserContent). Timestamps are sqliteTimeLayout, UTC, so the first ten
+// characters are the UTC date; a fixed row matches no more, so reopening
+// changes nothing. The PostgreSQL store's migration 000052 does the same.
+const sqlitePromptSentAtBackfill = `
+UPDATE messages
+SET created_at = (SELECT t.started_at FROM turns t WHERE t.id = messages.turn_id)
+WHERE message_number = 0
+  AND role = 'user'
+  AND turn_id IS NOT NULL
+  AND substr(created_at, 1, 10) <> (SELECT substr(t.started_at, 1, 10) FROM turns t WHERE t.id = messages.turn_id);
+`
+
 // sqliteUpgrade adds a column missing from a database created by an earlier
 // version. Messages written before turns existed keep a NULL turn_id and stay
 // in the transcript; their conversations belong to LocalUserID.
@@ -109,6 +124,9 @@ func NewSQLiteDB(db *sql.DB) (DB, error) {
 	}
 	if _, err := db.ExecContext(ctx, sqliteIndexes); err != nil {
 		return nil, fmt.Errorf("create indexes: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, sqlitePromptSentAtBackfill); err != nil {
+		return nil, fmt.Errorf("backfill prompt send times: %w", err)
 	}
 	return &sqliteDB{db: db}, nil
 }
