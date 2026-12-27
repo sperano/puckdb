@@ -111,6 +111,9 @@ type BeginTurnParams struct {
 	UserID string
 	// ConversationID is empty to start a new conversation.
 	ConversationID string
+	// Title is the title a new conversation starts with (empty: none); it
+	// is ignored when ConversationID names an existing conversation.
+	Title          string
 	IdempotencyKey string
 	// RequestHash fingerprints the prompt so a reused key with a different
 	// prompt is rejected.

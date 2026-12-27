@@ -56,6 +56,8 @@ func runDBContract(t *testing.T, open envFactory) {
 		{"FinishUnknownTurnIsRejected", contractFinishUnknownTurnIsRejected},
 		{"DeleteHidesConversation", contractDeleteHidesConversation},
 		{"RecordTitle", contractRecordTitle},
+		{"BeginTurnTitlesNewConversation", contractBeginTurnTitlesNewConversation},
+		{"RecordTitleReplacesStartTitle", contractRecordTitleReplacesStartTitle},
 		{"RunningTurnReplayedWhenAsked", contractRunningTurnReplayedWhenAsked},
 		{"StaleRunningTurnReplayedAsAbandoned", contractStaleRunningTurnReplayedAsAbandoned},
 		{"ReplayOnlyBeginsNothing", contractReplayOnlyBeginsNothing},

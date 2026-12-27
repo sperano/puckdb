@@ -72,6 +72,8 @@ func (s *service) beginTurnParams(req ChatRequest) (BeginTurnParams, error) {
 	}
 	if req.ConversationID != nil {
 		params.ConversationID = *req.ConversationID
+	} else {
+		params.Title = fallbackTitle(req.Message)
 	}
 	return params, nil
 }

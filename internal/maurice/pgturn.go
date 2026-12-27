@@ -73,7 +73,7 @@ func (db *pgDB) beginTurn(ctx context.Context, q *sqlcdb.Queries, user pgtype.UU
 	}
 
 	start := &TurnStart{ConversationID: params.ConversationID}
-	conv, err := lockOrCreateConversation(ctx, q, user, params.ConversationID)
+	conv, err := lockOrCreateConversation(ctx, q, user, params)
 	if err != nil {
 		return nil, err
 	}
@@ -100,9 +100,12 @@ func (db *pgDB) beginTurn(ctx context.Context, q *sqlcdb.Queries, user pgtype.UU
 	return start, nil
 }
 
-func lockOrCreateConversation(ctx context.Context, q *sqlcdb.Queries, user pgtype.UUID, id string) (pgtype.UUID, error) {
+func lockOrCreateConversation(ctx context.Context, q *sqlcdb.Queries, user pgtype.UUID, params BeginTurnParams) (pgtype.UUID, error) {
+	id := params.ConversationID
 	if id == "" {
-		row, err := q.CreateConversation(ctx, user)
+		row, err := q.CreateConversation(ctx, sqlcdb.CreateConversationParams{
+			UserID: user, Title: optionalText(params.Title),
+		})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("create conversation: %w", err)
 		}
