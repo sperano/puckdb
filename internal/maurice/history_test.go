@@ -172,10 +172,36 @@ func TestLoadHistory_StoresPromptWithoutDate(t *testing.T) {
 	db := newTestDB(t)
 	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "ok"}}}
 	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	pinClock(svc)
 	_, err := svc.Chat(context.Background(), ask("Et Boston?"))
 	require.NoError(t, err)
 
 	msgs := db.finishedTurns()[0].Messages
 	require.NotEmpty(t, msgs)
-	assert.Equal(t, TurnMessage{Role: "user", Content: "Et Boston?"}, msgs[0])
+	assert.Equal(t, TurnMessage{Role: "user", Content: "Et Boston?", CreatedAt: testPromptTime}, msgs[0])
+}
+
+// A turn sent before midnight UTC and finished after it keeps the date it was
+// sent with: the prompt is stored under the instant its request dated it.
+func TestLoadHistory_PromptStoredUnderItsSendTime(t *testing.T) {
+	db := newTestDB(t)
+	sentAt := time.Date(2026, 12, 26, 23, 59, 59, 0, time.UTC)
+	afterMidnight := time.Date(2026, 12, 27, 0, 0, 30, 0, time.UTC)
+	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "ok"}}}
+	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	clock := []time.Time{sentAt}
+	svc.(*service).now = func() time.Time {
+		if len(clock) == 0 {
+			return afterMidnight
+		}
+		now := clock[0]
+		clock = clock[1:]
+		return now
+	}
+	_, err := svc.Chat(context.Background(), ask("Et Boston?"))
+	require.NoError(t, err)
+
+	assert.Equal(t, "[2026-12-26] Et Boston?", llmMock.requests[0].Messages[1].Content)
+	prompt := db.finishedTurns()[0].Messages[0]
+	assert.Equal(t, sentAt, prompt.CreatedAt, "stored under its send time, not the finish time")
 }

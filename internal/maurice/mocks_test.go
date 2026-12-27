@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 	"github.com/sperano/puckdb/internal/llm"
@@ -272,4 +273,13 @@ func undated(t *testing.T, msgs []llm.Message) []llm.Message {
 		out[i].Content = m.Content[loc[1]:]
 	}
 	return out
+}
+
+// testPromptTime is the instant pinClock gives a service's clock.
+var testPromptTime = time.Date(2026, 12, 27, 5, 0, 0, 0, time.UTC)
+
+// pinClock stops svc's clock at testPromptTime, so the time a turn's prompt
+// is stored under is known.
+func pinClock(svc Service) {
+	svc.(*service).now = func() time.Time { return testPromptTime }
 }

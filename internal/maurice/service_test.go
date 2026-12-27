@@ -241,6 +241,7 @@ func TestChat_LoadHistoryError(t *testing.T) {
 	db.getMessagesErr = errors.New("redis lost")
 
 	svc := NewService(&mockLLMClient{}, newMockMCP(), db, testConfig)
+	pinClock(svc)
 	resp, err := svc.Chat(context.Background(), askIn(convID, "hi"))
 
 	require.Error(t, err)
@@ -250,7 +251,8 @@ func TestChat_LoadHistoryError(t *testing.T) {
 	require.Len(t, finished, 1)
 	assert.Equal(t, TurnFailed, finished[0].Status)
 	assert.Equal(t, ErrorClassInternal, finished[0].ErrorClass)
-	assert.Equal(t, []TurnMessage{{Role: "user", Content: "hi"}}, finished[0].Messages, "the prompt is kept")
+	assert.Equal(t, []TurnMessage{{Role: "user", Content: "hi", CreatedAt: testPromptTime}}, finished[0].Messages,
+		"the prompt is kept")
 }
 
 func TestChat_AllMCPDiscoveryFailsBeforeLLMCall(t *testing.T) {

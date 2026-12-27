@@ -303,13 +303,17 @@ func insertTurnMessages(ctx context.Context, q *sqlcdb.Queries, conv, turnID pgt
 	base := time.Now().UTC()
 	ids := make([]pgtype.UUID, len(msgs))
 	for i, m := range msgs {
+		createdAt := base.Add(time.Duration(i) * createdAtStep)
+		if !m.CreatedAt.IsZero() {
+			createdAt = m.CreatedAt.UTC()
+		}
 		params := sqlcdb.CreateMessageParams{
 			ConversationID: conv,
 			TurnID:         turnID,
 			MessageNumber:  int32(i),
 			Role:           sqlcdb.ChatRole(m.Role),
 			Content:        m.Content,
-			CreatedAt:      timestamptz(base.Add(time.Duration(i) * createdAtStep)),
+			CreatedAt:      timestamptz(createdAt),
 		}
 		row, err := q.CreateMessage(ctx, params)
 		if err != nil {

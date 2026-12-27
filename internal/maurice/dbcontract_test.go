@@ -44,6 +44,7 @@ func runDBContract(t *testing.T, open envFactory) {
 		{"ListConversationsNewestFirst", contractListConversationsNewestFirst},
 		{"FinishedTurnMovesConversationFirst", contractFinishedTurnMovesConversationFirst},
 		{"MessagesReturnedInTurnOrder", contractMessagesReturnedInTurnOrder},
+		{"MessageKeepsGivenCreatedAt", contractMessageKeepsGivenCreatedAt},
 		{"IdempotentReplay", contractIdempotentReplay},
 		{"RetriedFirstPromptKeepsOneConversation", contractRetriedFirstPromptKeepsOneConversation},
 		{"KeyReuseWithDifferentRequestIsRejected", contractKeyReuseWithDifferentRequestIsRejected},

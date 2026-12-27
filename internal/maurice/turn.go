@@ -143,7 +143,7 @@ func (s *service) runTurn(ctx context.Context, req ChatRequest, start *TurnStart
 // (recordToolStart); runTurn persists everything else the recorder captured.
 func (s *service) executeTurn(ctx context.Context, userID string, start *TurnStart, rec *turnRecorder) (*turnAnswer, error) {
 	convID := start.ConversationID
-	history, historyIDs, err := s.loadHistory(ctx, userID, convID, rec.prompt())
+	history, historyIDs, err := s.loadHistory(ctx, userID, convID, rec.promptMessage())
 	if err != nil {
 		return nil, classify(ErrorClassInternal, fmt.Errorf("load history: %w", err))
 	}

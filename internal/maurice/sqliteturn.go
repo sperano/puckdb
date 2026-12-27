@@ -280,7 +280,8 @@ func (s *sqliteDB) FinishTurn(ctx context.Context, record TurnRecord) ([]string,
 }
 
 // insertSQLiteMessages stamps every message of the turn with the same
-// created_at; GetMessages orders them by rowid within it.
+// created_at, now, except one carrying its own (the prompt's send time,
+// earlier); GetMessages orders them by rowid within it.
 func insertSQLiteMessages(ctx context.Context, tx *sql.Tx, convID string, record TurnRecord, now string) ([]string, error) {
 	ids := make([]string, len(record.Messages))
 	for i, m := range record.Messages {
@@ -296,11 +297,15 @@ func insertSQLiteMessages(ctx context.Context, tx *sql.Tx, convID string, record
 		if m.ToolCallID != "" {
 			toolCallID = &m.ToolCallID
 		}
+		createdAt := now
+		if !m.CreatedAt.IsZero() {
+			createdAt = m.CreatedAt.UTC().Format(sqliteTimeLayout)
+		}
 		ids[i] = uuid.NewString()
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO messages (id, conversation_id, turn_id, message_number, role, content, tool_calls, tool_call_id, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			ids[i], convID, record.TurnID, i, m.Role, m.Content, toolCalls, toolCallID, now,
+			ids[i], convID, record.TurnID, i, m.Role, m.Content, toolCalls, toolCallID, createdAt,
 		); err != nil {
 			return nil, fmt.Errorf("insert message %d: %w", i, err)
 		}

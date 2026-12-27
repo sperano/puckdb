@@ -26,9 +26,9 @@ const historyDateLayout = "2006-01-02"
 // sent ("[2026-12-01] ..."), so the model sees how old an earlier turn, and
 // the tool results answering it, are. The date comes from the stored
 // created_at alone, so a replayed message reads the same in every later
-// request and the prompt cache's prefix holds; the current prompt gets
-// today's date, the one it will be stored under (save a turn finishing after
-// midnight UTC, which costs one cache miss). The prefix is never stored: the
+// request and the prompt cache's prefix holds; the current prompt gets its
+// send time's date, the time it is stored under (TurnMessage.CreatedAt), even
+// when the turn finishes after midnight UTC. The prefix is never stored: the
 // reporting API's retained call inputs show the stored content without it.
 func datedUserContent(content string, sentAt time.Time) string {
 	return "[" + sentAt.UTC().Format(historyDateLayout) + "] " + content

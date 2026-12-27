@@ -7,6 +7,7 @@ package maurice
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/sperano/puckdb/internal/llm"
@@ -248,4 +249,28 @@ func contractGetTurnIsOwnerScoped(t *testing.T, env contractEnv) {
 	require.NoError(t, env.db.DeleteConversation(ctx, user, start.ConversationID))
 	_, err := env.db.GetTurn(ctx, user, start.TurnID, contractStaleAfter)
 	require.ErrorIs(t, err, ErrTurnNotFound, "deleted conversation")
+}
+
+// A message given a CreatedAt (the prompt's send time) is stored under it;
+// the others get the commit time, so they still read back after it.
+func contractMessageKeepsGivenCreatedAt(t *testing.T, env contractEnv) {
+	ctx := context.Background()
+	user := env.newUser(t)
+	start := beginTurn(t, env.db, user, "", "classement")
+	sentAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	_, err := env.db.FinishTurn(ctx, TurnRecord{
+		TurnID: start.TurnID, ConversationID: start.ConversationID, Status: TurnSucceeded,
+		Messages: []TurnMessage{
+			{Role: "user", Content: "classement", CreatedAt: sentAt},
+			{Role: "assistant", Content: "table"},
+		},
+	})
+	require.NoError(t, err)
+
+	msgs, err := env.db.GetMessages(ctx, user, start.ConversationID)
+	require.NoError(t, err)
+	require.Len(t, msgs, 2)
+	assert.True(t, sentAt.Equal(msgs[0].CreatedAt), "prompt stored at %s, want %s", msgs[0].CreatedAt, sentAt)
+	assert.True(t, msgs[1].CreatedAt.After(sentAt), "answer stored at the commit time")
+	assert.Equal(t, []string{"classement", "table"}, []string{msgs[0].Content, msgs[1].Content})
 }

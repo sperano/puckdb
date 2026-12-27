@@ -46,12 +46,13 @@ func newTurnRecorder(client llm.Client, provider, model, prompt string, now func
 		provider: provider,
 		model:    model,
 		now:      now,
-		messages: []TurnMessage{{Role: "user", Content: prompt}},
+		messages: []TurnMessage{{Role: "user", Content: prompt, CreatedAt: now()}},
 		nextKind: CallChatRound,
 	}
 }
 
-func (r *turnRecorder) prompt() string { return r.messages[0].Content }
+// promptMessage is the turn's prompt, stamped with the time it was sent.
+func (r *turnRecorder) promptMessage() TurnMessage { return r.messages[0] }
 
 // setHistory takes the IDs aligned with the request messages loadHistory
 // built; the last entry is the unsaved prompt.
