@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sperano/puckdb/internal/llm"
 	"github.com/stretchr/testify/assert"
@@ -73,7 +74,7 @@ func TestLoadHistory_CapInsideToolResultsStartsAtNextTurn(t *testing.T) {
 	_, err := svc.Chat(context.Background(), askIn(convID, "q2"))
 	require.NoError(t, err)
 
-	sent := llmMock.requests[0].Messages
+	sent := undated(t, llmMock.requests[0].Messages)
 	require.Len(t, sent, 4)
 	assert.Equal(t, "system", sent[0].Role)
 	assert.Equal(t, []llm.Message{
@@ -118,4 +119,63 @@ func TestCapHistory_StartsOnUserAtEveryCap(t *testing.T) {
 		assert.Equal(t, "user", got[0].Role, "maxHistory=%d", maxHistory)
 		assert.Same(t, prompt, got[len(got)-1], "maxHistory=%d", maxHistory)
 	}
+}
+
+// datedHistoryDB serves the stored messages with fixed created_at times, in
+// order, so a test controls the dates the history is replayed under.
+type datedHistoryDB struct {
+	DB
+	createdAt []time.Time
+}
+
+func (d *datedHistoryDB) GetMessages(ctx context.Context, userID, convID string) ([]*Message, error) {
+	msgs, err := d.DB.GetMessages(ctx, userID, convID)
+	for i, m := range msgs {
+		m.CreatedAt = d.createdAt[i]
+	}
+	return msgs, err
+}
+
+// Every user message of a request carries the UTC date it was sent: the
+// stored ones their created_at's, the current prompt today's. Assistant
+// messages are left as stored.
+func TestLoadHistory_DatesUserMessages(t *testing.T) {
+	db := newTestDB(t)
+	convID := seedConversation(t, db,
+		TurnMessage{Role: "user", Content: "classement"},
+		TurnMessage{Role: "assistant", Content: "table"},
+	)
+	// 2026-12-01 03:30 UTC is still November 30 in Montréal: the UTC date counts.
+	montreal, err := time.LoadLocation("America/Toronto")
+	require.NoError(t, err)
+	dated := &datedHistoryDB{DB: db, createdAt: []time.Time{
+		time.Date(2026, 11, 30, 22, 30, 0, 0, montreal),
+		time.Date(2026, 11, 30, 22, 31, 0, 0, montreal),
+	}}
+
+	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "ok"}}}
+	svc := NewService(llmMock, newMockMCP(), dated, testConfig)
+	svc.(*service).now = func() time.Time { return time.Date(2026, 12, 27, 5, 0, 0, 0, time.UTC) }
+	_, err = svc.Chat(context.Background(), askIn(convID, "Et Boston?"))
+	require.NoError(t, err)
+
+	assert.Equal(t, []llm.Message{
+		{Role: "user", Content: "[2026-12-01] classement"},
+		{Role: "assistant", Content: "table"},
+		{Role: "user", Content: "[2026-12-27] Et Boston?", Cacheable: true},
+	}, llmMock.requests[0].Messages[1:])
+}
+
+// The prefix is never stored: the turn's prompt is committed as typed, so a
+// replay dates it once.
+func TestLoadHistory_StoresPromptWithoutDate(t *testing.T) {
+	db := newTestDB(t)
+	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "ok"}}}
+	svc := NewService(llmMock, newMockMCP(), db, testConfig)
+	_, err := svc.Chat(context.Background(), ask("Et Boston?"))
+	require.NoError(t, err)
+
+	msgs := db.finishedTurns()[0].Messages
+	require.NotEmpty(t, msgs)
+	assert.Equal(t, TurnMessage{Role: "user", Content: "Et Boston?"}, msgs[0])
 }

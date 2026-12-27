@@ -3,6 +3,8 @@ package maurice
 import (
 	"context"
 	"encoding/json"
+	"regexp"
+	"slices"
 	"sync"
 	"testing"
 
@@ -250,4 +252,24 @@ func toolCallResponse(toolName, callID string) *llm.Response {
 			Function: llm.ToolCallFunction{Name: toolName, Arguments: "{}"},
 		}},
 	}
+}
+
+// datePrefix matches the date datedUserContent puts before a user message.
+var datePrefix = regexp.MustCompile(`^\[\d{4}-\d{2}-\d{2}\] `)
+
+// undated returns a copy of msgs with each user message's date prefix
+// removed, failing t when one lacks it, for tests about anything but the
+// date (which follows the real clock there).
+func undated(t *testing.T, msgs []llm.Message) []llm.Message {
+	t.Helper()
+	out := slices.Clone(msgs)
+	for i, m := range out {
+		if m.Role != "user" {
+			continue
+		}
+		loc := datePrefix.FindStringIndex(m.Content)
+		require.NotNil(t, loc, "user message %d has no date prefix: %q", i, m.Content)
+		out[i].Content = m.Content[loc[1]:]
+	}
+	return out
 }

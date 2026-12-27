@@ -296,7 +296,7 @@ func (s *service) loadHistory(ctx context.Context, userID, convID, currentUserMe
 	// Append the current user turn (not yet persisted) as the newest message
 	// so it participates in history capping exactly as a persisted message
 	// would.
-	msgs = append(msgs, &Message{Role: "user", Content: currentUserMessage})
+	msgs = append(msgs, &Message{Role: "user", Content: currentUserMessage, CreatedAt: s.now()})
 
 	msgs = capHistory(msgs, s.maxHistory)
 
@@ -310,9 +310,13 @@ func (s *service) loadHistory(ctx context.Context, userID, convID, currentUserMe
 	messages = append(messages, llm.Message{Role: "system", Content: SystemPrompt(teams)})
 	ids = append(ids, "")
 	for _, m := range msgs {
+		content := m.Content
+		if m.Role == "user" {
+			content = datedUserContent(content, m.CreatedAt)
+		}
 		messages = append(messages, llm.Message{
 			Role:       m.Role,
-			Content:    m.Content,
+			Content:    content,
 			ToolCallID: m.ToolCallID,
 			ToolCalls:  m.ToolCalls,
 		})
