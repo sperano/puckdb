@@ -89,22 +89,34 @@ func TestChat_SummaryWithoutTitleKeepsFallback(t *testing.T) {
 	}
 }
 
-// The summary request leaves room for thinking and runs at the final-answer
-// effort, so an adaptive-thinking model still writes the title.
+// The summary request leaves room for thinking and runs at the configured
+// final-answer effort (none when it is empty), not the tool loop's.
 func TestChat_SummaryRequestBudget(t *testing.T) {
-	db := newTestDB(t)
-	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "answer"}, {Content: "Goal Leaders"}}}
-	cfg := testConfig
-	cfg.FinalAnswerEffort = llm.EffortLow
-	svc := NewService(llmMock, newMockMCP(), db, cfg)
-	_, err := svc.Chat(context.Background(), ask("who leads in goals?"))
-	require.NoError(t, err)
-	require.NoError(t, svc.Close())
+	for _, tc := range []struct {
+		name        string
+		finalEffort string
+	}{
+		{"high final-answer effort", llm.EffortHigh},
+		{"no final-answer effort", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newTestDB(t)
+			llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "answer"}, {Content: "Goal Leaders"}}}
+			cfg := testConfig
+			cfg.Effort = llm.EffortMedium
+			cfg.FinalAnswerEffort = tc.finalEffort
+			svc := NewService(llmMock, newMockMCP(), db, cfg)
+			_, err := svc.Chat(context.Background(), ask("who leads in goals?"))
+			require.NoError(t, err)
+			require.NoError(t, svc.Close())
 
-	require.Len(t, llmMock.requests, 2)
-	title := llmMock.requests[1]
-	assert.Equal(t, wantTitleBudget, title.MaxTokens)
-	assert.Equal(t, llm.EffortLow, title.Effort)
+			require.Len(t, llmMock.requests, 2)
+			assert.Equal(t, llm.EffortMedium, llmMock.requests[0].Effort, "the tool loop round")
+			title := llmMock.requests[1]
+			assert.Equal(t, wantTitleBudget, title.MaxTokens)
+			assert.Equal(t, tc.finalEffort, title.Effort)
+		})
+	}
 }
 
 // Only a new conversation gets a start title: a prompt to an existing one
