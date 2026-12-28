@@ -43,8 +43,9 @@ type ResolverRoot interface {
 }
 
 type DirectiveRoot struct {
-	Admin            func(ctx context.Context, obj any, next graphql.Resolver) (res any, err error)
-	MauriceReporting func(ctx context.Context, obj any, next graphql.Resolver) (res any, err error)
+	Admin               func(ctx context.Context, obj any, next graphql.Resolver) (res any, err error)
+	MauriceMembersAdmin func(ctx context.Context, obj any, next graphql.Resolver) (res any, err error)
+	MauriceReporting    func(ctx context.Context, obj any, next graphql.Resolver) (res any, err error)
 }
 
 type ComplexityRoot struct {
@@ -785,8 +786,46 @@ type ComplexityRoot struct {
 		StoppedAt func(childComplexity int) int
 	}
 
+	MauriceInviteResult struct {
+		Email      func(childComplexity int) int
+		Error      func(childComplexity int) int
+		SendCount  func(childComplexity int) int
+		SentAt     func(childComplexity int) int
+		SkipReason func(childComplexity int) int
+		Status     func(childComplexity int) int
+	}
+
 	MauriceMe struct {
 		FirstName func(childComplexity int) int
+	}
+
+	MauriceMember struct {
+		CreatedAt               func(childComplexity int) int
+		Email                   func(childComplexity int) int
+		Invitation              func(childComplexity int) int
+		Invite                  func(childComplexity int) int
+		LoggedInSinceLastInvite func(childComplexity int) int
+		Login                   func(childComplexity int) int
+		Name                    func(childComplexity int) int
+		UpdatedAt               func(childComplexity int) int
+		YahooEmail              func(childComplexity int) int
+	}
+
+	MauriceMemberInvitation struct {
+		FirstSentAt func(childComplexity int) int
+		LastSentAt  func(childComplexity int) int
+		SendCount   func(childComplexity int) int
+	}
+
+	MauriceMemberLogin struct {
+		FirstLoginAt   func(childComplexity int) int
+		LastActivityAt func(childComplexity int) int
+	}
+
+	MauriceMembers struct {
+		Instance      func(childComplexity int) int
+		Members       func(childComplexity int) int
+		UnlistedUsers func(childComplexity int) int
 	}
 
 	MauriceMessage struct {
@@ -1081,6 +1120,16 @@ type ComplexityRoot struct {
 		TurnID         func(childComplexity int) int
 	}
 
+	MauriceUnlistedUser struct {
+		AuthProvider   func(childComplexity int) int
+		DisplayName    func(childComplexity int) int
+		Email          func(childComplexity int) int
+		FirstSeenAt    func(childComplexity int) int
+		ID             func(childComplexity int) int
+		LastActivityAt func(childComplexity int) int
+		Username       func(childComplexity int) int
+	}
+
 	Mutation struct {
 		ApplyMauriceDraftPick        func(childComplexity int, input model.MauriceDraftManualPickInput) int
 		CancelExtractBoxscorePlayers func(childComplexity int) int
@@ -1102,8 +1151,10 @@ type ComplexityRoot struct {
 		ClearDatabase                func(childComplexity int) int
 		CreateDatabase               func(childComplexity int) int
 		CreateDraftOverride          func(childComplexity int, input model.DraftOverrideCreateInput) int
+		CreateMauriceMember          func(childComplexity int, input model.CreateMauriceMemberInput) int
 		CreateSimExperimentBatch     func(childComplexity int, input model.CreateSimExperimentBatchInput) int
 		CreateSimPool                func(childComplexity int, input model.CreateSimPoolInput) int
+		DeleteMauriceMember          func(childComplexity int, instance string, email string) int
 		DropDatabase                 func(childComplexity int) int
 		ExtractBoxscorePlayers       func(childComplexity int, input *model.SeasonsInput) int
 		FetchAssets                  func(childComplexity int, input *model.FetchAssetsInput) int
@@ -1131,10 +1182,12 @@ type ComplexityRoot struct {
 		ResetTeamOffer               func(childComplexity int, instance string, username string) int
 		ResolveMauriceDraftConflict  func(childComplexity int, input model.MauriceDraftResolveInput) int
 		ResumeSimExperimentBatch     func(childComplexity int, id int) int
+		SendMauriceInvites           func(childComplexity int, instance string, emails []string, resend *bool) int
 		SetMauriceDraftShortlist     func(childComplexity int, input model.MauriceDraftShortlistInput) int
 		StartMauriceDraftWatch       func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		StopMauriceDraftWatch        func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		UndoMauriceDraftPick         func(childComplexity int, input model.MauriceDraftSlotInput) int
+		UpdateMauriceMember          func(childComplexity int, instance string, email string, input model.UpdateMauriceMemberInput) int
 	}
 
 	Player struct {
@@ -1257,6 +1310,7 @@ type ComplexityRoot struct {
 		MauriceDraftBoard              func(childComplexity int, input model.MauriceDraftBoardInput) int
 		MauriceDraftEvents             func(childComplexity int, league string, season *int, afterStateVersion int64, limit *int) int
 		MauriceMe                      func(childComplexity int) int
+		MauriceMembers                 func(childComplexity int, instance string) int
 		MauriceModel                   func(childComplexity int) int
 		MauriceReportingCallInput      func(childComplexity int, conversation model.MauriceReportingConversationRef, callID string, limit *int, cursor *string) int
 		MauriceReportingConversation   func(childComplexity int, instance string, id string, includeDeleted *bool) int
@@ -1852,6 +1906,10 @@ type MutationResolver interface {
 	UndoMauriceDraftPick(ctx context.Context, input model.MauriceDraftSlotInput) (*model.MauriceDraftSyncStatus, error)
 	ResolveMauriceDraftConflict(ctx context.Context, input model.MauriceDraftResolveInput) (*model.MauriceDraftSyncStatus, error)
 	SetMauriceDraftShortlist(ctx context.Context, input model.MauriceDraftShortlistInput) (*model.MauriceDraftSyncStatus, error)
+	CreateMauriceMember(ctx context.Context, input model.CreateMauriceMemberInput) (*model.MauriceMember, error)
+	UpdateMauriceMember(ctx context.Context, instance string, email string, input model.UpdateMauriceMemberInput) (*model.MauriceMember, error)
+	DeleteMauriceMember(ctx context.Context, instance string, email string) (bool, error)
+	SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool) ([]*model.MauriceInviteResult, error)
 	MauriceSetTeams(ctx context.Context, teams []*model.TeamRef) (*model.MauriceTeamChoices, error)
 	MauriceDismissTeamOffer(ctx context.Context) (bool, error)
 	ResetTeamOffer(ctx context.Context, instance string, username string) (bool, error)
@@ -1924,6 +1982,7 @@ type QueryResolver interface {
 	MauriceDraftEvents(ctx context.Context, league string, season *int, afterStateVersion int64, limit *int) ([]*model.MauriceDraftSessionEvent, error)
 	GameStory(ctx context.Context, gameID int64) (*winprob.Story, error)
 	MauriceMe(ctx context.Context) (*model.MauriceMe, error)
+	MauriceMembers(ctx context.Context, instance string) (*model.MauriceMembers, error)
 	MauriceModel(ctx context.Context) (*model.MauriceModel, error)
 	MauriceReportingInstances(ctx context.Context, limit *int, cursor *string) (*model.MauriceReportingInstancePage, error)
 	MauriceReportingUsers(ctx context.Context, instance string, limit *int, cursor *string) (*model.MauriceReportingUserPage, error)
@@ -5365,12 +5424,155 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MauriceDraftWatchStatus.StoppedAt(childComplexity), true
 
+	case "MauriceInviteResult.email":
+		if e.ComplexityRoot.MauriceInviteResult.Email == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteResult.Email(childComplexity), true
+	case "MauriceInviteResult.error":
+		if e.ComplexityRoot.MauriceInviteResult.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteResult.Error(childComplexity), true
+	case "MauriceInviteResult.sendCount":
+		if e.ComplexityRoot.MauriceInviteResult.SendCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteResult.SendCount(childComplexity), true
+	case "MauriceInviteResult.sentAt":
+		if e.ComplexityRoot.MauriceInviteResult.SentAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteResult.SentAt(childComplexity), true
+	case "MauriceInviteResult.skipReason":
+		if e.ComplexityRoot.MauriceInviteResult.SkipReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteResult.SkipReason(childComplexity), true
+	case "MauriceInviteResult.status":
+		if e.ComplexityRoot.MauriceInviteResult.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteResult.Status(childComplexity), true
+
 	case "MauriceMe.firstName":
 		if e.ComplexityRoot.MauriceMe.FirstName == nil {
 			break
 		}
 
 		return e.ComplexityRoot.MauriceMe.FirstName(childComplexity), true
+
+	case "MauriceMember.createdAt":
+		if e.ComplexityRoot.MauriceMember.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.CreatedAt(childComplexity), true
+	case "MauriceMember.email":
+		if e.ComplexityRoot.MauriceMember.Email == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Email(childComplexity), true
+	case "MauriceMember.invitation":
+		if e.ComplexityRoot.MauriceMember.Invitation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Invitation(childComplexity), true
+	case "MauriceMember.invite":
+		if e.ComplexityRoot.MauriceMember.Invite == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Invite(childComplexity), true
+	case "MauriceMember.loggedInSinceLastInvite":
+		if e.ComplexityRoot.MauriceMember.LoggedInSinceLastInvite == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.LoggedInSinceLastInvite(childComplexity), true
+	case "MauriceMember.login":
+		if e.ComplexityRoot.MauriceMember.Login == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Login(childComplexity), true
+	case "MauriceMember.name":
+		if e.ComplexityRoot.MauriceMember.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Name(childComplexity), true
+	case "MauriceMember.updatedAt":
+		if e.ComplexityRoot.MauriceMember.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.UpdatedAt(childComplexity), true
+	case "MauriceMember.yahooEmail":
+		if e.ComplexityRoot.MauriceMember.YahooEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.YahooEmail(childComplexity), true
+
+	case "MauriceMemberInvitation.firstSentAt":
+		if e.ComplexityRoot.MauriceMemberInvitation.FirstSentAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMemberInvitation.FirstSentAt(childComplexity), true
+	case "MauriceMemberInvitation.lastSentAt":
+		if e.ComplexityRoot.MauriceMemberInvitation.LastSentAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMemberInvitation.LastSentAt(childComplexity), true
+	case "MauriceMemberInvitation.sendCount":
+		if e.ComplexityRoot.MauriceMemberInvitation.SendCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMemberInvitation.SendCount(childComplexity), true
+
+	case "MauriceMemberLogin.firstLoginAt":
+		if e.ComplexityRoot.MauriceMemberLogin.FirstLoginAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMemberLogin.FirstLoginAt(childComplexity), true
+	case "MauriceMemberLogin.lastActivityAt":
+		if e.ComplexityRoot.MauriceMemberLogin.LastActivityAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMemberLogin.LastActivityAt(childComplexity), true
+
+	case "MauriceMembers.instance":
+		if e.ComplexityRoot.MauriceMembers.Instance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMembers.Instance(childComplexity), true
+	case "MauriceMembers.members":
+		if e.ComplexityRoot.MauriceMembers.Members == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMembers.Members(childComplexity), true
+	case "MauriceMembers.unlistedUsers":
+		if e.ComplexityRoot.MauriceMembers.UnlistedUsers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMembers.UnlistedUsers(childComplexity), true
 
 	case "MauriceMessage.content":
 		if e.ComplexityRoot.MauriceMessage.Content == nil {
@@ -6546,6 +6748,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MauriceTurnStart.TurnID(childComplexity), true
 
+	case "MauriceUnlistedUser.authProvider":
+		if e.ComplexityRoot.MauriceUnlistedUser.AuthProvider == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.AuthProvider(childComplexity), true
+	case "MauriceUnlistedUser.displayName":
+		if e.ComplexityRoot.MauriceUnlistedUser.DisplayName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.DisplayName(childComplexity), true
+	case "MauriceUnlistedUser.email":
+		if e.ComplexityRoot.MauriceUnlistedUser.Email == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.Email(childComplexity), true
+	case "MauriceUnlistedUser.firstSeenAt":
+		if e.ComplexityRoot.MauriceUnlistedUser.FirstSeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.FirstSeenAt(childComplexity), true
+	case "MauriceUnlistedUser.id":
+		if e.ComplexityRoot.MauriceUnlistedUser.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.ID(childComplexity), true
+	case "MauriceUnlistedUser.lastActivityAt":
+		if e.ComplexityRoot.MauriceUnlistedUser.LastActivityAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.LastActivityAt(childComplexity), true
+	case "MauriceUnlistedUser.username":
+		if e.ComplexityRoot.MauriceUnlistedUser.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceUnlistedUser.Username(childComplexity), true
+
 	case "Mutation.applyMauriceDraftPick":
 		if e.ComplexityRoot.Mutation.ApplyMauriceDraftPick == nil {
 			break
@@ -6686,6 +6931,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateDraftOverride(childComplexity, args["input"].(model.DraftOverrideCreateInput)), true
+	case "Mutation.createMauriceMember":
+		if e.ComplexityRoot.Mutation.CreateMauriceMember == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createMauriceMember_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateMauriceMember(childComplexity, args["input"].(model.CreateMauriceMemberInput)), true
 	case "Mutation.createSimExperimentBatch":
 		if e.ComplexityRoot.Mutation.CreateSimExperimentBatch == nil {
 			break
@@ -6708,6 +6964,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateSimPool(childComplexity, args["input"].(model.CreateSimPoolInput)), true
+	case "Mutation.deleteMauriceMember":
+		if e.ComplexityRoot.Mutation.DeleteMauriceMember == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteMauriceMember_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteMauriceMember(childComplexity, args["instance"].(string), args["email"].(string)), true
 	case "Mutation.dropDatabase":
 		if e.ComplexityRoot.Mutation.DropDatabase == nil {
 			break
@@ -6980,6 +7247,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ResumeSimExperimentBatch(childComplexity, args["id"].(int)), true
+	case "Mutation.sendMauriceInvites":
+		if e.ComplexityRoot.Mutation.SendMauriceInvites == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_sendMauriceInvites_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SendMauriceInvites(childComplexity, args["instance"].(string), args["emails"].([]string), args["resend"].(*bool)), true
 	case "Mutation.setMauriceDraftShortlist":
 		if e.ComplexityRoot.Mutation.SetMauriceDraftShortlist == nil {
 			break
@@ -7024,6 +7302,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UndoMauriceDraftPick(childComplexity, args["input"].(model.MauriceDraftSlotInput)), true
+	case "Mutation.updateMauriceMember":
+		if e.ComplexityRoot.Mutation.UpdateMauriceMember == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateMauriceMember_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateMauriceMember(childComplexity, args["instance"].(string), args["email"].(string), args["input"].(model.UpdateMauriceMemberInput)), true
 
 	case "Player.birthCity":
 		if e.ComplexityRoot.Player.BirthCity == nil {
@@ -7723,6 +8012,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MauriceMe(childComplexity), true
+	case "Query.mauriceMembers":
+		if e.ComplexityRoot.Query.MauriceMembers == nil {
+			break
+		}
+
+		args, err := ec.field_Query_mauriceMembers_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MauriceMembers(childComplexity, args["instance"].(string)), true
 	case "Query.mauriceModel":
 		if e.ComplexityRoot.Query.MauriceModel == nil {
 			break
@@ -10365,6 +10665,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("CreateMauriceMemberInput", ec.unmarshalInputCreateMauriceMemberInput),
 			graphql.NewInputUnmarshaler("CreateSimAgentInput", ec.unmarshalInputCreateSimAgentInput),
 			graphql.NewInputUnmarshaler("CreateSimExperimentBatchInput", ec.unmarshalInputCreateSimExperimentBatchInput),
 			graphql.NewInputUnmarshaler("CreateSimPoolInput", ec.unmarshalInputCreateSimPoolInput),
@@ -10393,6 +10694,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SimExperimentVariantInput", ec.unmarshalInputSimExperimentVariantInput),
 			graphql.NewInputUnmarshaler("SimRosterPositionInput", ec.unmarshalInputSimRosterPositionInput),
 			graphql.NewInputUnmarshaler("TeamRef", ec.unmarshalInputTeamRef),
+			graphql.NewInputUnmarshaler("UpdateMauriceMemberInput", ec.unmarshalInputUpdateMauriceMemberInput),
 		)
 	}
 	first := true
@@ -11736,6 +12038,147 @@ type MauriceMe {
 
 extend type Query {
 	mauriceMe: MauriceMe!
+}
+`, BuiltIn: false},
+	{Name: "../maurice_members.graphqls", Input: `# Maurice members admin — manage any instance's members (app_members),
+# send their invitations and track their logins (internal/memberadmin), for
+# maurice-web's /admin on the full instance. Topic page: wiki
+# puckdb/yahoo-account-links.md > "Members file".
+#
+# Every field carries @admin and @mauriceMembersAdmin. @mauriceMembersAdmin
+# also requires --maurice-members-admin-enabled, an Authentik instance and
+# the --admin-group group in X-authentik-groups with an X-authentik-uid
+# identity; the X-Admin-Token that @admin accepts never authorizes it. No
+# member instance (cloudflare provider) serves these fields.
+#
+# Error codes (extensions.code): INVALID_ARGUMENT (an empty instance, or
+# send arguments refused), INVALID_EMAIL (a login or Yahoo email that is not
+# a bare address), MEMBER_EXISTS, MEMBER_NOT_FOUND, SMTP_NOT_CONFIGURED (the
+# api has no usable --smtp-* settings), INVITE_URL_NOT_CONFIGURED (no
+# --invite-urls entry for the instance).
+
+directive @mauriceMembersAdmin on FIELD_DEFINITION
+
+"""A member's invitation record (app_member_invites)."""
+type MauriceMemberInvitation {
+	firstSentAt: Time!
+	lastSentAt: Time!
+	sendCount: Int!
+}
+
+"""Login tracking of a login email: every user of the instance with that email (compared case-insensitively)."""
+type MauriceMemberLogin {
+	"""The earliest first_seen_at of those users; null when the email never logged in."""
+	firstLoginAt: Time
+	"""The latest session activity of those users; null without sessions."""
+	lastActivityAt: Time
+}
+
+"""One member of an instance."""
+type MauriceMember {
+	"""Login email, lower-cased."""
+	email: String!
+	"""First name used as display name and greeting; null: the login provider's."""
+	name: String
+	"""Yahoo account email whose managed teams are the member's; null: the login email only."""
+	yahooEmail: String
+	"""Whether an invitation is wanted (sendMauriceInvites sends only to such members)."""
+	invite: Boolean!
+	createdAt: Time!
+	updatedAt: Time!
+	"""Null: never sent."""
+	invitation: MauriceMemberInvitation
+	login: MauriceMemberLogin!
+	"""Whether the member was seen (first login or session activity) after the last invitation; null when never invited."""
+	loggedInSinceLastInvite: Boolean
+}
+
+"""A user of the instance whose login email has no member row (or who has no email)."""
+type MauriceUnlistedUser {
+	id: String!
+	"""authentik or cloudflare."""
+	authProvider: String!
+	username: String!
+	displayName: String
+	email: String
+	firstSeenAt: Time!
+	"""Null without sessions."""
+	lastActivityAt: Time
+}
+
+type MauriceMembers {
+	instance: String!
+	"""By email."""
+	members: [MauriceMember!]!
+	"""By first login, then ID."""
+	unlistedUsers: [MauriceUnlistedUser!]!
+}
+
+input CreateMauriceMemberInput {
+	instance: String!
+	"""A bare address; surrounding spaces ignored, stored lower-cased."""
+	email: String!
+	"""Trimmed; empty or omitted: none."""
+	name: String
+	"""A bare address; empty or omitted: none."""
+	yahooEmail: String
+	invite: Boolean = false
+}
+
+"""An edit of a member: an omitted field stays; null or empty clears name and yahooEmail."""
+input UpdateMauriceMemberInput {
+	name: String @goField(omittable: true)
+	yahooEmail: String @goField(omittable: true)
+	"""Omitted or null: unchanged."""
+	invite: Boolean
+}
+
+enum MauriceInviteStatus {
+	"""Sent (again, with resend) and recorded."""
+	SENT
+	"""Nothing sent; skipReason says why."""
+	SKIPPED
+	"""The email could not be sent; nothing recorded, so the next call tries it again."""
+	FAILED
+}
+
+enum MauriceInviteSkipReason {
+	"""Sent before, and resend was not asked for."""
+	ALREADY_SENT
+	"""The instance has no member with that email."""
+	NOT_A_MEMBER
+	"""The member is not marked invite."""
+	NOT_MARKED_INVITE
+}
+
+type MauriceInviteResult {
+	"""Lower-cased."""
+	email: String!
+	status: MauriceInviteStatus!
+	"""Set only when SKIPPED."""
+	skipReason: MauriceInviteSkipReason
+	"""The send error, set only when FAILED."""
+	error: String
+	"""The last invitation's time; null when none was ever sent."""
+	sentAt: Time
+	"""Invitations sent to the member so far (0 when none)."""
+	sendCount: Int!
+}
+
+extend type Query {
+	"""Admin: instance's members with their invitation and login tracking, and its users without a member row."""
+	mauriceMembers(instance: String!): MauriceMembers! @admin @mauriceMembersAdmin
+}
+
+extend type Mutation {
+	"""Admin: adds a member, validated like the members file; MEMBER_EXISTS when the instance has the email, INVALID_EMAIL for a malformed email."""
+	createMauriceMember(input: CreateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
+	"""Admin: edits instance's member email (case-insensitive); MEMBER_NOT_FOUND when there is none, INVALID_EMAIL for a malformed yahooEmail. The login email cannot change: delete and create."""
+	updateMauriceMember(instance: String!, email: String!, input: UpdateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
+	"""Admin: deletes a member row (its users, sessions, conversations and invitation record stay); MEMBER_NOT_FOUND when there is none. Returns true."""
+	deleteMauriceMember(instance: String!, email: String!): Boolean! @admin @mauriceMembersAdmin
+	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A refused email is FAILED and the others are still tried. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
+	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
 }
 `, BuiltIn: false},
 	{Name: "../maurice_model.graphqls", Input: `"""The LLM the Maurice service is configured with."""
@@ -14990,12 +15433,88 @@ func (ec *executionContext) childFields_MauriceDraftWatchStatus(ctx context.Cont
 	return nil, fmt.Errorf("no field named %q was found under type MauriceDraftWatchStatus", field.Name)
 }
 
+func (ec *executionContext) childFields_MauriceInviteResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "email":
+		return ec.fieldContext_MauriceInviteResult_email(ctx, field)
+	case "status":
+		return ec.fieldContext_MauriceInviteResult_status(ctx, field)
+	case "skipReason":
+		return ec.fieldContext_MauriceInviteResult_skipReason(ctx, field)
+	case "error":
+		return ec.fieldContext_MauriceInviteResult_error(ctx, field)
+	case "sentAt":
+		return ec.fieldContext_MauriceInviteResult_sentAt(ctx, field)
+	case "sendCount":
+		return ec.fieldContext_MauriceInviteResult_sendCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceInviteResult", field.Name)
+}
+
 func (ec *executionContext) childFields_MauriceMe(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "firstName":
 		return ec.fieldContext_MauriceMe_firstName(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MauriceMe", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceMember(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "email":
+		return ec.fieldContext_MauriceMember_email(ctx, field)
+	case "name":
+		return ec.fieldContext_MauriceMember_name(ctx, field)
+	case "yahooEmail":
+		return ec.fieldContext_MauriceMember_yahooEmail(ctx, field)
+	case "invite":
+		return ec.fieldContext_MauriceMember_invite(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_MauriceMember_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_MauriceMember_updatedAt(ctx, field)
+	case "invitation":
+		return ec.fieldContext_MauriceMember_invitation(ctx, field)
+	case "login":
+		return ec.fieldContext_MauriceMember_login(ctx, field)
+	case "loggedInSinceLastInvite":
+		return ec.fieldContext_MauriceMember_loggedInSinceLastInvite(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceMember", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceMemberInvitation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "firstSentAt":
+		return ec.fieldContext_MauriceMemberInvitation_firstSentAt(ctx, field)
+	case "lastSentAt":
+		return ec.fieldContext_MauriceMemberInvitation_lastSentAt(ctx, field)
+	case "sendCount":
+		return ec.fieldContext_MauriceMemberInvitation_sendCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceMemberInvitation", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceMemberLogin(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "firstLoginAt":
+		return ec.fieldContext_MauriceMemberLogin_firstLoginAt(ctx, field)
+	case "lastActivityAt":
+		return ec.fieldContext_MauriceMemberLogin_lastActivityAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceMemberLogin", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceMembers(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "instance":
+		return ec.fieldContext_MauriceMembers_instance(ctx, field)
+	case "members":
+		return ec.fieldContext_MauriceMembers_members(ctx, field)
+	case "unlistedUsers":
+		return ec.fieldContext_MauriceMembers_unlistedUsers(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceMembers", field.Name)
 }
 
 func (ec *executionContext) childFields_MauriceMessage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -15580,6 +16099,26 @@ func (ec *executionContext) childFields_MauriceTurnStart(ctx context.Context, fi
 		return ec.fieldContext_MauriceTurnStart_conversationId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MauriceTurnStart", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceUnlistedUser(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_MauriceUnlistedUser_id(ctx, field)
+	case "authProvider":
+		return ec.fieldContext_MauriceUnlistedUser_authProvider(ctx, field)
+	case "username":
+		return ec.fieldContext_MauriceUnlistedUser_username(ctx, field)
+	case "displayName":
+		return ec.fieldContext_MauriceUnlistedUser_displayName(ctx, field)
+	case "email":
+		return ec.fieldContext_MauriceUnlistedUser_email(ctx, field)
+	case "firstSeenAt":
+		return ec.fieldContext_MauriceUnlistedUser_firstSeenAt(ctx, field)
+	case "lastActivityAt":
+		return ec.fieldContext_MauriceUnlistedUser_lastActivityAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceUnlistedUser", field.Name)
 }
 
 func (ec *executionContext) childFields_Player(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -16894,6 +17433,20 @@ func (ec *executionContext) field_Mutation_createDraftOverride_args(ctx context.
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createMauriceMember_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.CreateMauriceMemberInput, error) {
+			return ec.unmarshalNCreateMauriceMemberInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateMauriceMemberInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createSimExperimentBatch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -16919,6 +17472,28 @@ func (ec *executionContext) field_Mutation_createSimPool_args(ctx context.Contex
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteMauriceMember_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "email",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["email"] = arg1
 	return args, nil
 }
 
@@ -17278,6 +17853,36 @@ func (ec *executionContext) field_Mutation_resumeSimExperimentBatch_args(ctx con
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_sendMauriceInvites_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "emails",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["emails"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "resend",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["resend"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setMauriceDraftShortlist_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -17331,6 +17936,36 @@ func (ec *executionContext) field_Mutation_undoMauriceDraftPick_args(ctx context
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateMauriceMember_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "email",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["email"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.UpdateMauriceMemberInput, error) {
+			return ec.unmarshalNUpdateMauriceMemberInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐUpdateMauriceMemberInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg2
 	return args, nil
 }
 
@@ -17679,6 +18314,20 @@ func (ec *executionContext) field_Query_mauriceDraftEvents_args(ctx context.Cont
 		return nil, err
 	}
 	args["limit"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_mauriceMembers_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
 	return args, nil
 }
 
@@ -31939,6 +32588,144 @@ func (ec *executionContext) fieldContext_MauriceDraftWatchStatus_lastError(_ con
 	return graphql.NewScalarFieldContext("MauriceDraftWatchStatus", field, false, false, "String")
 }
 
+func (ec *executionContext) _MauriceInviteResult_email(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteResult_email(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Email, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteResult_email(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInviteResult_status(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteResult_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.MauriceInviteStatus) graphql.Marshaler {
+			return ec.marshalNMauriceInviteStatus2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteResult_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "MauriceInviteStatus")
+}
+
+func (ec *executionContext) _MauriceInviteResult_skipReason(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteResult_skipReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SkipReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceInviteSkipReason) graphql.Marshaler {
+			return ec.marshalOMauriceInviteSkipReason2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteSkipReason(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteResult_skipReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "MauriceInviteSkipReason")
+}
+
+func (ec *executionContext) _MauriceInviteResult_error(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteResult_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteResult_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInviteResult_sentAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteResult_sentAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SentAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteResult_sentAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceInviteResult_sendCount(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteResult_sendCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SendCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteResult_sendCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "Int")
+}
+
 func (ec *executionContext) _MauriceMe_firstName(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMe) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -31960,6 +32747,433 @@ func (ec *executionContext) _MauriceMe_firstName(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_MauriceMe_firstName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MauriceMe", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceMember_email(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_email(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Email, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_email(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceMember_name(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceMember_yahooEmail(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_yahooEmail(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.YahooEmail, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_yahooEmail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceMember_invite(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_invite(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Invite, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_invite(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MauriceMember_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceMember_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceMember_invitation(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_invitation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Invitation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceMemberInvitation) graphql.Marshaler {
+			return ec.marshalOMauriceMemberInvitation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMemberInvitation(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_invitation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceMember",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMemberInvitation(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceMember_login(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_login(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Login, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceMemberLogin) graphql.Marshaler {
+			return ec.marshalNMauriceMemberLogin2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMemberLogin(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_login(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceMember",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMemberLogin(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceMember_loggedInSinceLastInvite(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_loggedInSinceLastInvite(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LoggedInSinceLastInvite, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
+			return ec.marshalOBoolean2ᚖbool(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_loggedInSinceLastInvite(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MauriceMemberInvitation_firstSentAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMemberInvitation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMemberInvitation_firstSentAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FirstSentAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMemberInvitation_firstSentAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMemberInvitation", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceMemberInvitation_lastSentAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMemberInvitation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMemberInvitation_lastSentAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastSentAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMemberInvitation_lastSentAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMemberInvitation", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceMemberInvitation_sendCount(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMemberInvitation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMemberInvitation_sendCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SendCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMemberInvitation_sendCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMemberInvitation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MauriceMemberLogin_firstLoginAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMemberLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMemberLogin_firstLoginAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FirstLoginAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMemberLogin_firstLoginAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMemberLogin", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceMemberLogin_lastActivityAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMemberLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMemberLogin_lastActivityAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastActivityAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMemberLogin_lastActivityAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMemberLogin", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceMembers_instance(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMembers) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMembers_instance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Instance, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMembers_instance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMembers", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceMembers_members(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMembers) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMembers_members(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Members, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceMember) graphql.Marshaler {
+			return ec.marshalNMauriceMember2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMemberᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMembers_members(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceMembers",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMember(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceMembers_unlistedUsers(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMembers) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMembers_unlistedUsers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UnlistedUsers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceUnlistedUser) graphql.Marshaler {
+			return ec.marshalNMauriceUnlistedUser2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceUnlistedUserᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMembers_unlistedUsers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceMembers",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceUnlistedUser(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _MauriceMessage_id(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMessage) (ret graphql.Marshaler) {
@@ -36674,6 +37888,167 @@ func (ec *executionContext) fieldContext_MauriceTurnStart_conversationId(_ conte
 	return graphql.NewScalarFieldContext("MauriceTurnStart", field, false, false, "String")
 }
 
+func (ec *executionContext) _MauriceUnlistedUser_id(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceUnlistedUser_authProvider(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_authProvider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AuthProvider, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_authProvider(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceUnlistedUser_username(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceUnlistedUser_displayName(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_displayName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisplayName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceUnlistedUser_email(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_email(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Email, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_email(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceUnlistedUser_firstSeenAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_firstSeenAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FirstSeenAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_firstSeenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceUnlistedUser_lastActivityAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceUnlistedUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceUnlistedUser_lastActivityAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastActivityAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceUnlistedUser_lastActivityAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceUnlistedUser", field, false, false, "Time")
+}
+
 func (ec *executionContext) _Mutation_clearDatabase(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -38236,6 +39611,262 @@ func (ec *executionContext) fieldContext_Mutation_setMauriceDraftShortlist(ctx c
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setMauriceDraftShortlist_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_createMauriceMember(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createMauriceMember(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateMauriceMember(ctx, fc.Args["input"].(model.CreateMauriceMemberInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceMember
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceMember
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceMember) graphql.Marshaler {
+			return ec.marshalNMauriceMember2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMember(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createMauriceMember(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMember(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createMauriceMember_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateMauriceMember(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateMauriceMember(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateMauriceMember(ctx, fc.Args["instance"].(string), fc.Args["email"].(string), fc.Args["input"].(model.UpdateMauriceMemberInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceMember
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceMember
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceMember) graphql.Marshaler {
+			return ec.marshalNMauriceMember2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMember(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateMauriceMember(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMember(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateMauriceMember_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteMauriceMember(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteMauriceMember(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteMauriceMember(ctx, fc.Args["instance"].(string), fc.Args["email"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteMauriceMember(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteMauriceMember_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_sendMauriceInvites(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_sendMauriceInvites(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SendMauriceInvites(ctx, fc.Args["instance"].(string), fc.Args["emails"].([]string), fc.Args["resend"].(*bool))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal []*model.MauriceInviteResult
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal []*model.MauriceInviteResult
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceInviteResult) graphql.Marshaler {
+			return ec.marshalNMauriceInviteResult2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteResultᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_sendMauriceInvites(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceInviteResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_sendMauriceInvites_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -42281,6 +43912,70 @@ func (ec *executionContext) fieldContext_Query_mauriceMe(_ context.Context, fiel
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MauriceMe(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_mauriceMembers(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_mauriceMembers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MauriceMembers(ctx, fc.Args["instance"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceMembers
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceMembers
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceMembers) graphql.Marshaler {
+			return ec.marshalNMauriceMembers2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMembers(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_mauriceMembers(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMembers(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_mauriceMembers_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -53402,6 +55097,80 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputCreateMauriceMemberInput(ctx context.Context, obj any) (model.CreateMauriceMemberInput, error) {
+	var it model.CreateMauriceMemberInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["invite"]; !present {
+		asMap["invite"] = false
+	}
+
+	fieldsInOrder := [...]string{"instance", "email", "name", "yahooEmail", "invite"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "instance":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("instance"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Instance = data
+		case "email":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("email"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Email = data
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "yahooEmail":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("yahooEmail"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.YahooEmail = data
+		case "invite":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("invite"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Invite = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalCreateMauriceMemberInput unmarshals raw into the CreateMauriceMemberInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalCreateMauriceMemberInput(ctx context.Context, raw any) (model.CreateMauriceMemberInput, error) {
+	var out model.CreateMauriceMemberInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateMauriceMemberInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputCreateSimAgentInput(ctx context.Context, obj any) (model.CreateSimAgentInput, error) {
 	var it model.CreateSimAgentInput
 	if obj == nil {
@@ -55499,6 +57268,62 @@ func (ec *executionContext) unmarshalInputTeamRef(ctx context.Context, obj any) 
 func UnmarshalTeamRef(ctx context.Context, raw any) (model.TeamRef, error) {
 	var out model.TeamRef
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "TeamRef", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputUpdateMauriceMemberInput(ctx context.Context, obj any) (model.UpdateMauriceMemberInput, error) {
+	var it model.UpdateMauriceMemberInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "yahooEmail", "invite"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = graphql.OmittableOf(data)
+		case "yahooEmail":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("yahooEmail"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.YahooEmail = graphql.OmittableOf(data)
+		case "invite":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("invite"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Invite = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateMauriceMemberInput unmarshals raw into the UpdateMauriceMemberInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateMauriceMemberInput(ctx context.Context, raw any) (model.UpdateMauriceMemberInput, error) {
+	var out model.UpdateMauriceMemberInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateMauriceMemberInput", raw, &out)
 	return out, err
 }
 
@@ -60001,6 +61826,64 @@ func (ec *executionContext) _MauriceDraftWatchStatus(ctx context.Context, sel as
 	return out
 }
 
+var mauriceInviteResultImplementors = []string{"MauriceInviteResult"}
+
+func (ec *executionContext) _MauriceInviteResult(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceInviteResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceInviteResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceInviteResult")
+		case "email":
+			out.Values[i] = ec._MauriceInviteResult_email(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._MauriceInviteResult_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "skipReason":
+			out.Values[i] = ec._MauriceInviteResult_skipReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._MauriceInviteResult_error(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "sentAt":
+			out.Values[i] = ec._MauriceInviteResult_sentAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "sendCount":
+			out.Values[i] = ec._MauriceInviteResult_sendCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mauriceMeImplementors = []string{"MauriceMe"}
 
 func (ec *executionContext) _MauriceMe(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceMe) graphql.Marshaler {
@@ -60014,6 +61897,203 @@ func (ec *executionContext) _MauriceMe(ctx context.Context, sel ast.SelectionSet
 			out.Values[i] = graphql.MarshalString("MauriceMe")
 		case "firstName":
 			out.Values[i] = ec._MauriceMe_firstName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceMemberImplementors = []string{"MauriceMember"}
+
+func (ec *executionContext) _MauriceMember(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceMember) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceMemberImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceMember")
+		case "email":
+			out.Values[i] = ec._MauriceMember_email(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._MauriceMember_name(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "yahooEmail":
+			out.Values[i] = ec._MauriceMember_yahooEmail(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "invite":
+			out.Values[i] = ec._MauriceMember_invite(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._MauriceMember_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._MauriceMember_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "invitation":
+			out.Values[i] = ec._MauriceMember_invitation(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "login":
+			out.Values[i] = ec._MauriceMember_login(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "loggedInSinceLastInvite":
+			out.Values[i] = ec._MauriceMember_loggedInSinceLastInvite(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceMemberInvitationImplementors = []string{"MauriceMemberInvitation"}
+
+func (ec *executionContext) _MauriceMemberInvitation(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceMemberInvitation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceMemberInvitationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceMemberInvitation")
+		case "firstSentAt":
+			out.Values[i] = ec._MauriceMemberInvitation_firstSentAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastSentAt":
+			out.Values[i] = ec._MauriceMemberInvitation_lastSentAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sendCount":
+			out.Values[i] = ec._MauriceMemberInvitation_sendCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceMemberLoginImplementors = []string{"MauriceMemberLogin"}
+
+func (ec *executionContext) _MauriceMemberLogin(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceMemberLogin) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceMemberLoginImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceMemberLogin")
+		case "firstLoginAt":
+			out.Values[i] = ec._MauriceMemberLogin_firstLoginAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "lastActivityAt":
+			out.Values[i] = ec._MauriceMemberLogin_lastActivityAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceMembersImplementors = []string{"MauriceMembers"}
+
+func (ec *executionContext) _MauriceMembers(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceMembers) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceMembersImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceMembers")
+		case "instance":
+			out.Values[i] = ec._MauriceMembers_instance(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "members":
+			out.Values[i] = ec._MauriceMembers_members(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unlistedUsers":
+			out.Values[i] = ec._MauriceMembers_unlistedUsers(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -61936,6 +64016,69 @@ func (ec *executionContext) _MauriceTurnStart(ctx context.Context, sel ast.Selec
 	return out
 }
 
+var mauriceUnlistedUserImplementors = []string{"MauriceUnlistedUser"}
+
+func (ec *executionContext) _MauriceUnlistedUser(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceUnlistedUser) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceUnlistedUserImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceUnlistedUser")
+		case "id":
+			out.Values[i] = ec._MauriceUnlistedUser_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "authProvider":
+			out.Values[i] = ec._MauriceUnlistedUser_authProvider(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._MauriceUnlistedUser_username(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "displayName":
+			out.Values[i] = ec._MauriceUnlistedUser_displayName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "email":
+			out.Values[i] = ec._MauriceUnlistedUser_email(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "firstSeenAt":
+			out.Values[i] = ec._MauriceUnlistedUser_firstSeenAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastActivityAt":
+			out.Values[i] = ec._MauriceUnlistedUser_lastActivityAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mutationImplementors = []string{"Mutation"}
 
 func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet) graphql.Marshaler {
@@ -62259,6 +64402,34 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setMauriceDraftShortlist":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setMauriceDraftShortlist(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createMauriceMember":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createMauriceMember(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateMauriceMember":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateMauriceMember(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteMauriceMember":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteMauriceMember(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sendMauriceInvites":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_sendMauriceInvites(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -63190,6 +65361,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_mauriceMe(ctx, field)
+				})
+		case "mauriceMembers":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_mauriceMembers(ctx, field)
 				})
 		case "mauriceModel":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -66882,6 +69059,11 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 	return res
 }
 
+func (ec *executionContext) unmarshalNCreateMauriceMemberInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateMauriceMemberInput(ctx context.Context, v any) (model.CreateMauriceMemberInput, error) {
+	res, err := ec.unmarshalInputCreateMauriceMemberInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNCreateSimAgentInput2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐCreateSimAgentInputᚄ(ctx context.Context, v any) ([]*model.CreateSimAgentInput, error) {
 	vSlice := graphql.CoerceList(v)
 	var err error
@@ -68188,12 +70370,86 @@ func (ec *executionContext) marshalNMauriceDraftWatchStatus2ᚖgithubᚗcomᚋsp
 	return ec._MauriceDraftWatchStatus(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMauriceInviteResult2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteResultᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceInviteResult) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceInviteResult2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteResult(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceInviteResult2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteResult(ctx context.Context, sel ast.SelectionSet, v *model.MauriceInviteResult) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceInviteResult!")
+		return graphql.Null
+	}
+	return ec._MauriceInviteResult(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMauriceInviteStatus2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteStatus(ctx context.Context, v any) (model.MauriceInviteStatus, error) {
+	var res model.MauriceInviteStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMauriceInviteStatus2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteStatus(ctx context.Context, sel ast.SelectionSet, v model.MauriceInviteStatus) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNMauriceMe2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMe(ctx context.Context, sel ast.SelectionSet, v *model.MauriceMe) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "MauriceMe!")
 		return graphql.Null
 	}
 	return ec._MauriceMe(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceMember2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMemberᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceMember) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceMember2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMember(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceMember2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMember(ctx context.Context, sel ast.SelectionSet, v *model.MauriceMember) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceMember!")
+		return graphql.Null
+	}
+	return ec._MauriceMember(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceMemberLogin2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMemberLogin(ctx context.Context, sel ast.SelectionSet, v *model.MauriceMemberLogin) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceMemberLogin!")
+		return graphql.Null
+	}
+	return ec._MauriceMemberLogin(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceMembers2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMembers(ctx context.Context, sel ast.SelectionSet, v *model.MauriceMembers) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceMembers!")
+		return graphql.Null
+	}
+	return ec._MauriceMembers(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMauriceMessage2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMessageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceMessage) graphql.Marshaler {
@@ -68668,6 +70924,30 @@ func (ec *executionContext) unmarshalNMauriceTurnStatus2githubᚗcomᚋsperano�
 
 func (ec *executionContext) marshalNMauriceTurnStatus2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceTurnStatus(ctx context.Context, sel ast.SelectionSet, v model.MauriceTurnStatus) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNMauriceUnlistedUser2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceUnlistedUserᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceUnlistedUser) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceUnlistedUser2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceUnlistedUser(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceUnlistedUser2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceUnlistedUser(ctx context.Context, sel ast.SelectionSet, v *model.MauriceUnlistedUser) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceUnlistedUser!")
+		return graphql.Null
+	}
+	return ec._MauriceUnlistedUser(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNPlayer2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐPlayerᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Player) graphql.Marshaler {
@@ -69513,6 +71793,11 @@ func (ec *executionContext) marshalNTrulyUnmatchedPlayer2ᚖgithubᚗcomᚋspera
 	return ec._TrulyUnmatchedPlayer(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNUpdateMauriceMemberInput2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐUpdateMauriceMemberInput(ctx context.Context, v any) (model.UpdateMauriceMemberInput, error) {
+	res, err := ec.unmarshalInputUpdateMauriceMemberInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNWinProbabilityPoint2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋwinprobᚐPoint(ctx context.Context, sel ast.SelectionSet, v winprob.Point) graphql.Marshaler {
 	return ec._WinProbabilityPoint(ctx, sel, &v)
 }
@@ -70144,6 +72429,29 @@ func (ec *executionContext) marshalOMauriceDraftPlayer2ᚖgithubᚗcomᚋsperano
 		return graphql.Null
 	}
 	return ec._MauriceDraftPlayer(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMauriceInviteSkipReason2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteSkipReason(ctx context.Context, v any) (*model.MauriceInviteSkipReason, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.MauriceInviteSkipReason)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMauriceInviteSkipReason2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteSkipReason(ctx context.Context, sel ast.SelectionSet, v *model.MauriceInviteSkipReason) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) marshalOMauriceMemberInvitation2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMemberInvitation(ctx context.Context, sel ast.SelectionSet, v *model.MauriceMemberInvitation) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._MauriceMemberInvitation(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOMauriceReportingCallInput2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingCallInput(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingCallInput) graphql.Marshaler {

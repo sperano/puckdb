@@ -441,3 +441,24 @@ func TestAPIRouterDropsForgedAdminGroup(t *testing.T) {
 	assert.NotContains(t, post(appuser.AuthentikProvider{}), "admin privileges required",
 		"control: on an authentik instance the same header grants admin")
 }
+
+func TestAPIAuthValidate(t *testing.T) {
+	t.Parallel()
+	authentik := apiAuth{
+		reporting:    graph.ReportingAuth{Enabled: true, Provider: appuser.ProviderAuthentik, Group: config.DefaultAdminGroup},
+		membersAdmin: graph.MembersAdminAuth{Enabled: true, Provider: appuser.ProviderAuthentik, Group: config.DefaultAdminGroup},
+	}
+	require.NoError(t, authentik.validate())
+	require.NoError(t, apiAuth{
+		reporting:    graph.ReportingAuth{Provider: appuser.ProviderCloudflare},
+		membersAdmin: graph.MembersAdminAuth{Provider: appuser.ProviderCloudflare},
+	}.validate(), "both off on a member instance")
+
+	members := authentik
+	members.membersAdmin.Provider = appuser.ProviderCloudflare
+	assert.EqualError(t, members.validate(),
+		`--maurice-members-admin-enabled: maurice members admin needs the authentik login provider, not "cloudflare"`)
+	reporting := authentik
+	reporting.reporting.Group = ""
+	assert.EqualError(t, reporting.validate(), "--maurice-reporting-enabled: maurice reporting needs an admin group")
+}

@@ -18,6 +18,8 @@ import (
 	"github.com/sperano/puckdb/internal/database"
 	"github.com/sperano/puckdb/internal/graph"
 	"github.com/sperano/puckdb/internal/httpx"
+	"github.com/sperano/puckdb/internal/memberadmin"
+	"github.com/sperano/puckdb/internal/notify"
 	"github.com/sperano/puckdb/internal/store"
 	"github.com/sperano/puckdb/internal/temporal"
 	"github.com/sperano/puckdb/internal/worker/shared"
@@ -181,6 +183,37 @@ func mauriceReportingFrom(v *viper.Viper) graph.ReportingAuth {
 		Enabled:  v.GetBool(config.FlagMauriceReportingEnabled),
 		Provider: appAuthFrom(v).Provider,
 		Group:    v.GetString(config.FlagAdminGroup),
+	}
+}
+
+// mauriceMembersAdminFrom reads --maurice-members-admin-enabled, with the
+// login provider and the admin group it is checked against.
+func mauriceMembersAdminFrom(v *viper.Viper) graph.MembersAdminAuth {
+	return graph.MembersAdminAuth{
+		Enabled:  v.GetBool(config.FlagMauriceMembersAdminEnabled),
+		Provider: appAuthFrom(v).Provider,
+		Group:    v.GetString(config.FlagAdminGroup),
+	}
+}
+
+// inviteConfigFrom reads the SMTP settings and --invite-urls the api sends
+// invitations with, refusing a malformed --invite-urls.
+func inviteConfigFrom(v *viper.Viper) (memberadmin.InviteConfig, error) {
+	urls, err := memberadmin.ParseInviteURLs(v.GetString(config.FlagInviteURLs))
+	if err != nil {
+		return memberadmin.InviteConfig{}, fmt.Errorf("--%s: %w", config.FlagInviteURLs, err)
+	}
+	return memberadmin.InviteConfig{SMTP: smtpConfigFrom(v), From: v.GetString(config.FlagSMTPFrom), URLs: urls}, nil
+}
+
+// smtpConfigFrom reads the --smtp-* settings.
+func smtpConfigFrom(v *viper.Viper) notify.SMTPConfig {
+	return notify.SMTPConfig{
+		Host:     v.GetString(config.FlagSMTPHost),
+		Port:     v.GetInt(config.FlagSMTPPort),
+		Username: v.GetString(config.FlagSMTPUsername),
+		Password: v.GetString(config.FlagSMTPPassword),
+		Timeout:  config.DefaultSMTPTimeout,
 	}
 }
 

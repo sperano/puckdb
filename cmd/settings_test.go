@@ -22,6 +22,8 @@ import (
 	"github.com/sperano/puckdb/internal/graph"
 	"github.com/sperano/puckdb/internal/httpx"
 	"github.com/sperano/puckdb/internal/maurice"
+	"github.com/sperano/puckdb/internal/memberadmin"
+	"github.com/sperano/puckdb/internal/notify"
 	"github.com/sperano/puckdb/internal/temporal"
 	"github.com/sperano/puckdb/internal/worker/shared"
 	flag "github.com/spf13/pflag"
@@ -389,4 +391,39 @@ func TestPlayerGameLogMaxAgeFromRejectsOutOfRange(t *testing.T) {
 			require.EqualError(t, err, "--player-game-log-max-age: "+hours+" hours is outside [0, 8760]")
 		})
 	}
+}
+
+func TestMauriceMembersAdminFrom(t *testing.T) {
+	t.Parallel()
+	groups := []*config.FlagGroup{&config.MauriceMembersAdminFlags, &config.AdminAuthFlags, &config.AppSessionFlags}
+	assert.Equal(t, graph.MembersAdminAuth{Provider: appuser.ProviderAuthentik, Group: config.DefaultAdminGroup},
+		mauriceMembersAdminFrom(boundViper(t, nil, groups...)), "off by default")
+	v := boundViper(t, []string{"--maurice-members-admin-enabled", "--admin-group=ops", "--auth-provider=cloudflare"}, groups...)
+	assert.Equal(t, graph.MembersAdminAuth{Enabled: true, Provider: appuser.ProviderCloudflare, Group: "ops"}, mauriceMembersAdminFrom(v))
+}
+
+func TestInviteConfigFrom(t *testing.T) {
+	t.Parallel()
+	groups := []*config.FlagGroup{&config.MauriceMembersAdminFlags, &config.SMTPFlags}
+	got, err := inviteConfigFrom(boundViper(t, nil, groups...))
+	require.NoError(t, err)
+	assert.Equal(t, memberadmin.InviteConfig{
+		SMTP: notify.SMTPConfig{Port: config.DefaultSMTPPort, Timeout: config.DefaultSMTPTimeout},
+		URLs: map[string]string{},
+	}, got, "no SMTP host and no invite URL by default")
+
+	v := boundViper(t, []string{
+		"--smtp-host=smtp.example.com", "--smtp-port=2525", "--smtp-username=u", "--smtp-password=p",
+		"--smtp-from=maurice@example.com", "--invite-urls=maurice-crapettes=https://maurice.puckdb.ai",
+	}, groups...)
+	got, err = inviteConfigFrom(v)
+	require.NoError(t, err)
+	assert.Equal(t, memberadmin.InviteConfig{
+		SMTP: notify.SMTPConfig{Host: "smtp.example.com", Port: 2525, Username: "u", Password: "p", Timeout: config.DefaultSMTPTimeout},
+		From: "maurice@example.com",
+		URLs: map[string]string{"maurice-crapettes": "https://maurice.puckdb.ai"},
+	}, got)
+
+	_, err = inviteConfigFrom(boundViper(t, []string{"--invite-urls=maurice.puckdb.ai"}, groups...))
+	assert.EqualError(t, err, `--invite-urls: "maurice.puckdb.ai" is not instance=url`)
 }

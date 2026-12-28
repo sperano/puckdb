@@ -368,6 +368,11 @@ const (
 	// DefaultMauriceReportingEnabled leaves the Maurice reporting fields
 	// off.
 	DefaultMauriceReportingEnabled = false
+	// DefaultMauriceMembersAdminEnabled leaves the Maurice members admin
+	// fields off.
+	DefaultMauriceMembersAdminEnabled = false
+	// DefaultInviteURLs names no instance: sendMauriceInvites is refused.
+	DefaultInviteURLs = ""
 )
 
 // Login provider defaults
