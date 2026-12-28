@@ -85,6 +85,9 @@ type Resolver struct {
 	// MauriceReporting serves the @mauriceReporting fields; nil when there
 	// is no database.
 	MauriceReporting MauriceReportingReader
+	// MauriceMembers serves the @mauriceMembersAdmin fields; nil when there
+	// is no database.
+	MauriceMembers MauriceMembersAdmin
 	// Replay builds the replayTimeline field's timelines; nil when there is
 	// no database.
 	Replay ReplayTimelineReader

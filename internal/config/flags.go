@@ -352,8 +352,8 @@ const (
 // Admin authorization flags
 const (
 	// FlagAdminGroup is the Authentik group (from the X-authentik-groups
-	// header) whose members are granted access to the @admin mutations and
-	// the @mauriceReporting queries.
+	// header) whose members are granted access to the @admin mutations, the
+	// @mauriceReporting queries and the @mauriceMembersAdmin fields.
 	FlagAdminGroup = "admin-group"
 
 	// FlagAdminToken is a shared secret accepted via the X-Admin-Token
@@ -366,6 +366,15 @@ const (
 	// instance with an admin group can enable them, and only a member of
 	// that group (never the admin token) can call them.
 	FlagMauriceReportingEnabled = "maurice-reporting-enabled"
+
+	// FlagMauriceMembersAdminEnabled turns on the Maurice members admin
+	// GraphQL fields (@mauriceMembersAdmin: every instance's members,
+	// invitations and logins), under the same conditions as reporting.
+	FlagMauriceMembersAdminEnabled = "maurice-members-admin-enabled"
+
+	// FlagInviteURLs maps instances to the address their invitations link
+	// to (instance=url, comma-separated), for the api's sendMauriceInvites.
+	FlagInviteURLs = "invite-urls"
 )
 
 // Application session flags
@@ -501,7 +510,8 @@ var YahooAccessCheckFlags = FlagGroup{
 }
 
 // SMTPFlags defines the SMTP submission flags of the commands sending email
-// (`yahoo check-access`, `user send-invites`).
+// (`yahoo check-access`, `user send-invites`, and `api` for
+// sendMauriceInvites).
 var SMTPFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagSMTPHost, "", "", "SMTP submission host", false},
@@ -668,7 +678,7 @@ var UserResetTeamOfferFlags = FlagGroup{
 // AdminAuthFlags defines admin authorization flags for the @admin GraphQL directive.
 var AdminAuthFlags = FlagGroup{
 	Flags: []FlagDef{
-		{FlagAdminGroup, "", DefaultAdminGroup, "Authentik group granting access to admin GraphQL mutations and, with --maurice-reporting-enabled, the Maurice reporting queries", false},
+		{FlagAdminGroup, "", DefaultAdminGroup, "Authentik group granting access to admin GraphQL mutations and, with --maurice-reporting-enabled, the Maurice reporting queries (and, with --maurice-members-admin-enabled, the members admin fields)", false},
 		{FlagAdminToken, "", "", "Shared secret token granting access to admin GraphQL mutations (empty disables the token path)", true},
 	},
 }
@@ -687,6 +697,15 @@ var AdminTokenClientFlags = FlagGroup{
 var MauriceReportingFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagMauriceReportingEnabled, "", DefaultMauriceReportingEnabled, "Serve the read-only cross-instance Maurice reporting GraphQL fields to the --admin-group Authentik group (Authentik instances only; the admin token never authorizes them)", false},
+	},
+}
+
+// MauriceMembersAdminFlags defines the flags of the Maurice members admin
+// fields (api); their invitations are sent through SMTPFlags.
+var MauriceMembersAdminFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagMauriceMembersAdminEnabled, "", DefaultMauriceMembersAdminEnabled, "Serve the Maurice members admin GraphQL fields (every instance's members, invitations and logins) to the --admin-group Authentik group (Authentik instances only; the admin token never authorizes them)", false},
+		{FlagInviteURLs, "", DefaultInviteURLs, "Comma-separated instance=url pairs: the address each instance's invitations link to, for sendMauriceInvites, e.g. maurice-crapettes=https://maurice.puckdb.ai (default: none, sending refused)", false},
 	},
 }
 

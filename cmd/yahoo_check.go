@@ -136,11 +136,5 @@ func cachedDataStorage() (store.Storage, error) {
 }
 
 func smtpConfigFromFlags() notify.SMTPConfig {
-	return notify.SMTPConfig{
-		Host:     viper.GetString(config.FlagSMTPHost),
-		Port:     viper.GetInt(config.FlagSMTPPort),
-		Username: viper.GetString(config.FlagSMTPUsername),
-		Password: viper.GetString(config.FlagSMTPPassword),
-		Timeout:  config.DefaultSMTPTimeout,
-	}
+	return smtpConfigFrom(viper.GetViper())
 }

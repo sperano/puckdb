@@ -8,12 +8,25 @@ import (
 	"io"
 	"strconv"
 	"time"
+
+	"github.com/99designs/gqlgen/graphql"
 )
 
 type Boxscore struct {
 	Game    *Game              `json:"game"`
 	Skaters []*GameSkaterStats `json:"skaters"`
 	Goalies []*GameGoalieStats `json:"goalies"`
+}
+
+type CreateMauriceMemberInput struct {
+	Instance string `json:"instance"`
+	// A bare address; surrounding spaces ignored, stored lower-cased.
+	Email string `json:"email"`
+	// Trimmed; empty or omitted: none.
+	Name *string `json:"name,omitempty"`
+	// A bare address; empty or omitted: none.
+	YahooEmail *string `json:"yahooEmail,omitempty"`
+	Invite     *bool   `json:"invite,omitempty"`
 }
 
 type CreateSimAgentInput struct {
@@ -990,10 +1003,66 @@ type MauriceDraftWatchStatus struct {
 	LastError *string                `json:"lastError,omitempty"`
 }
 
+type MauriceInviteResult struct {
+	// Lower-cased.
+	Email  string              `json:"email"`
+	Status MauriceInviteStatus `json:"status"`
+	// Set only when SKIPPED.
+	SkipReason *MauriceInviteSkipReason `json:"skipReason,omitempty"`
+	// The send error, set only when FAILED.
+	Error *string `json:"error,omitempty"`
+	// The member's last invitation's time, set only for SENT and ALREADY_SENT results (null for the others, even when an invitation was sent before).
+	SentAt *time.Time `json:"sentAt,omitempty"`
+	// Invitations sent to the member so far, set only for SENT and ALREADY_SENT results (0 for the others; mauriceMembers has every member's record).
+	SendCount int `json:"sendCount"`
+}
+
 // The caller's profile.
 type MauriceMe struct {
 	// The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access).
 	FirstName string `json:"firstName"`
+}
+
+// One member of an instance.
+type MauriceMember struct {
+	// Login email, lower-cased.
+	Email string `json:"email"`
+	// First name used as display name and greeting; null: the login provider's.
+	Name *string `json:"name,omitempty"`
+	// Yahoo account email whose managed teams are the member's; null: the login email only.
+	YahooEmail *string `json:"yahooEmail,omitempty"`
+	// Whether an invitation is wanted (sendMauriceInvites sends only to such members).
+	Invite    bool      `json:"invite"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Null: never sent.
+	Invitation *MauriceMemberInvitation `json:"invitation,omitempty"`
+	Login      *MauriceMemberLogin      `json:"login"`
+	// Whether the member was seen (first login or session activity) after the last invitation; null when never invited.
+	LoggedInSinceLastInvite *bool `json:"loggedInSinceLastInvite,omitempty"`
+}
+
+// A member's invitation record (app_member_invites).
+type MauriceMemberInvitation struct {
+	FirstSentAt time.Time `json:"firstSentAt"`
+	LastSentAt  time.Time `json:"lastSentAt"`
+	SendCount   int       `json:"sendCount"`
+}
+
+// Login tracking of a login email: every user of the instance with that email (compared case-insensitively).
+type MauriceMemberLogin struct {
+	// The earliest first_seen_at of those users; null when the email never logged in.
+	FirstLoginAt *time.Time `json:"firstLoginAt,omitempty"`
+	// The latest session activity of those users; null without sessions.
+	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
+}
+
+type MauriceMembers struct {
+	Instance string `json:"instance"`
+	// By email.
+	Members []*MauriceMember `json:"members"`
+	// By first login, then ID.
+	UnlistedUsers []*MauriceUnlistedUser `json:"unlistedUsers"`
 }
 
 type MauriceMessage struct {
@@ -1456,6 +1525,19 @@ type MauriceTurnStart struct {
 	ConversationID string `json:"conversationId"`
 }
 
+// A user of the instance whose login email has no member row (or who has no email).
+type MauriceUnlistedUser struct {
+	ID string `json:"id"`
+	// authentik or cloudflare.
+	AuthProvider string    `json:"authProvider"`
+	Username     string    `json:"username"`
+	DisplayName  *string   `json:"displayName,omitempty"`
+	Email        *string   `json:"email,omitempty"`
+	FirstSeenAt  time.Time `json:"firstSeenAt"`
+	// Null without sessions.
+	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
+}
+
 type Mutation struct {
 }
 
@@ -1909,6 +1991,14 @@ type TrulyUnmatchedPlayer struct {
 	NhlGames    int    `json:"nhlGames"`
 	NhlPlayerID int    `json:"nhlPlayerID"`
 	NhlName     string `json:"nhlName"`
+}
+
+// An edit of a member: an omitted field stays; null or empty clears name and yahooEmail.
+type UpdateMauriceMemberInput struct {
+	Name       graphql.Omittable[*string] `json:"name,omitempty"`
+	YahooEmail graphql.Omittable[*string] `json:"yahooEmail,omitempty"`
+	// Omitted or null: unchanged.
+	Invite *bool `json:"invite,omitempty"`
 }
 
 type WorkflowResult struct {
@@ -2966,6 +3056,126 @@ func (e *MauriceDraftWatchState) UnmarshalJSON(b []byte) error {
 }
 
 func (e MauriceDraftWatchState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type MauriceInviteSkipReason string
+
+const (
+	// Sent before, and resend was not asked for.
+	MauriceInviteSkipReasonAlreadySent MauriceInviteSkipReason = "ALREADY_SENT"
+	// The instance has no member with that email.
+	MauriceInviteSkipReasonNotAMember MauriceInviteSkipReason = "NOT_A_MEMBER"
+	// The member is not marked invite.
+	MauriceInviteSkipReasonNotMarkedInvite MauriceInviteSkipReason = "NOT_MARKED_INVITE"
+)
+
+var AllMauriceInviteSkipReason = []MauriceInviteSkipReason{
+	MauriceInviteSkipReasonAlreadySent,
+	MauriceInviteSkipReasonNotAMember,
+	MauriceInviteSkipReasonNotMarkedInvite,
+}
+
+func (e MauriceInviteSkipReason) IsValid() bool {
+	switch e {
+	case MauriceInviteSkipReasonAlreadySent, MauriceInviteSkipReasonNotAMember, MauriceInviteSkipReasonNotMarkedInvite:
+		return true
+	}
+	return false
+}
+
+func (e MauriceInviteSkipReason) String() string {
+	return string(e)
+}
+
+func (e *MauriceInviteSkipReason) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MauriceInviteSkipReason(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MauriceInviteSkipReason", str)
+	}
+	return nil
+}
+
+func (e MauriceInviteSkipReason) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MauriceInviteSkipReason) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MauriceInviteSkipReason) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type MauriceInviteStatus string
+
+const (
+	// Sent (again, with resend) and recorded.
+	MauriceInviteStatusSent MauriceInviteStatus = "SENT"
+	// Nothing sent; skipReason says why.
+	MauriceInviteStatusSkipped MauriceInviteStatus = "SKIPPED"
+	// The email could not be sent; nothing recorded, so the next call tries it again.
+	MauriceInviteStatusFailed MauriceInviteStatus = "FAILED"
+)
+
+var AllMauriceInviteStatus = []MauriceInviteStatus{
+	MauriceInviteStatusSent,
+	MauriceInviteStatusSkipped,
+	MauriceInviteStatusFailed,
+}
+
+func (e MauriceInviteStatus) IsValid() bool {
+	switch e {
+	case MauriceInviteStatusSent, MauriceInviteStatusSkipped, MauriceInviteStatusFailed:
+		return true
+	}
+	return false
+}
+
+func (e MauriceInviteStatus) String() string {
+	return string(e)
+}
+
+func (e *MauriceInviteStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MauriceInviteStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MauriceInviteStatus", str)
+	}
+	return nil
+}
+
+func (e MauriceInviteStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MauriceInviteStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MauriceInviteStatus) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

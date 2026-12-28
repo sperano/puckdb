@@ -1,0 +1,140 @@
+# Maurice members admin — manage any instance's members (app_members),
+# send their invitations and track their logins (internal/memberadmin), for
+# maurice-web's /admin on the full instance. Topic page: wiki
+# puckdb/yahoo-account-links.md > "Members file".
+#
+# Every field carries @admin and @mauriceMembersAdmin. @mauriceMembersAdmin
+# also requires --maurice-members-admin-enabled, an Authentik instance and
+# the --admin-group group in X-authentik-groups with an X-authentik-uid
+# identity; the X-Admin-Token that @admin accepts never authorizes it. No
+# member instance (cloudflare provider) serves these fields.
+#
+# Error codes (extensions.code): INVALID_ARGUMENT (an empty instance, or
+# send arguments refused), INVALID_EMAIL (a login or Yahoo email that is not
+# a bare address), MEMBER_EXISTS, MEMBER_NOT_FOUND, SMTP_NOT_CONFIGURED (the
+# api has no usable --smtp-* settings), INVITE_URL_NOT_CONFIGURED (no
+# --invite-urls entry for the instance).
+
+directive @mauriceMembersAdmin on FIELD_DEFINITION
+
+"""A member's invitation record (app_member_invites)."""
+type MauriceMemberInvitation {
+	firstSentAt: Time!
+	lastSentAt: Time!
+	sendCount: Int!
+}
+
+"""Login tracking of a login email: every user of the instance with that email (compared case-insensitively)."""
+type MauriceMemberLogin {
+	"""The earliest first_seen_at of those users; null when the email never logged in."""
+	firstLoginAt: Time
+	"""The latest session activity of those users; null without sessions."""
+	lastActivityAt: Time
+}
+
+"""One member of an instance."""
+type MauriceMember {
+	"""Login email, lower-cased."""
+	email: String!
+	"""First name used as display name and greeting; null: the login provider's."""
+	name: String
+	"""Yahoo account email whose managed teams are the member's; null: the login email only."""
+	yahooEmail: String
+	"""Whether an invitation is wanted (sendMauriceInvites sends only to such members)."""
+	invite: Boolean!
+	createdAt: Time!
+	updatedAt: Time!
+	"""Null: never sent."""
+	invitation: MauriceMemberInvitation
+	login: MauriceMemberLogin!
+	"""Whether the member was seen (first login or session activity) after the last invitation; null when never invited."""
+	loggedInSinceLastInvite: Boolean
+}
+
+"""A user of the instance whose login email has no member row (or who has no email)."""
+type MauriceUnlistedUser {
+	id: String!
+	"""authentik or cloudflare."""
+	authProvider: String!
+	username: String!
+	displayName: String
+	email: String
+	firstSeenAt: Time!
+	"""Null without sessions."""
+	lastActivityAt: Time
+}
+
+type MauriceMembers {
+	instance: String!
+	"""By email."""
+	members: [MauriceMember!]!
+	"""By first login, then ID."""
+	unlistedUsers: [MauriceUnlistedUser!]!
+}
+
+input CreateMauriceMemberInput {
+	instance: String!
+	"""A bare address; surrounding spaces ignored, stored lower-cased."""
+	email: String!
+	"""Trimmed; empty or omitted: none."""
+	name: String
+	"""A bare address; empty or omitted: none."""
+	yahooEmail: String
+	invite: Boolean = false
+}
+
+"""An edit of a member: an omitted field stays; null or empty clears name and yahooEmail."""
+input UpdateMauriceMemberInput {
+	name: String @goField(omittable: true)
+	yahooEmail: String @goField(omittable: true)
+	"""Omitted or null: unchanged."""
+	invite: Boolean
+}
+
+enum MauriceInviteStatus {
+	"""Sent (again, with resend) and recorded."""
+	SENT
+	"""Nothing sent; skipReason says why."""
+	SKIPPED
+	"""The email could not be sent; nothing recorded, so the next call tries it again."""
+	FAILED
+}
+
+enum MauriceInviteSkipReason {
+	"""Sent before, and resend was not asked for."""
+	ALREADY_SENT
+	"""The instance has no member with that email."""
+	NOT_A_MEMBER
+	"""The member is not marked invite."""
+	NOT_MARKED_INVITE
+}
+
+type MauriceInviteResult {
+	"""Lower-cased."""
+	email: String!
+	status: MauriceInviteStatus!
+	"""Set only when SKIPPED."""
+	skipReason: MauriceInviteSkipReason
+	"""The send error, set only when FAILED."""
+	error: String
+	"""The member's last invitation's time, set only for SENT and ALREADY_SENT results (null for the others, even when an invitation was sent before)."""
+	sentAt: Time
+	"""Invitations sent to the member so far, set only for SENT and ALREADY_SENT results (0 for the others; mauriceMembers has every member's record)."""
+	sendCount: Int!
+}
+
+extend type Query {
+	"""Admin: instance's members with their invitation and login tracking, and its users without a member row."""
+	mauriceMembers(instance: String!): MauriceMembers! @admin @mauriceMembersAdmin
+}
+
+extend type Mutation {
+	"""Admin: adds a member, validated like the members file; MEMBER_EXISTS when the instance has the email, INVALID_EMAIL for a malformed email."""
+	createMauriceMember(input: CreateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
+	"""Admin: edits instance's member email (case-insensitive); MEMBER_NOT_FOUND when there is none, INVALID_EMAIL for a malformed yahooEmail. The login email cannot change: delete and create."""
+	updateMauriceMember(instance: String!, email: String!, input: UpdateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
+	"""Admin: deletes a member row (its users, sessions, conversations and invitation record stay); MEMBER_NOT_FOUND when there is none. Returns true."""
+	deleteMauriceMember(instance: String!, email: String!): Boolean! @admin @mauriceMembersAdmin
+	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
+	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
+}

@@ -33,6 +33,7 @@ import (
 	"github.com/sperano/puckdb/internal/llm"
 	"github.com/sperano/puckdb/internal/maurice"
 	"github.com/sperano/puckdb/internal/mauricereport"
+	"github.com/sperano/puckdb/internal/memberadmin"
 	"github.com/sperano/puckdb/internal/metrics"
 	"github.com/sperano/puckdb/internal/replay"
 	"github.com/sperano/puckdb/internal/replayfantasy"
@@ -81,6 +82,8 @@ var apiFlagGroups = []*config.FlagGroup{
 	&config.PostgresFlags,
 	&config.AdminAuthFlags,
 	&config.MauriceReportingFlags,
+	&config.MauriceMembersAdminFlags,
+	&config.SMTPFlags,
 	&config.AppSessionFlags,
 	&config.YahooSeasonsFlags,
 	&config.DraftAPIFlags,
@@ -112,12 +115,17 @@ func cmdAPI() *cobra.Command {
 				return err
 			}
 			auth := apiAuth{
-				yahoo:     yahooAuthFrom(viper.GetViper()),
-				admin:     adminAuthFrom(viper.GetViper()),
-				reporting: mauriceReportingFrom(viper.GetViper()),
+				yahoo:        yahooAuthFrom(viper.GetViper()),
+				admin:        adminAuthFrom(viper.GetViper()),
+				reporting:    mauriceReportingFrom(viper.GetViper()),
+				membersAdmin: mauriceMembersAdminFrom(viper.GetViper()),
 			}
-			if err := auth.reporting.Validate(); err != nil {
-				return fmt.Errorf("--%s: %w", config.FlagMauriceReportingEnabled, err)
+			if err := auth.validate(); err != nil {
+				return err
+			}
+			invites, err := inviteConfigFrom(viper.GetViper())
+			if err != nil {
+				return err
 			}
 
 			// the oauth2 token for yahoo authentication is cached in redis
@@ -165,8 +173,10 @@ func cmdAPI() *cobra.Command {
 				YahooSeasons:   config.GetYahooSeasonsConfig,
 				// Gated per field by @mauriceReporting.
 				MauriceReporting: mauricereport.NewPGStore(pool),
-				Replay:           replayStore,
-				GameStory:        winprob.Service{Timelines: replayStore, Models: winprob.NewPGStore(pool), XG: xgStore},
+				// Gated per field by @mauriceMembersAdmin.
+				MauriceMembers: memberadmin.NewService(pool, invites),
+				Replay:         replayStore,
+				GameStory:      winprob.Service{Timelines: replayStore, Models: winprob.NewPGStore(pool), XG: xgStore},
 				// The night view shares the team picker's league allowlist.
 				ReplayFantasy: replayfantasy.NewService(yahoolink.NewPGStore(pool), replayfantasy.NewPGStore(pool), yahooLeagues),
 				Documentary:   documentaryview.NewService(yahoolink.NewPGStore(pool), documentaryview.NewPGStore(pool), yahooLeagues),
@@ -350,6 +360,20 @@ type apiAuth struct {
 	yahoo     httpx.YahooAuth
 	admin     graph.AdminAuth
 	reporting graph.ReportingAuth
+	// membersAdmin gates the members admin fields.
+	membersAdmin graph.MembersAdminAuth
+}
+
+// validate refuses reporting or the members admin enabled where nothing
+// could authorize them (see graph.ReportingAuth.Validate).
+func (a apiAuth) validate() error {
+	if err := a.reporting.Validate(); err != nil {
+		return fmt.Errorf("--%s: %w", config.FlagMauriceReportingEnabled, err)
+	}
+	if err := a.membersAdmin.Validate(); err != nil {
+		return fmt.Errorf("--%s: %w", config.FlagMauriceMembersAdminEnabled, err)
+	}
+	return nil
 }
 
 func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, sessions appSessions, auth apiAuth) *chi.Mux {
@@ -412,7 +436,7 @@ func buildHandler(w http.ResponseWriter, _ *http.Request) {
 func graphqlHandler(resolver *graph.Resolver, auth apiAuth, member bool) http.Handler {
 	server := handler.New(generated.NewExecutableSchema(generated.Config{
 		Resolvers:  resolver,
-		Directives: graph.NewDirectiveRoot(auth.admin, auth.reporting),
+		Directives: graph.NewDirectiveRoot(auth.admin, auth.reporting, auth.membersAdmin),
 	}))
 	server.AddTransport(transport.Options{})
 	server.AddTransport(transport.GET{})

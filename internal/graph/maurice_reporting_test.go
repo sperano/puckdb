@@ -37,7 +37,7 @@ func newReportingServer(t *testing.T, reporting ReportingAuth, reader MauriceRep
 	}
 	schema := handler.New(generated.NewExecutableSchema(generated.Config{
 		Resolvers:  &Resolver{MauriceReporting: reader},
-		Directives: NewDirectiveRoot(AdminAuth{Group: config.DefaultAdminGroup, Token: testAdminToken}, reporting),
+		Directives: NewDirectiveRoot(AdminAuth{Group: config.DefaultAdminGroup, Token: testAdminToken}, reporting, MembersAdminAuth{}),
 	}))
 	schema.AddTransport(transport.POST{})
 	server := httptest.NewServer(appuser.IgnoreForeignHeaders(provider)(httpx.HeaderContext(schema)))
