@@ -53,6 +53,10 @@ const (
 	MaxMemory     = 1 << 28 // 256MB
 	buildPath     = "/build"
 	graphQLPath   = "/graphql"
+	// pingPath is the kubelet probes' path, the one path a member instance
+	// answers without a login identity.
+	pingPath    = "/ping"
+	metricsPath = "/metrics"
 	// draftBoardPath is where the API mounts the embedded live draft board.
 	draftBoardPath = "/draft"
 	// replayPath is where the API mounts the embedded rink replay page.
@@ -271,6 +275,30 @@ type appSessions struct {
 	// resolve resolves the PuckDB user and session of GraphQL requests on
 	// demand (appuser.Middleware).
 	resolve func(http.Handler) http.Handler
+	// require, set on a member instance only, refuses every request but
+	// the probes' without a valid identity, before any handler
+	// (appuser.RequireIdentity).
+	require func(http.Handler) http.Handler
+	// member is an instance serving people other than the owner: the
+	// cloudflare login provider. It serves Maurice to its users and nothing
+	// of the owner's (graph.MemberRootFields, no playground, introspection,
+	// metrics or Yahoo login).
+	member bool
+}
+
+// sessionsFor authenticates requests with provider, resolving users through
+// store. The cloudflare provider makes a member instance: its gateway route
+// is public, so the API is the gate for every request.
+func sessionsFor(provider appuser.Provider, store appuser.Store, hasher *appuser.Hasher) appSessions {
+	sessions := appSessions{
+		filter:  appuser.IgnoreForeignHeaders(provider),
+		resolve: appuser.Middleware(provider, store, hasher),
+	}
+	if provider.Name() == appuser.ProviderCloudflare {
+		sessions.require = appuser.RequireIdentity(provider, pingPath)
+		sessions.member = true
+	}
+	return sessions
 }
 
 // newAppSessions builds the configured login provider and the user and
@@ -306,10 +334,7 @@ func newAppSessions(pool *pgxpool.Pool) (appSessions, error) {
 		return appSessions{}, err
 	}
 	log.Info().Str("instance", instance).Str("provider", provider.Name()).Int("members", members.Len()).Msg("login provider")
-	return appSessions{
-		filter:  appuser.IgnoreForeignHeaders(provider),
-		resolve: appuser.Middleware(provider, store, hasher),
-	}, nil
+	return sessionsFor(provider, store, hasher), nil
 }
 
 // apiAuth is how the API server authenticates to Yahoo and authorizes
@@ -330,13 +355,19 @@ func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, session
 	// Before HeaderContext: nothing downstream sees the other provider's
 	// headers.
 	r.Use(sessions.filter)
+	if sessions.require != nil {
+		// Every route below, and the not-found answer, needs an identity.
+		r.Use(sessions.require)
+	}
 	r.Use(httpx.HeaderContext)
 
-	r.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
+	r.Get(pingPath, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("pong"))
 	})
 	r.Get(buildPath, buildHandler)
-	r.Handle("/metrics", metrics.HandlerFor(metrics.APIRegistry))
+	if !sessions.member {
+		r.Handle(metricsPath, metrics.HandlerFor(metrics.APIRegistry))
+	}
 	r.Get("/", homeHandler)
 	r.Mount(draftBoardPath, draftboardui.Handler(draftBoardPath))
 	r.Mount(replayPath, replayui.Handler(replayPath))
@@ -347,15 +378,20 @@ func setupAPIRouter(redisClient *redis.Client, resolver *graph.Resolver, session
 	r.Mount(documentaryPath, documentaryui.Handler(documentaryPath))
 	// GraphQL
 	r.Route(graphQLPath, func(r chi.Router) {
-		r.Get("/", playgroundHandler().ServeHTTP)
-		r.With(sessions.resolve).Post("/query", graphqlHandler(resolver, auth).ServeHTTP)
+		if !sessions.member {
+			r.Get("/", playgroundHandler().ServeHTTP)
+		}
+		r.With(sessions.resolve).Post("/query", graphqlHandler(resolver, auth, sessions.member).ServeHTTP)
 	})
-	// Yahoo Oauth2
-	r.Route("/yahoo", func(r chi.Router) {
-		r.Get("/login", httpx.YahooLoginHandler(redisClient, auth.yahoo))
-		r.Get("/authenticated", httpx.YahooAuthenticatedHandler(redisClient, auth.yahoo))
-		r.Get("/landed", httpx.YahooLandedHandler)
-	})
+	// Yahoo Oauth2: the grant every instance shares (in Redis), which only
+	// the owner's instance may replace.
+	if !sessions.member {
+		r.Route("/yahoo", func(r chi.Router) {
+			r.Get("/login", httpx.YahooLoginHandler(redisClient, auth.yahoo))
+			r.Get("/authenticated", httpx.YahooAuthenticatedHandler(redisClient, auth.yahoo))
+			r.Get("/landed", httpx.YahooLandedHandler)
+		})
+	}
 	return r
 }
 
@@ -364,7 +400,9 @@ func buildHandler(w http.ResponseWriter, _ *http.Request) {
 	_, _ = fmt.Fprint(w, config.BuildNumber)
 }
 
-func graphqlHandler(resolver *graph.Resolver, auth apiAuth) http.Handler {
+// graphqlHandler serves the schema; a member instance serves only
+// graph.MemberRootFields, without introspection.
+func graphqlHandler(resolver *graph.Resolver, auth apiAuth, member bool) http.Handler {
 	server := handler.New(generated.NewExecutableSchema(generated.Config{
 		Resolvers:  resolver,
 		Directives: graph.NewDirectiveRoot(auth.admin, auth.reporting),
@@ -377,7 +415,11 @@ func graphqlHandler(resolver *graph.Resolver, auth apiAuth) http.Handler {
 		MaxMemory:     MaxMemory,
 	})
 	server.SetQueryCache(lru.New[*ast.QueryDocument](config.DefaultGraphQLQueryCacheSize))
-	server.Use(extension.Introspection{})
+	if member {
+		server.Use(graph.NewRootFieldAllowlist(graph.MemberRootFields))
+	} else {
+		server.Use(extension.Introspection{})
+	}
 	server.Use(extension.AutomaticPersistedQuery{
 		Cache: lru.New[string](config.DefaultGraphQLAPQCacheSize),
 	})
