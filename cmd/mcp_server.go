@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/chemistry"
@@ -44,6 +45,7 @@ const mcpServerIdleTimeout = 2 * time.Minute
 // can never drift.
 var mcpServerFlagGroups = []*config.FlagGroup{
 	&config.PostgresFlags,
+	&config.SchemaWaitFlags,
 	&config.MCPServerFlags,
 	&config.DraftAPIFlags,
 	&config.NewsSourcesFlags,
@@ -234,6 +236,20 @@ func checkMCPLeagueKeys(ctx context.Context, leagues mcpLeagueLister, opts mcpse
 	return err
 }
 
+// startMCPQueries waits for the schema, then checks the configured leagues
+// against it: a server started before the worker's migration waits instead
+// of failing its first read.
+func startMCPQueries(ctx context.Context, pool *pgxpool.Pool, opts mcpserver.Options) (*sqlcdb.Queries, error) {
+	if err := waitForSchema(ctx, viper.GetViper(), pool); err != nil {
+		return nil, err
+	}
+	queries := database.NewQueries(pool)
+	if err := checkMCPLeagueKeys(ctx, queries, opts); err != nil {
+		return nil, err
+	}
+	return queries, nil
+}
+
 func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Options, auth mcpAuth) error {
 	ctx := cmd.Context()
 
@@ -243,8 +259,8 @@ func runMCPServer(cmd *cobra.Command, transport mcpTransport, opts mcpserver.Opt
 	}
 	defer pool.Close()
 
-	queries := database.NewQueries(pool)
-	if err := checkMCPLeagueKeys(ctx, queries, opts); err != nil {
+	queries, err := startMCPQueries(ctx, pool, opts)
+	if err != nil {
 		return err
 	}
 	opts.Draft = newDraftService(pool)

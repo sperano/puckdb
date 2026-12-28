@@ -79,6 +79,7 @@ var apiFlagGroups = []*config.FlagGroup{
 	&config.TLSFlags,
 	&config.MauriceFlags,
 	&config.PostgresFlags,
+	&config.SchemaWaitFlags,
 	&config.AdminAuthFlags,
 	&config.MauriceReportingFlags,
 	&config.AppSessionFlags,
@@ -107,7 +108,7 @@ func cmdAPI() *cobra.Command {
 			defer pool.Close()
 			// Before any other client: a missing instance name, a bad
 			// login provider or reporting it cannot authorize fails fast.
-			sessions, err := newAppSessions(cmd.Context(), pool, storedMembers)
+			sessions, err := startAppSessions(cmd.Context(), pool)
 			if err != nil {
 				return err
 			}
@@ -303,6 +304,16 @@ func sessionsFor(provider appuser.Provider, store appuser.Store, hasher *appuser
 
 // membersOf gives the reader of a store's instance members.
 type membersOf func(store *appuser.PGStore) appuser.MemberLoader
+
+// startAppSessions waits for the schema, then builds the app sessions, whose
+// first members read needs app_members: a pod started before the worker's
+// migration waits instead of failing on the missing table.
+func startAppSessions(ctx context.Context, pool *pgxpool.Pool) (appSessions, error) {
+	if err := waitForSchema(ctx, viper.GetViper(), pool); err != nil {
+		return appSessions{}, err
+	}
+	return newAppSessions(ctx, pool, storedMembers)
+}
 
 // storedMembers reads the members from app_members.
 func storedMembers(store *appuser.PGStore) appuser.MemberLoader { return store.Members }

@@ -158,6 +158,7 @@ const (
 	FlagPostgresSSLMode      = "postgres-ssl-mode"
 	FlagPostgresTimeZone     = "postgres-time-zone"
 	FlagPostgresMaxOpenConns = "postgres-max-open-conns"
+	FlagSchemaWaitSeconds    = "schema-wait-seconds"
 	FlagPostgresMaxIdleConns = "postgres-max-idle-conns"
 )
 
@@ -444,6 +445,14 @@ var PostgresFlags = FlagGroup{
 		{FlagPostgresTimeZone, "", DefaultPostgresTimeZone, "Postgres time zone", false},
 		{FlagPostgresMaxIdleConns, "", DefaultPostgresMaxIdleConns, "Maximum idle database connections", false},
 		{FlagPostgresMaxOpenConns, "", DefaultPostgresMaxOpenConns, "Maximum open database connections", false},
+	},
+}
+
+// SchemaWaitFlags bound how long api and mcp-server wait at startup for the
+// database schema to reach this binary's migrations.
+var SchemaWaitFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagSchemaWaitSeconds, "", DefaultSchemaWaitSeconds, "Seconds to wait at startup for the database's recorded migration version to reach this binary's newest migration (the worker runs the migrations); 0 checks once", false},
 	},
 }
 
