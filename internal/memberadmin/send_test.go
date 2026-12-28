@@ -228,3 +228,30 @@ func TestSendInvites_NoSendStartsOnceTheBudgetPassed(t *testing.T) {
 	}, results)
 	assert.Equal(t, []string{"a@example.com"}, mailer.recipients())
 }
+
+func TestSendInvites_ZeroBudgetIsTheDefault(t *testing.T) {
+	sender, _ := newThreeInvitees(t)
+	mailer := &recordingMailer{}
+	sender.Mail = mailer.send
+	sender.Budget = 0
+	// The clock's readings, in order: the deadline (t0 + DefaultSendBudget),
+	// a's check and date (a second before it), b's check (at it); the last
+	// reading repeats.
+	beforeDeadline := t0.Add(DefaultSendBudget - time.Second)
+	readings := []time.Time{t0, beforeDeadline, beforeDeadline, t0.Add(DefaultSendBudget)}
+	sender.Now = func() time.Time {
+		now := readings[0]
+		if len(readings) > 1 {
+			readings = readings[1:]
+		}
+		return now
+	}
+	results, err := sender.SendInvites(context.Background(), testInstance, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{
+		{Email: "a@example.com", Status: SendSent, SentAt: beforeDeadline, Sends: 1},
+		{Email: "b@example.com", Status: SendFailed, Error: errTextOverBudget},
+		{Email: "c@example.com", Status: SendFailed, Error: errTextOverBudget},
+	}, results)
+	assert.Equal(t, []string{"a@example.com"}, mailer.recipients())
+}
