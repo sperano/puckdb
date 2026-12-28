@@ -19,7 +19,8 @@ type lazyUser struct {
 }
 
 // Middleware makes the request's user available through Current. Resolution
-// is lazy: the first Current call authenticates the request with provider,
+// is lazy: the first Current call authenticates the request with provider
+// (or takes the identity RequireIdentity verified),
 // upserts the user, resolves or opens the PuckDB session, and sets the session
 // cookie when a new session was opened (before the response is written).
 func Middleware(provider Provider, store Store, hasher *Hasher) func(http.Handler) http.Handler {
@@ -34,7 +35,7 @@ func Middleware(provider Provider, store Store, hasher *Hasher) func(http.Handle
 }
 
 func resolveRequest(ctx context.Context, provider Provider, store Store, hasher *Hasher, w http.ResponseWriter, r *http.Request) (User, error) {
-	identity, err := provider.Authenticate(ctx, r.Header)
+	identity, err := authenticate(ctx, provider, r)
 	if err != nil {
 		return User{}, err
 	}

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -69,6 +70,17 @@ func NewAccessVerifier(cfg CloudflareAccessConfig) (*AccessVerifier, error) {
 	}
 	issuer := "https://" + domain
 	return newAccessVerifier(issuer, cfg.Audience, newKeySet(issuer+cfAccessCertsPath, nil, time.Now), time.Now), nil
+}
+
+// newAccessVerifierWithCerts is NewAccessVerifier fetching the signing keys
+// from certsURL with client instead of the team domain.
+func newAccessVerifierWithCerts(cfg CloudflareAccessConfig, certsURL string, client *http.Client) (*AccessVerifier, error) {
+	v, err := NewAccessVerifier(cfg)
+	if err != nil {
+		return nil, err
+	}
+	v.keys = newKeySet(certsURL, client, time.Now)
+	return v, nil
 }
 
 func newAccessVerifier(issuer, audience string, keys *keySet, now func() time.Time) *AccessVerifier {

@@ -90,6 +90,18 @@ func NewCloudflareProvider(cfg CloudflareAccessConfig) (*CloudflareProvider, err
 	return &CloudflareProvider{verifier: verifier}, nil
 }
 
+// NewCloudflareProviderWithCerts is NewCloudflareProvider fetching the
+// signing keys from certsURL with client instead of the team domain's
+// Cloudflare endpoint: for tests serving their own keys
+// (internal/fixtures/cfaccessfixtures), never configuration.
+func NewCloudflareProviderWithCerts(cfg CloudflareAccessConfig, certsURL string, client *http.Client) (*CloudflareProvider, error) {
+	verifier, err := newAccessVerifierWithCerts(cfg, certsURL, client)
+	if err != nil {
+		return nil, err
+	}
+	return &CloudflareProvider{verifier: verifier}, nil
+}
+
 // Name implements Provider.
 func (*CloudflareProvider) Name() string { return ProviderCloudflare }
 
