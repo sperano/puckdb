@@ -52,7 +52,9 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, unauthenticatedBody, http.StatusUnauthorized)
 		return
 	}
-	log.Warn().Err(err).Str("path", r.URL.Path).Msg("request identity could not be verified")
+	// Debug, not Warn: during a key set outage every request lands here,
+	// and the failed fetch already logged one warning (keySet.startRefresh).
+	log.Debug().Err(err).Str("path", r.URL.Path).Msg("request identity could not be verified")
 	http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 }
 

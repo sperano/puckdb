@@ -30,7 +30,13 @@ func (s *countingStore) Resolve(context.Context, appuser.SessionRequest) (appuse
 // Authentik caller through store.
 func memberServer(t *testing.T, store appuser.Store) *httptest.Server {
 	t.Helper()
-	schema := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: &Resolver{}}))
+	return memberServerWith(t, store, &Resolver{})
+}
+
+// memberServerWith is memberServer over resolver.
+func memberServerWith(t *testing.T, store appuser.Store, resolver *Resolver) *httptest.Server {
+	t.Helper()
+	schema := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: resolver}))
 	schema.AddTransport(transport.POST{})
 	schema.Use(NewRootFieldAllowlist(MemberRootFields))
 	hasher, err := appuser.NewHasher([]byte("test-key"))
@@ -78,6 +84,19 @@ func TestRootFieldAllowlist_ServesListedFields(t *testing.T) {
 
 	resp = postGraphQL(t, server, memberCaller, `{ buildNumber @skip(if: true) mauriceMe { firstName } }`, nil)
 	assert.Empty(t, resp.Errors, "a skipped field is not selected")
+}
+
+// A listed mutation is looked up under the mutation operation and runs.
+func TestRootFieldAllowlist_ServesListedMutations(t *testing.T) {
+	store := &countingStore{}
+	picker := &fakeTeamPicker{}
+	server := memberServerWith(t, store, &Resolver{MauriceTeams: picker})
+
+	resp := postGraphQL(t, server, memberCaller, `mutation { mauriceDismissTeamOffer }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"mauriceDismissTeamOffer":true}`, string(resp.Data))
+	assert.Equal(t, int32(1), store.resolves.Load())
+	assert.Equal(t, []string{"user-1"}, picker.users, "the picker ran for the caller")
 }
 
 func TestRootFieldAllowlist_Validate(t *testing.T) {

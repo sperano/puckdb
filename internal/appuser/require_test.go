@@ -1,17 +1,24 @@
 package appuser
 
 import (
+	"bytes"
 	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // probePath is the open path of the RequireIdentity tests.
 const probePath = "/ping"
+
+// outageRequests is how many requests the key set outage test sends.
+const outageRequests = 2
 
 // gated runs req through RequireIdentity(p, probePath) and reports the status
 // and whether the handler ran.
@@ -85,9 +92,19 @@ func TestRequireIdentity_UnavailableKeysAre503(t *testing.T) {
 	p := &CloudflareProvider{verifier: testVerifier(srv, newClock())}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set(HeaderCfAccessJWT, signToken(t, a, kidA, validClaims()))
-	code, _, ran := gated(p, req)
-	assert.Equal(t, http.StatusServiceUnavailable, code, "an outage is not the caller's missing login")
-	assert.False(t, ran)
+	var logs bytes.Buffer
+	previous := log.Logger
+	log.Logger = zerolog.New(&logs).Level(zerolog.DebugLevel)
+	t.Cleanup(func() { log.Logger = previous })
+
+	for range outageRequests {
+		code, _, ran := gated(p, req)
+		assert.Equal(t, http.StatusServiceUnavailable, code, "an outage is not the caller's missing login")
+		assert.False(t, ran)
+	}
+	assert.Equal(t, int32(1), srv.fetches.Load(), "the second request reuses the failed fetch")
+	assert.Equal(t, 1, strings.Count(logs.String(), `"level":"warn"`), "one warning per failed fetch, not per request")
+	assert.Equal(t, outageRequests, strings.Count(logs.String(), `"level":"debug"`), "each refusal at debug")
 }
 
 // The identity the gate verified is the one Middleware resolves, without
