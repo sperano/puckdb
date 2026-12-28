@@ -106,12 +106,10 @@ func cmdAPI() *cobra.Command {
 				return fmt.Errorf("open database pool: %w", err)
 			}
 			defer pool.Close()
-			// Before any other client: a missing instance name, a bad
-			// login provider or reporting it cannot authorize fails fast.
-			sessions, err := startAppSessions(cmd.Context(), pool)
-			if err != nil {
-				return err
-			}
+			// Before the schema wait and any other client: reporting it
+			// cannot authorize, a missing instance name or a bad login
+			// provider fails fast (startAppSessions checks the last two
+			// before waiting).
 			auth := apiAuth{
 				yahoo:     yahooAuthFrom(viper.GetViper()),
 				admin:     adminAuthFrom(viper.GetViper()),
@@ -119,6 +117,10 @@ func cmdAPI() *cobra.Command {
 			}
 			if err := auth.reporting.Validate(); err != nil {
 				return fmt.Errorf("--%s: %w", config.FlagMauriceReportingEnabled, err)
+			}
+			sessions, err := startAppSessions(cmd.Context(), pool)
+			if err != nil {
+				return err
 			}
 
 			// the oauth2 token for yahoo authentication is cached in redis
@@ -305,14 +307,20 @@ func sessionsFor(provider appuser.Provider, store appuser.Store, hasher *appuser
 // membersOf gives the reader of a store's instance members.
 type membersOf func(store *appuser.PGStore) appuser.MemberLoader
 
-// startAppSessions waits for the schema, then builds the app sessions, whose
-// first members read needs app_members: a pod started before the worker's
-// migration waits instead of failing on the missing table.
+// startAppSessions checks the instance and login provider, waits for the
+// schema, then builds the app sessions, whose first members read needs
+// app_members: a pod started before the worker's migration waits instead of
+// failing on the missing table, and a configuration error fails before the
+// wait.
 func startAppSessions(ctx context.Context, pool *pgxpool.Pool) (appSessions, error) {
+	login, err := appLoginFrom(viper.GetViper())
+	if err != nil {
+		return appSessions{}, err
+	}
 	if err := waitForSchema(ctx, viper.GetViper(), pool); err != nil {
 		return appSessions{}, err
 	}
-	return newAppSessions(ctx, pool, storedMembers)
+	return buildAppSessions(ctx, pool, storedMembers, login)
 }
 
 // storedMembers reads the members from app_members.
@@ -322,14 +330,37 @@ func storedMembers(store *appuser.PGStore) appuser.MemberLoader { return store.M
 // members (members, or the deprecated members file) applied, and the user
 // and session resolution among the users of the configured instance.
 func newAppSessions(ctx context.Context, pool *pgxpool.Pool, members membersOf) (appSessions, error) {
-	instance := strings.TrimSpace(viper.GetString(config.FlagInstance))
-	if instance == "" {
-		return appSessions{}, fmt.Errorf("--%s (PUCKDB_INSTANCE) is required: users and their conversations belong to one instance", config.FlagInstance)
-	}
-	provider, err := appuser.NewProvider(appAuthFrom(viper.GetViper()))
+	login, err := appLoginFrom(viper.GetViper())
 	if err != nil {
-		return appSessions{}, fmt.Errorf("--%s: %w", config.FlagAuthProvider, err)
+		return appSessions{}, err
 	}
+	return buildAppSessions(ctx, pool, members, login)
+}
+
+// appLogin is the configured instance and its login provider, read without
+// touching the database.
+type appLogin struct {
+	instance string
+	provider appuser.Provider
+}
+
+// appLoginFrom reads the required instance name and builds the login
+// provider.
+func appLoginFrom(v *viper.Viper) (appLogin, error) {
+	instance := strings.TrimSpace(v.GetString(config.FlagInstance))
+	if instance == "" {
+		return appLogin{}, fmt.Errorf("--%s (PUCKDB_INSTANCE) is required: users and their conversations belong to one instance", config.FlagInstance)
+	}
+	provider, err := appuser.NewProvider(appAuthFrom(v))
+	if err != nil {
+		return appLogin{}, fmt.Errorf("--%s: %w", config.FlagAuthProvider, err)
+	}
+	return appLogin{instance: instance, provider: provider}, nil
+}
+
+// buildAppSessions builds the app sessions of login, reading the members.
+func buildAppSessions(ctx context.Context, pool *pgxpool.Pool, members membersOf, login appLogin) (appSessions, error) {
+	instance, provider := login.instance, login.provider
 	store, err := appuser.NewPGStore(pool, instance, appuser.SessionIdleTimeout)
 	if err != nil {
 		return appSessions{}, err

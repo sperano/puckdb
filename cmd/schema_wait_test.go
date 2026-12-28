@@ -97,6 +97,32 @@ func TestStartAppSessionsWaitsForTheSchemaBeforeReadingMembers(t *testing.T) {
 	assert.NotContains(t, err.Error(), "read the instance's members")
 }
 
+// Regression: the instance and login provider were checked only after the
+// schema wait, so on an unmigrated database a configuration error waited out
+// --schema-wait-seconds and was reported as the schema being behind.
+func TestStartAppSessionsChecksTheLoginBeforeTheSchemaWait(t *testing.T) {
+	pool := unmigratedPool(t)
+	for _, tc := range []struct {
+		name, instance, provider, want string
+	}{
+		{"no instance", "", config.DefaultAuthProvider,
+			"--instance (PUCKDB_INSTANCE) is required: users and their conversations belong to one instance"},
+		{"unknown provider", "maurice-schema-wait", "bogus",
+			`--auth-provider: unknown login provider "bogus" (want authentik or cloudflare)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			viper.Set(config.FlagAuthProvider, tc.provider)
+			viper.Set(config.FlagInstance, tc.instance)
+			viper.Set(config.FlagSchemaWaitSeconds, 0)
+
+			_, err := startAppSessions(context.Background(), pool)
+			require.EqualError(t, err, tc.want)
+		})
+	}
+}
+
 // On a migrated database the wait adds nothing: startup reads the members.
 func TestStartAppSessionsOnAMigratedDatabase(t *testing.T) {
 	pool := pgtest.Open(t, "app_members")
