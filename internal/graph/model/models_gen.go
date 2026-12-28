@@ -992,7 +992,7 @@ type MauriceDraftWatchStatus struct {
 
 // The caller's profile.
 type MauriceMe struct {
-	// The name to greet the caller by: the name of their login email's entry in the instance's members file (--maurice-members), else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access).
+	// The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access).
 	FirstName string `json:"firstName"`
 }
 
@@ -3167,7 +3167,7 @@ func (e MauriceReportingTurnStatus) MarshalJSON() ([]byte, error) {
 type MauriceTeamLinkSource string
 
 const (
-	// The login email, or the members file's Yahoo email for it, matches one of the team's Yahoo managers.
+	// The login email, or the member's Yahoo email for it, matches one of the team's Yahoo managers.
 	MauriceTeamLinkSourceEmail MauriceTeamLinkSource = "EMAIL"
 	// An operator linked it (puckdb user link-team).
 	MauriceTeamLinkSourceManual MauriceTeamLinkSource = "MANUAL"

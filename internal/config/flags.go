@@ -400,9 +400,11 @@ const (
 	// the cloudflare provider.
 	FlagCloudflareAccessAUD = "cloudflare-access-aud"
 
-	// FlagMauriceMembers is the path of the instance's members file
-	// (appuser.Members): who each login email is (first name) and the Yahoo
-	// email whose teams are theirs. Empty: no file.
+	// FlagMauriceMembers is the path of an instance's members file
+	// (appuser.Members): who each login email is (first name), the Yahoo
+	// email whose teams are theirs and whether to invite them. Read by
+	// `user import-members` into app_members; on `api` it is deprecated
+	// (it overrides app_members while given). Empty: no file.
 	FlagMauriceMembers = "maurice-members"
 
 	// FlagInviteURL is the instance address `user send-invites` links to.
@@ -410,6 +412,9 @@ const (
 	// FlagInviteDryRun makes `user send-invites` list the invites without
 	// sending any.
 	FlagInviteDryRun = "invite-dry-run"
+	// FlagInviteResend lists the members (login emails, comma-separated)
+	// `user send-invites` sends their invitation again.
+	FlagInviteResend = "invite-resend"
 )
 
 // API client basic-auth flags. CLI commands that call the GraphQL API
@@ -618,7 +623,10 @@ var AppSessionFlags = FlagGroup{
 		{FlagAuthProvider, "", DefaultAuthProvider, "Login provider of this instance: authentik (forward-auth headers) or cloudflare (verified Cloudflare Access JWT)", false},
 		{FlagCloudflareAccessTeamDomain, "", "", "Cloudflare Zero Trust team domain (<team>.cloudflareaccess.com), required by the cloudflare login provider", false},
 		{FlagCloudflareAccessAUD, "", "", "AUD tag of this instance's Cloudflare Access application, required by the cloudflare login provider", false},
-		{FlagMauriceMembers, "", DefaultMauriceMembers, "Path of a YAML file mapping login emails to a first name and a Yahoo email whose teams are theirs; a malformed file fails startup (default: none)", false},
+		{FlagMauriceMembers, "", DefaultMauriceMembers, "Path of a YAML members file used instead of the instance's members in the database (app_members); a malformed file fails startup (default: none, read the database)", false},
+	},
+	Deprecated: map[string]string{
+		FlagMauriceMembers: "members are read from the database: import the file once with `puckdb user import-members`, then drop the flag",
 	},
 }
 
@@ -635,9 +643,17 @@ var UserTeamLinkFlags = FlagGroup{
 // UserTeamLinkFlags and SMTPFlags.
 var UserSendInvitesFlags = FlagGroup{
 	Flags: []FlagDef{
-		{FlagMauriceMembers, "", DefaultMauriceMembers, "Path of the instance's members file, whose send_invite: true entries are invited (required)", false},
 		{FlagInviteURL, "", DefaultInviteURL, "Address of the instance the invitation links to (required)", false},
 		{FlagInviteDryRun, "", DefaultInviteDryRun, "List who is invited already and who would be, sending nothing", false},
+		{FlagInviteResend, "", DefaultInviteResend, "Comma-separated login emails of members marked invite to send their invitation again, even if one was sent (default: none)", false},
+	},
+}
+
+// UserImportMembersFlags defines the flags `user import-members` adds to
+// UserTeamLinkFlags.
+var UserImportMembersFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagMauriceMembers, "", DefaultMauriceMembers, "Path of the members file to import into the instance's members (required)", false},
 	},
 }
 

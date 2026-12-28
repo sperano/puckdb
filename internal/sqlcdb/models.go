@@ -741,10 +741,22 @@ func (ns NullZoneCode) Value() (driver.Value, error) {
 	return string(ns.ZoneCode), nil
 }
 
+type AppMember struct {
+	Instance   string             `json:"instance"`
+	Email      string             `json:"email"`
+	Name       pgtype.Text        `json:"name"`
+	YahooEmail pgtype.Text        `json:"yahoo_email"`
+	Invite     bool               `json:"invite"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type AppMemberInvite struct {
-	Instance string             `json:"instance"`
-	Email    string             `json:"email"`
-	SentAt   pgtype.Timestamptz `json:"sent_at"`
+	Instance    string             `json:"instance"`
+	Email       string             `json:"email"`
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
+	LastSentAt  pgtype.Timestamptz `json:"last_sent_at"`
+	SendCount   int32              `json:"send_count"`
 }
 
 type AppSession struct {

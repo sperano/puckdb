@@ -69,7 +69,7 @@ var (
 // Identity is the trusted identity of a request. Provider and Subject are
 // the stable key; Username, DisplayName and Email are mutable snapshots
 // (empty when the provider gives none). FirstName and MemberYahooEmail come
-// from the login email's members file entry (WithMembers), empty without
+// from the login email's member entry (WithMembers), empty without
 // one; the entry's name also replaces DisplayName.
 type Identity struct {
 	Provider         string

@@ -147,7 +147,7 @@ nobody@example.com:
 
 	zoe, ok := members.Lookup("zoe@example.com")
 	require.True(t, ok)
-	assert.Equal(t, Member{Name: "Zoé", SendInvite: true}, zoe)
+	assert.Equal(t, Member{Name: "Zoé", Invite: true}, zoe)
 	jean, ok := members.Lookup("jean@example.com")
 	require.True(t, ok)
 	assert.Equal(t, Member{Name: "Jean"}, jean, "send_invite: false is no invite")
@@ -268,4 +268,59 @@ func TestMiddleware_UserCarriesTheGreetingName(t *testing.T) {
 	_, users, errs = serve(t, store, httptest.NewRequest(http.MethodPost, "/", nil), 1)
 	require.ErrorIs(t, errs[0], ErrUnauthenticated)
 	assert.Empty(t, users[0].FirstName)
+}
+
+func TestNewMembers(t *testing.T) {
+	members, err := NewMembers([]MemberEntry{
+		{Email: "zoe@example.com", Member: Member{Name: " Zoé ", YahooEmail: " zoe@yahoo.ca ", Invite: true}},
+		{Email: "Eric@Example.com"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []MemberEntry{
+		{Email: "eric@example.com"},
+		{Email: "zoe@example.com", Member: Member{Name: "Zoé", YahooEmail: "zoe@yahoo.ca", Invite: true}},
+	}, members.Entries(), "lower-cased login emails, trimmed fields, sorted by email")
+
+	cases := map[string]struct {
+		entries []MemberEntry
+		want    string
+	}{
+		"not an address":    {[]MemberEntry{{Email: "eric"}}, `login email "eric": not an email address`},
+		"display name":      {[]MemberEntry{{Email: "Eric <eric@example.com>"}}, `login email "Eric <eric@example.com>": not a bare email address`},
+		"bad yahoo email":   {[]MemberEntry{{Email: "eric@example.com", Member: Member{YahooEmail: "eric"}}}, `login email "eric@example.com": yahoo_email "eric": not an email address`},
+		"twice in any case": {[]MemberEntry{{Email: "eric@example.com"}, {Email: "ERIC@example.com"}}, `login email "ERIC@example.com" is listed twice (emails are compared case-insensitively)`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewMembers(tc.entries)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
+func TestMembers_EntriesOfNone(t *testing.T) {
+	assert.Empty(t, Members{}.Entries())
+}
+
+// swappableDirectory serves whatever members it holds now.
+type swappableDirectory struct{ members Members }
+
+func (d *swappableDirectory) Current(context.Context) Members { return d.members }
+
+func TestWithMembers_ReadsTheDirectoryAtEachRequest(t *testing.T) {
+	ctx := context.Background()
+	dir := &swappableDirectory{}
+	id := Identity{Provider: ProviderCloudflare, Subject: "s", Username: "jean@example.com", Email: "jean@example.com"}
+	provider := WithMembers(stubProvider{id: id}, dir)
+
+	got, err := provider.Authenticate(ctx, nil)
+	require.NoError(t, err)
+	assert.Equal(t, id, got, "no member yet")
+
+	members, err := ParseMembers([]byte("jean@example.com: {name: Jean}\n"))
+	require.NoError(t, err)
+	dir.members = members
+	got, err = provider.Authenticate(ctx, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "Jean", got.FirstName, "a member added later applies on the next request")
 }

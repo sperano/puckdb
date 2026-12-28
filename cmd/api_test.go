@@ -305,7 +305,7 @@ func TestNewAppSessionsRequiresInstance(t *testing.T) {
 	t.Cleanup(viper.Reset)
 	viper.Set(config.FlagInstance, "  ")
 
-	_, err := newAppSessions(nil)
+	_, err := newAppSessions(context.Background(), nil, noMembers)
 	require.ErrorContains(t, err, "--"+config.FlagInstance+" (PUCKDB_INSTANCE) is required")
 }
 
@@ -327,7 +327,7 @@ func TestNewAppSessionsRejectsBadProvider(t *testing.T) {
 			for k, v := range settings {
 				viper.Set(k, v)
 			}
-			_, err := newAppSessions(nil)
+			_, err := newAppSessions(context.Background(), nil, noMembers)
 			require.ErrorContains(t, err, "--"+config.FlagAuthProvider)
 		})
 	}
@@ -387,7 +387,7 @@ func TestNewAppSessionsBuildsProvider(t *testing.T) {
 			for k, v := range tc.settings {
 				viper.Set(k, v)
 			}
-			sessions, err := newAppSessions(nil)
+			sessions, err := newAppSessions(context.Background(), nil, noMembers)
 			require.NoError(t, err)
 
 			for header, kept := range map[string]bool{tc.keeps: true, tc.drops: false} {

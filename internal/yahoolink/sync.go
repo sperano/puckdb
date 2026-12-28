@@ -11,7 +11,7 @@ import (
 
 // SyncEmailLinks links userID to every Yahoo account and team whose
 // yahoo_team_managers row's email matches one of emails case-insensitively
-// (the login email, and the members file's Yahoo email for it when it has
+// (the login email, and the member's Yahoo email for it when it has
 // one), as SourceEmail: a guid link for a row that resolves to a guid, a team
 // link for one that does not. It removes userID's own email-sourced links the
 // match no longer gives (an email change, the manager row's, or a row that

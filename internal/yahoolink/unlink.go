@@ -27,13 +27,13 @@ func (u Unlinked) Removed() bool { return u.Team || len(u.GUIDs) > 0 || u.Reject
 // team, of any source (email, manual or self): its team link, and its guid links to the team's
 // managers, which also removes those accounts' other teams. It refuses, with
 // ErrEmailLinkStillMatches and removing nothing, when the login email or
-// the member Yahoo email (the members file's, as of the user's last login),
+// the member Yahoo email (the member's, as of the user's last login),
 // read under the user row lock, still matches a manager of that team or
 // resolves to a guid one of the team's managers resolves to, held or not: a
 // manual link gets no exemption, since an operator's Link promotes a
 // matching email link to manual (and SyncEmailLinks would just recreate it,
 // as SourceEmail, on the user's next authenticated request either way); fix
-// the yahoo_team_managers row's email, or the members file entry, instead.
+// the yahoo_team_managers row's email, or the member's Yahoo email, instead.
 // The checks and the deletes run in one transaction, so a failure removes
 // nothing. Unless an email still matches, it also removes the user's
 // deselection of the team (Picker.SetTeams), which no link reaches any more;

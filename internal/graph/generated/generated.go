@@ -11730,7 +11730,7 @@ type GameStoryXGCoverage {
 
 """The caller's profile."""
 type MauriceMe {
-	"""The name to greet the caller by: the name of their login email's entry in the instance's members file (--maurice-members), else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access)."""
+	"""The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access)."""
 	firstName: String!
 }
 
@@ -12335,7 +12335,7 @@ extend type Query {
 
 """How the caller is linked to a team."""
 enum MauriceTeamLinkSource {
-	"""The login email, or the members file's Yahoo email for it, matches one of the team's Yahoo managers."""
+	"""The login email, or the member's Yahoo email for it, matches one of the team's Yahoo managers."""
 	EMAIL
 	"""An operator linked it (puckdb user link-team)."""
 	MANUAL

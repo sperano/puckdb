@@ -195,6 +195,23 @@ func appAuthFrom(v *viper.Viper) appuser.AuthConfig {
 	}
 }
 
+// mauriceMemberDirectory gives the members the api applies: the members
+// file --maurice-members names, while the deprecated flag is given, else the
+// instance's members load reads (app_members), cached for
+// appuser.MembersCacheTTL. A file or first read that fails fails startup.
+func mauriceMemberDirectory(ctx context.Context, v *viper.Viper, load appuser.MemberLoader) (appuser.MemberDirectory, error) {
+	if path := strings.TrimSpace(v.GetString(config.FlagMauriceMembers)); path != "" {
+		log.Warn().Str("flag", config.FlagMauriceMembers).Str("path", path).
+			Msg("members file given: the instance's members in the database are ignored; import the file with `puckdb user import-members` and drop the flag")
+		return mauriceMembersFrom(v)
+	}
+	cache, err := appuser.NewMemberCache(ctx, load, appuser.MembersCacheTTL, time.Now)
+	if err != nil {
+		return nil, fmt.Errorf("read the instance's members: %w", err)
+	}
+	return cache, nil
+}
+
 // mauriceMembersFrom reads the members file --maurice-members names (no
 // entries when it names none).
 func mauriceMembersFrom(v *viper.Viper) (appuser.Members, error) {

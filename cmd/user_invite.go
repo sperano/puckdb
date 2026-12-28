@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/memberinvite"
@@ -28,14 +31,14 @@ var userSendInvitesFlagGroups = []*config.FlagGroup{
 func cmdUserSendInvites() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "send-invites",
-		Short: "Email members marked send_invite an invitation, once",
-		Long: `Email every entry of the members file (--maurice-members) with send_invite: true
-an invitation to the instance (--instance) at --invite-url, unless one was
-already sent to them for that instance (app_member_invites). Each sent
-invitation is recorded; one the SMTP server refuses is not, so the next run
-tries it again, and the command exits non-zero once every other invitee was
-tried. --invite-dry-run lists who was invited and who would be, sending
-nothing.`,
+		Short: "Email members marked invite an invitation, once unless resent",
+		Long: `Email every member of the instance (--instance) marked invite (app_members, see
+import-members) an invitation to the instance at --invite-url, unless one was
+already sent to them for that instance (app_member_invites); --invite-resend
+names members to send it again. Each sent invitation is recorded (first and
+last send, count); one the SMTP server refuses is not, so the next run tries
+it again, and the command exits non-zero once every other invitee was tried.
+--invite-dry-run lists who was invited and who would be, sending nothing.`,
 		Args:    cobra.NoArgs,
 		PreRunE: bindFlagsPreRunE(userSendInvitesFlagGroups...),
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -48,23 +51,36 @@ nothing.`,
 
 // sendInvitesSettings are the settings of one `user send-invites` run.
 type sendInvitesSettings struct {
-	instance    string
-	membersPath string
-	url         string
-	from        string
-	dryRun      bool
-	smtp        notify.SMTPConfig
+	instance string
+	url      string
+	from     string
+	dryRun   bool
+	// resend holds the lower-case login emails to invite again.
+	resend map[string]bool
+	smtp   notify.SMTPConfig
 }
 
 func sendInvitesSettingsFromFlags() sendInvitesSettings {
 	return sendInvitesSettings{
-		instance:    viper.GetString(config.FlagInstance),
-		membersPath: viper.GetString(config.FlagMauriceMembers),
-		url:         viper.GetString(config.FlagInviteURL),
-		from:        viper.GetString(config.FlagSMTPFrom),
-		dryRun:      viper.GetBool(config.FlagInviteDryRun),
-		smtp:        smtpConfigFromFlags(),
+		instance: strings.TrimSpace(viper.GetString(config.FlagInstance)),
+		url:      viper.GetString(config.FlagInviteURL),
+		from:     viper.GetString(config.FlagSMTPFrom),
+		dryRun:   viper.GetBool(config.FlagInviteDryRun),
+		resend:   parseResend(viper.GetString(config.FlagInviteResend)),
+		smtp:     smtpConfigFromFlags(),
 	}
+}
+
+// parseResend reads a comma-separated list of login emails, lower-cased as
+// members are compared; empty items are skipped.
+func parseResend(list string) map[string]bool {
+	resend := map[string]bool{}
+	for item := range strings.SplitSeq(list, ",") {
+		if email := strings.ToLower(strings.TrimSpace(item)); email != "" {
+			resend[email] = true
+		}
+	}
+	return resend
 }
 
 // validate refuses a run missing a required setting; the SMTP settings are
@@ -73,9 +89,6 @@ func (s sendInvitesSettings) validate() error {
 	var errs []error
 	if s.instance == "" {
 		errs = append(errs, fmt.Errorf("--%s is required", config.FlagInstance))
-	}
-	if s.membersPath == "" {
-		errs = append(errs, fmt.Errorf("--%s is required", config.FlagMauriceMembers))
 	}
 	if err := memberinvite.ValidateURL(s.url); err != nil {
 		errs = append(errs, fmt.Errorf("--%s: %w", config.FlagInviteURL, err))
@@ -93,39 +106,81 @@ func runUserSendInvites(ctx context.Context, out io.Writer) error {
 	if err := settings.validate(); err != nil {
 		return err
 	}
-	members, err := appuser.LoadMembers(settings.membersPath)
-	if err != nil {
-		return err
-	}
-	invitees := members.Invitees()
-	if len(invitees) == 0 {
-		_, err := fmt.Fprintf(out, "No entry of %s has send_invite: true.\n", settings.membersPath)
-		return err
-	}
 	pool, err := openPGXPool(ctx)
 	if err != nil {
 		return fmt.Errorf("open database pool: %w", err)
 	}
 	defer pool.Close()
+	mail := func(ctx context.Context, e notify.Email) error { return notify.Send(ctx, settings.smtp, e) }
+	return sendInstanceInvites(ctx, out, pool, settings, mail)
+}
+
+// sendInstanceInvites sends (or previews) the invitations of the members of
+// settings.instance marked invite, through mail.
+func sendInstanceInvites(ctx context.Context, out io.Writer, pool *pgxpool.Pool, settings sendInvitesSettings,
+	mail memberinvite.Mailer,
+) error {
+	invitees, err := instanceInvitees(ctx, pool, settings.instance)
+	if err != nil {
+		return err
+	}
+	if err := checkResend(settings.resend, invitees); err != nil {
+		return err
+	}
+	if len(invitees) == 0 {
+		_, err := fmt.Fprintf(out, "No member of instance %s is marked invite.\n", settings.instance)
+		return err
+	}
 	inviter := memberinvite.Inviter{
 		Store:    memberinvite.NewPGStore(pool),
-		Mail:     func(ctx context.Context, e notify.Email) error { return notify.Send(ctx, settings.smtp, e) },
+		Mail:     mail,
 		Instance: settings.instance,
 		URL:      settings.url,
 		From:     settings.from,
 		Now:      time.Now,
 	}
-	return sendInvites(ctx, out, inviter, invitees, settings.dryRun)
+	return sendInvites(ctx, out, inviter, invitees, settings.resend, settings.dryRun)
+}
+
+// instanceInvitees reads the members of instance marked invite.
+func instanceInvitees(ctx context.Context, pool *pgxpool.Pool, instance string) ([]appuser.Invitee, error) {
+	store, err := appuser.NewPGStore(pool, instance, appuser.SessionIdleTimeout)
+	if err != nil {
+		return nil, err
+	}
+	members, err := store.Members(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return members.Invitees(), nil
+}
+
+// checkResend refuses a resend of anyone but an invitee, sorted for a stable
+// message.
+func checkResend(resend map[string]bool, invitees []appuser.Invitee) error {
+	var unknown []string
+	for email := range resend {
+		if !slices.ContainsFunc(invitees, func(in appuser.Invitee) bool { return in.Email == email }) {
+			unknown = append(unknown, email)
+		}
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	slices.Sort(unknown)
+	return fmt.Errorf("--%s: not a member marked invite: %s", config.FlagInviteResend, strings.Join(unknown, ", "))
 }
 
 // sendInvites runs (or, with dryRun, previews) the invitations and prints
 // their outcomes; it fails when one could not be sent.
-func sendInvites(ctx context.Context, out io.Writer, inviter memberinvite.Inviter, invitees []appuser.Invitee, dryRun bool) error {
+func sendInvites(ctx context.Context, out io.Writer, inviter memberinvite.Inviter, invitees []appuser.Invitee,
+	resend map[string]bool, dryRun bool,
+) error {
 	run := inviter.Send
 	if dryRun {
 		run = inviter.Preview
 	}
-	outcomes, runErr := run(ctx, invitees)
+	outcomes, runErr := run(ctx, invitees, resend)
 	if err := printInviteOutcomes(out, outcomes); err != nil {
 		return errors.Join(runErr, err)
 	}
@@ -138,12 +193,13 @@ func sendInvites(ctx context.Context, out io.Writer, inviter memberinvite.Invite
 	return nil
 }
 
-// noInviteTime fills the SENT_AT column of an invite not sent.
+// noInviteTime fills the SENT_AT column of a member never invited (or whose
+// invite failed).
 const noInviteTime = "-"
 
 func printInviteOutcomes(w io.Writer, outcomes []memberinvite.Outcome) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "EMAIL\tNAME\tSTATUS\tSENT_AT\tERROR")
+	fmt.Fprintln(tw, "EMAIL\tNAME\tSTATUS\tSENT_AT\tSENDS\tERROR")
 	for _, o := range outcomes {
 		sentAt := noInviteTime
 		if !o.SentAt.IsZero() {
@@ -153,7 +209,7 @@ func printInviteOutcomes(w io.Writer, outcomes []memberinvite.Outcome) error {
 		if o.Err != nil {
 			errText = o.Err.Error()
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", o.Invitee.Email, o.Invitee.Name, o.Status, sentAt, errText)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", o.Invitee.Email, o.Invitee.Name, o.Status, sentAt, o.Sends, errText)
 	}
 	return tw.Flush()
 }
