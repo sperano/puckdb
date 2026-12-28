@@ -237,6 +237,14 @@ func TestMembersAdminErrorCodes(t *testing.T) {
 		assert.Equal(t, errMauriceInternal.Error(), resp.Errors[0].Message, "no SQL text reaches the client")
 		assert.Nil(t, resp.Errors[0].Extensions["code"])
 	})
+	t.Run("request ended", func(t *testing.T) {
+		t.Parallel()
+		admin := &fakeMembersAdmin{err: fmt.Errorf("read members: %w", context.Canceled)}
+		resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, admin), adminHeaders(), membersFieldOps["mauriceMembers"], nil)
+		require.Len(t, resp.Errors, 1)
+		assert.Equal(t, "read members: context canceled", resp.Errors[0].Message, "the request's end is not an internal error")
+		assert.Nil(t, resp.Errors[0].Extensions["code"])
+	})
 }
 
 func TestMembersAdminNotConfigured(t *testing.T) {
@@ -274,7 +282,7 @@ func TestMauriceMembersQuery(t *testing.T) {
 			{MemberEntry: appuser.MemberEntry{Email: "zoe@example.com"}, CreatedAt: membersT0, UpdatedAt: membersT0},
 		},
 		Unlisted: []memberadmin.User{
-			{ID: "u1", AuthProvider: "authentik", Username: "bob", Email: "bob@example.com", FirstSeenAt: membersT0, LastActivityAt: membersAt(time.Hour)},
+			{ID: "u1", AuthProvider: "authentik", Username: "bob", DisplayName: "Bob B.", Email: "bob@example.com", FirstSeenAt: membersT0, LastActivityAt: membersAt(time.Hour)},
 			{ID: "u2", AuthProvider: "authentik", Username: "anon", FirstSeenAt: membersT0},
 		},
 	}}
@@ -296,7 +304,7 @@ func TestMauriceMembersQuery(t *testing.T) {
 			 "loggedInSinceLastInvite": null}
 		],
 		"unlistedUsers": [
-			{"id": "u1", "authProvider": "authentik", "username": "bob", "displayName": null, "email": "bob@example.com",
+			{"id": "u1", "authProvider": "authentik", "username": "bob", "displayName": "Bob B.", "email": "bob@example.com",
 			 "firstSeenAt": "2026-12-20T18:00:00Z", "lastActivityAt": "2026-12-20T19:00:00Z"},
 			{"id": "u2", "authProvider": "authentik", "username": "anon", "displayName": null, "email": null,
 			 "firstSeenAt": "2026-12-20T18:00:00Z", "lastActivityAt": null}
@@ -382,4 +390,23 @@ func TestSendMauriceInvites(t *testing.T) {
 	assert.Nil(t, admin.emails, "no emails: every pending member")
 	assert.False(t, admin.resend, "resend defaults to false")
 	assert.Equal(t, []string{"SendInvites m", "SendInvites m"}, admin.calls)
+}
+
+func TestSendMauriceInvites_StoppedCallKeepsResults(t *testing.T) {
+	t.Parallel()
+	admin := &fakeMembersAdmin{
+		results: []memberadmin.SendResult{
+			{Email: "a@example.com", Status: memberadmin.SendSent, SentAt: membersT0, Sends: 1},
+			{Email: "b@example.com", Status: memberadmin.SendFailed, Error: "internal error: stopped"},
+		},
+		err: errors.New("invite b@example.com: commit member invite (the email was sent): conn closed"),
+	}
+	resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, admin), adminHeaders(),
+		`mutation { sendMauriceInvites(instance: "m") { email status error } }`, nil)
+	require.Len(t, resp.Errors, 1)
+	assert.Equal(t, errMauriceInternal.Error(), resp.Errors[0].Message, "no driver text reaches the client")
+	assert.JSONEq(t, `{"sendMauriceInvites": [
+		{"email": "a@example.com", "status": "SENT", "error": null},
+		{"email": "b@example.com", "status": "FAILED", "error": "internal error: stopped"}
+	]}`, string(resp.Data), "the sent email is reported beside the error")
 }

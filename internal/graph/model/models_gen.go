@@ -1011,9 +1011,9 @@ type MauriceInviteResult struct {
 	SkipReason *MauriceInviteSkipReason `json:"skipReason,omitempty"`
 	// The send error, set only when FAILED.
 	Error *string `json:"error,omitempty"`
-	// The last invitation's time; null when none was ever sent.
+	// The member's last invitation's time, set only for SENT and ALREADY_SENT results (null for the others, even when an invitation was sent before).
 	SentAt *time.Time `json:"sentAt,omitempty"`
-	// Invitations sent to the member so far (0 when none).
+	// Invitations sent to the member so far, set only for SENT and ALREADY_SENT results (0 for the others; mauriceMembers has every member's record).
 	SendCount int `json:"sendCount"`
 }
 

@@ -12159,9 +12159,9 @@ type MauriceInviteResult {
 	skipReason: MauriceInviteSkipReason
 	"""The send error, set only when FAILED."""
 	error: String
-	"""The last invitation's time; null when none was ever sent."""
+	"""The member's last invitation's time, set only for SENT and ALREADY_SENT results (null for the others, even when an invitation was sent before)."""
 	sentAt: Time
-	"""Invitations sent to the member so far (0 when none)."""
+	"""Invitations sent to the member so far, set only for SENT and ALREADY_SENT results (0 for the others; mauriceMembers has every member's record)."""
 	sendCount: Int!
 }
 
@@ -12177,7 +12177,7 @@ extend type Mutation {
 	updateMauriceMember(instance: String!, email: String!, input: UpdateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
 	"""Admin: deletes a member row (its users, sessions, conversations and invitation record stay); MEMBER_NOT_FOUND when there is none. Returns true."""
 	deleteMauriceMember(instance: String!, email: String!): Boolean! @admin @mauriceMembersAdmin
-	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A refused email is FAILED and the others are still tried. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
+	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
 	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
 }
 `, BuiltIn: false},

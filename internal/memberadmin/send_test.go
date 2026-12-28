@@ -3,6 +3,8 @@ package memberadmin
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -146,4 +148,83 @@ func TestSendInvites_FinishesAfterTheRequestEnds(t *testing.T) {
 	sent, err := memberinvite.NewPGStore(sender.Pool).Sent(context.Background(), testInstance)
 	require.NoError(t, err)
 	assert.Equal(t, 1, sent["jean@example.com"].Sends, "the sent email is recorded")
+}
+
+func TestSendInvites_EmailsLimits(t *testing.T) {
+	mailer := &recordingMailer{}
+	sender := newSender(t, mailer)
+	ctx := context.Background()
+
+	_, err := sender.SendInvites(ctx, testInstance, []string{"jean@example.com", "  "}, false)
+	require.ErrorIs(t, err, ErrInvalidEmail)
+	assert.EqualError(t, err, "invalid email: emails[1] is blank")
+
+	emails := make([]string, MaxSendEmails)
+	for i := range emails {
+		emails[i] = fmt.Sprintf("nobody%d@example.com", i)
+	}
+	results, err := sender.SendInvites(ctx, testInstance, emails, false)
+	require.NoError(t, err, "exactly MaxSendEmails is accepted")
+	require.Len(t, results, MaxSendEmails)
+	assert.Equal(t, SendResult{Email: "nobody199@example.com", Status: SendSkipped, SkipReason: SkipNotMember}, results[MaxSendEmails-1])
+	assert.Empty(t, mailer.recipients())
+}
+
+// newThreeInvitees seeds a, b and c, all marked invite, none invited.
+func newThreeInvitees(t *testing.T) (Sender, seeder) {
+	t.Helper()
+	store, seed := openStore(t)
+	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com"} {
+		seed.member(testInstance, appuser.MemberEntry{Email: email, Member: appuser.Member{Invite: true}})
+	}
+	return Sender{Pool: store.pool, Config: readyConfig(), Now: func() time.Time { return t0 }}, seed
+}
+
+func TestSendInvites_DatabaseErrorKeepsEveryResult(t *testing.T) {
+	sender, _ := newThreeInvitees(t)
+	var to []string
+	sender.Mail = func(ctx context.Context, e notify.Email) error {
+		to = append(to, e.To...)
+		if e.To[0] != "b@example.com" {
+			return nil
+		}
+		// Kill b's transaction, waiting for this send, so its commit fails.
+		_, err := sender.Pool.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+			WHERE datname = current_database() AND pid <> pg_backend_pid()
+			AND state = 'idle in transaction' AND query ILIKE '%app_member_invites%'`)
+		return err
+	}
+	results, err := sender.SendInvites(context.Background(), testInstance,
+		[]string{"a@example.com", "b@example.com", "c@example.com"}, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invite b@example.com: commit member invite (the email was sent)")
+	assert.Equal(t, []SendResult{
+		{Email: "a@example.com", Status: SendSent, SentAt: t0, Sends: 1},
+		{Email: "b@example.com", Status: SendFailed, Error: errTextStopped},
+		{Email: "c@example.com", Status: SendFailed, Error: errTextNotAttempted},
+	}, results)
+	assert.Equal(t, []string{"a@example.com", "b@example.com"}, to, "c is never sent")
+	sent, err := memberinvite.NewPGStore(sender.Pool).Sent(context.Background(), testInstance)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a@example.com"}, slices.Sorted(maps.Keys(sent)), "a stays recorded")
+}
+
+func TestSendInvites_NoSendStartsOnceTheBudgetPassed(t *testing.T) {
+	sender, _ := newThreeInvitees(t)
+	mailer := &recordingMailer{}
+	sender.Mail = mailer.send
+	sender.Budget = time.Minute
+	// Each reading of the clock is 30 s after the last: the deadline (t0 +
+	// 1 min), a's check (t0 + 30 s), a's date (t0 + 1 min), b's check
+	// (t0 + 90 s, past the deadline).
+	tick := t0.Add(-30 * time.Second)
+	sender.Now = func() time.Time { tick = tick.Add(30 * time.Second); return tick }
+	results, err := sender.SendInvites(context.Background(), testInstance, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{
+		{Email: "a@example.com", Status: SendSent, SentAt: t0.Add(time.Minute), Sends: 1},
+		{Email: "b@example.com", Status: SendFailed, Error: errTextOverBudget},
+		{Email: "c@example.com", Status: SendFailed, Error: errTextOverBudget},
+	}, results)
+	assert.Equal(t, []string{"a@example.com"}, mailer.recipients())
 }

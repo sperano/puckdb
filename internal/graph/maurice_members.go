@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/rs/zerolog/log"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
@@ -148,8 +149,13 @@ func (r *Resolver) sendMauriceInvites(ctx context.Context, instance string, emai
 		return nil, errMembersAdminNotConfigured
 	}
 	results, err := r.MauriceMembers.SendInvites(ctx, instance, emails, resend != nil && *resend)
-	if err != nil {
+	if err != nil && results == nil {
 		return nil, clientMemberError("sendMauriceInvites", err)
+	}
+	if err != nil {
+		// The call stopped after its sends began: every email's result
+		// is returned, beside the error, so the sent ones are known.
+		graphql.AddError(ctx, clientMemberError("sendMauriceInvites", err))
 	}
 	out := make([]*model.MauriceInviteResult, 0, len(results))
 	for _, result := range results {

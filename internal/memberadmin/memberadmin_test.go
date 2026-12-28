@@ -65,6 +65,8 @@ func TestLoggedInSinceLastInvite(t *testing.T) {
 			Login: Login{Users: 1, FirstLoginAt: at(-2 * time.Hour), LastActivityAt: at(time.Minute)}}, new(true)},
 		{"first login after, no session", Member{Invitation: invited,
 			Login: Login{Users: 1, FirstLoginAt: at(time.Minute)}}, new(true)},
+		{"first login after the invite, older session", Member{Invitation: invited,
+			Login: Login{Users: 1, FirstLoginAt: at(time.Minute), LastActivityAt: at(-time.Hour)}}, new(true)},
 		{"active at the invite's instant", Member{Invitation: invited,
 			Login: Login{Users: 1, FirstLoginAt: at(-time.Hour), LastActivityAt: at(0)}}, new(false)},
 	}
