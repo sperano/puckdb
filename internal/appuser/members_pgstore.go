@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
 
@@ -27,22 +28,23 @@ type ImportedMember struct {
 	Status ImportStatus
 }
 
-// Members reads the store's instance's members from app_members, validated
-// as NewMembers does.
+// Members reads the store's instance's members from app_members, each row
+// validated on its own as NewMembers validates an entry. A row it refuses
+// (one the table's checks accept, such as a yahoo_email that is not an
+// address) is logged and left out, so it never hides the instance's other
+// members or their later edits.
 func (s *PGStore) Members(ctx context.Context) (Members, error) {
 	rows, err := sqlcdb.New(s.pool).ListAppMembers(ctx, s.instance)
 	if err != nil {
 		return Members{}, fmt.Errorf("list members: %w", err)
 	}
-	entries := make([]MemberEntry, 0, len(rows))
+	members := Members{byEmail: make(map[string]Member, len(rows))}
 	for _, row := range rows {
-		entries = append(entries, MemberEntry{Email: row.Email, Member: Member{
-			Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite,
-		}})
-	}
-	members, err := NewMembers(entries)
-	if err != nil {
-		return Members{}, fmt.Errorf("instance %s members: %w", s.instance, err)
+		member := Member{Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite}
+		if err := members.add(row.Email, member); err != nil {
+			log.Warn().Str("instance", s.instance).Str("email", row.Email).Err(err).
+				Msg("stored member refused; left out of the instance's members until fixed")
+		}
 	}
 	return members, nil
 }

@@ -188,11 +188,19 @@ func TestInviter_ValidateRefusesBeforeSending(t *testing.T) {
 	}
 }
 
+// concurrentDeliverTimeout bounds each wait of the concurrent Deliver test.
+const concurrentDeliverTimeout = 10 * time.Second
+
 func TestDeliver_ConcurrentDeliverWaitsAndSendsOnce(t *testing.T) {
 	pool, store := openStore(t)
 	ctx := context.Background()
 	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
 	inSend, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	// A failed assertion below still releases the first Deliver, so its row
+	// lock never outlives the test and blocks the harness's cleanup.
+	t.Cleanup(unblock)
 	firstDone := make(chan error, 1)
 	go func() {
 		_, _, err := store.Deliver(ctx, testInstance, eric.Email, at, false, func(context.Context) error {
@@ -202,7 +210,13 @@ func TestDeliver_ConcurrentDeliverWaitsAndSendsOnce(t *testing.T) {
 		})
 		firstDone <- err
 	}()
-	<-inSend
+	select {
+	case <-inSend:
+	case err := <-firstDone:
+		t.Fatalf("the first Deliver returned before sending: %v", err)
+	case <-time.After(concurrentDeliverTimeout):
+		t.Fatal("the first Deliver never reached its send")
+	}
 
 	type result struct {
 		record    Record
@@ -222,9 +236,9 @@ func TestDeliver_ConcurrentDeliverWaitsAndSendsOnce(t *testing.T) {
 		var waiting int
 		err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted`).Scan(&waiting)
 		return err == nil && waiting > 0
-	}, 10*time.Second, 10*time.Millisecond, "the second Deliver waits for the first's record")
+	}, concurrentDeliverTimeout, 10*time.Millisecond, "the second Deliver waits for the first's record")
 
-	close(release)
+	unblock()
 	require.NoError(t, <-firstDone)
 	second := <-secondDone
 	require.NoError(t, second.err)

@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -91,4 +93,36 @@ func TestMauriceMemberDirectory(t *testing.T) {
 // noMembers reads no member, for api tests that open no database.
 func noMembers(*appuser.PGStore) appuser.MemberLoader {
 	return func(context.Context) (appuser.Members, error) { return appuser.Members{}, nil }
+}
+
+// The api's own member source: without the deprecated file, newAppSessions
+// reads the instance's members from app_members, so a stored member's name
+// greets the login it names.
+func TestNewAppSessionsReadsStoredMembers(t *testing.T) {
+	pool := pgtest.Open(t, "app_members")
+	ctx := context.Background()
+	const instance = "maurice-stored-members"
+	_, err := pool.Exec(ctx, `INSERT INTO app_members (instance, email, name) VALUES ($1, 'eric@example.com', 'Éric')`, instance)
+	require.NoError(t, err)
+
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	viper.SetDefault(config.FlagAuthProvider, config.DefaultAuthProvider)
+	viper.Set(config.FlagInstance, instance)
+	sessions, err := newAppSessions(ctx, pool, storedMembers)
+	require.NoError(t, err)
+
+	var user appuser.User
+	var resolveErr error
+	resolved := sessions.resolve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		user, resolveErr = appuser.Current(r.Context())
+	}))
+	req := httptest.NewRequest(http.MethodPost, "/graphql/query", nil)
+	req.Header.Set(appuser.HeaderUID, "stored-members-subject")
+	req.Header.Set(appuser.HeaderUsername, "eric")
+	req.Header.Set(appuser.HeaderName, "Eric Sperano")
+	req.Header.Set(appuser.HeaderEmail, "Eric@Example.com")
+	resolved.ServeHTTP(httptest.NewRecorder(), req)
+	require.NoError(t, resolveErr)
+	assert.Equal(t, "Éric", user.FirstName, "the stored member's name, not the provider's first word")
 }

@@ -78,11 +78,38 @@ func TestPGStore_ImportMembersUpdatesAndKeepsOthers(t *testing.T) {
 	}, members.Entries(), "the file's values replace the stored ones; a member the file leaves out stays")
 }
 
-func TestPGStore_MembersRefusesAnInvalidStoredMember(t *testing.T) {
+func TestPGStore_MembersLeavesOutAnInvalidStoredMember(t *testing.T) {
 	store, _, pool := openMemberStores(t)
 	ctx := context.Background()
-	_, err := pool.Exec(ctx, `INSERT INTO app_members (instance, email, yahoo_email) VALUES ($1, 'eric@example.com', 'eric')`, testInstance)
+	_, err := pool.Exec(ctx, `INSERT INTO app_members (instance, email, yahoo_email) VALUES ($1, 'eric@example.com', 'eric'), ($1, 'jean@example.com', 'jean@yahoo.ca')`, testInstance)
 	require.NoError(t, err)
-	_, err = store.Members(ctx)
-	require.ErrorContains(t, err, `instance puckdb members: login email "eric@example.com": yahoo_email "eric": not an email address`)
+	members, err := store.Members(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []MemberEntry{{Email: "jean@example.com", Member: Member{YahooEmail: "jean@yahoo.ca"}}}, members.Entries(),
+		"a row refused by the member checks is left out; the instance's other members are still read")
+}
+
+func TestPGStore_ImportMembersIsAtomic(t *testing.T) {
+	store, _, pool := openMemberStores(t)
+	ctx := context.Background()
+	_, err := pool.Exec(ctx, `
+CREATE FUNCTION refuse_zoe_member() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	IF NEW.email = 'zoe@example.com' THEN RAISE EXCEPTION 'zoe refused'; END IF;
+	RETURN NEW;
+END $$;
+CREATE TRIGGER refuse_zoe_member BEFORE INSERT ON app_members FOR EACH ROW EXECUTE FUNCTION refuse_zoe_member();`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := pool.Exec(context.Background(), `DROP TRIGGER refuse_zoe_member ON app_members; DROP FUNCTION refuse_zoe_member();`)
+		require.NoError(t, err)
+	})
+
+	_, err = store.ImportMembers(ctx, parsed(t, "eric@example.com: {name: Éric}\njean@example.com:\nzoe@example.com:\n"))
+	require.ErrorContains(t, err, "import member zoe@example.com: ")
+	require.ErrorContains(t, err, "zoe refused")
+
+	var stored int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM app_members`).Scan(&stored))
+	assert.Zero(t, stored, "a member failing after others leaves none of them imported")
 }
