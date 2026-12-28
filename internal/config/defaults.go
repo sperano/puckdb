@@ -225,6 +225,20 @@ const (
 	DefaultPostgresMaxOpenConns = 5
 )
 
+// Schema wait defaults (api and mcp-server startup, database.WaitForSchema).
+const (
+	// DefaultSchemaWaitSeconds bounds the startup wait for the worker's
+	// migration. It stays below the api's liveness budget (Kubernetes'
+	// default probe: three failures 10 s apart), which kills a pod that
+	// serves no /ping for about 30 s anyway.
+	DefaultSchemaWaitSeconds = 25
+	// MaxSchemaWaitSeconds bounds --schema-wait-seconds (one hour).
+	MaxSchemaWaitSeconds = 3600
+	// DefaultSchemaWaitInterval is the pause between two reads of the
+	// recorded migration version.
+	DefaultSchemaWaitInterval = time.Second
+)
+
 // Metrics collection defaults
 const (
 	DefaultCacheIntervalSeconds = 300

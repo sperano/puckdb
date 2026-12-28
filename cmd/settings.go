@@ -274,6 +274,31 @@ func dataPathFrom(v *viper.Viper) string {
 	return v.GetString(config.FlagDataPath)
 }
 
+// schemaWaitFrom reads --schema-wait-seconds, refusing seconds outside
+// [0, config.MaxSchemaWaitSeconds].
+func schemaWaitFrom(v *viper.Viper) (database.SchemaWaitOptions, error) {
+	seconds := v.GetInt(config.FlagSchemaWaitSeconds)
+	if seconds < 0 || seconds > config.MaxSchemaWaitSeconds {
+		return database.SchemaWaitOptions{}, fmt.Errorf("--%s: %d seconds is outside [0, %d]",
+			config.FlagSchemaWaitSeconds, seconds, config.MaxSchemaWaitSeconds)
+	}
+	return database.SchemaWaitOptions{
+		Timeout:  time.Duration(seconds) * time.Second,
+		Interval: config.DefaultSchemaWaitInterval,
+	}, nil
+}
+
+// waitForSchema waits, as --schema-wait-seconds allows, until the database
+// q reads has this binary's migrations: the api and mcp-server roll out with
+// the worker that migrates, and may start first.
+func waitForSchema(ctx context.Context, v *viper.Viper, q database.RowQuerier) error {
+	opts, err := schemaWaitFrom(v)
+	if err != nil {
+		return err
+	}
+	return database.WaitForSchema(ctx, q, opts)
+}
+
 // openPGXPool opens the PostgreSQL pool with the configured settings.
 func openPGXPool(ctx context.Context) (*pgxpool.Pool, error) {
 	return database.OpenPGXPool(ctx, databaseConfigFrom(viper.GetViper()))
