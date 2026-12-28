@@ -178,7 +178,7 @@ func TestNewAppSessionsMemberInstance(t *testing.T) {
 				viper.Set(config.FlagCloudflareAccessTeamDomain, cfaccessfixtures.TeamDomain)
 				viper.Set(config.FlagCloudflareAccessAUD, cfaccessfixtures.Audience)
 			}
-			sessions, err := newAppSessions(nil)
+			sessions, err := newAppSessions(context.Background(), nil, noMembers)
 			require.NoError(t, err)
 			assert.Equal(t, member, sessions.member)
 			assert.Equal(t, member, sessions.require != nil)

@@ -1,6 +1,6 @@
 -- name: UpsertAppUser :one
 -- profile_updated_at moves only when the username, display name, email or
--- member Yahoo email (the members file's, appuser.Members) changed.
+-- member Yahoo email (the member's, appuser.Members) changed.
 -- The upsert always takes the row lock (DO UPDATE, never DO NOTHING), which
 -- serializes session resolution per user for the rest of the transaction.
 -- A user belongs to one instance: the same identity on another instance is

@@ -107,7 +107,7 @@ func cmdAPI() *cobra.Command {
 			defer pool.Close()
 			// Before any other client: a missing instance name, a bad
 			// login provider or reporting it cannot authorize fails fast.
-			sessions, err := newAppSessions(pool)
+			sessions, err := newAppSessions(cmd.Context(), pool, storedMembers)
 			if err != nil {
 				return err
 			}
@@ -301,9 +301,16 @@ func sessionsFor(provider appuser.Provider, store appuser.Store, hasher *appuser
 	return sessions
 }
 
-// newAppSessions builds the configured login provider and the user and
-// session resolution among the users of the configured instance.
-func newAppSessions(pool *pgxpool.Pool) (appSessions, error) {
+// membersOf gives the reader of a store's instance members.
+type membersOf func(store *appuser.PGStore) appuser.MemberLoader
+
+// storedMembers reads the members from app_members.
+func storedMembers(store *appuser.PGStore) appuser.MemberLoader { return store.Members }
+
+// newAppSessions builds the configured login provider, with the instance's
+// members (members, or the deprecated members file) applied, and the user
+// and session resolution among the users of the configured instance.
+func newAppSessions(ctx context.Context, pool *pgxpool.Pool, members membersOf) (appSessions, error) {
 	instance := strings.TrimSpace(viper.GetString(config.FlagInstance))
 	if instance == "" {
 		return appSessions{}, fmt.Errorf("--%s (PUCKDB_INSTANCE) is required: users and their conversations belong to one instance", config.FlagInstance)
@@ -312,15 +319,15 @@ func newAppSessions(pool *pgxpool.Pool) (appSessions, error) {
 	if err != nil {
 		return appSessions{}, fmt.Errorf("--%s: %w", config.FlagAuthProvider, err)
 	}
-	members, err := mauriceMembersFrom(viper.GetViper())
-	if err != nil {
-		return appSessions{}, err
-	}
-	provider = appuser.WithMembers(provider, members)
 	store, err := appuser.NewPGStore(pool, instance, appuser.SessionIdleTimeout)
 	if err != nil {
 		return appSessions{}, err
 	}
+	directory, err := mauriceMemberDirectory(ctx, viper.GetViper(), members(store))
+	if err != nil {
+		return appSessions{}, err
+	}
+	provider = appuser.WithMembers(provider, directory)
 	key := []byte(viper.GetString(config.FlagSessionHashKey))
 	if len(key) == 0 {
 		log.Warn().Str("flag", config.FlagSessionHashKey).
@@ -333,7 +340,7 @@ func newAppSessions(pool *pgxpool.Pool) (appSessions, error) {
 	if err != nil {
 		return appSessions{}, err
 	}
-	log.Info().Str("instance", instance).Str("provider", provider.Name()).Int("members", members.Len()).Msg("login provider")
+	log.Info().Str("instance", instance).Str("provider", provider.Name()).Int("members", directory.Current(ctx).Len()).Msg("login provider")
 	return sessionsFor(provider, store, hasher), nil
 }
 

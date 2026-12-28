@@ -17,6 +17,8 @@ type Status string
 const (
 	// StatusSent: the invitation was sent by this run.
 	StatusSent Status = "sent"
+	// StatusResent: the invitation was sent again by this run, on request.
+	StatusResent Status = "resent"
 	// StatusAlreadySent: an earlier run sent it; nothing was sent.
 	StatusAlreadySent Status = "already_sent"
 	// StatusPending: not sent yet (Preview only).
@@ -25,12 +27,13 @@ const (
 	StatusFailed Status = "failed"
 )
 
-// Outcome is one invitee's status, with the invite's time (sent or already
-// sent) or the send error (failed).
+// Outcome is one invitee's status, with the time of their last invite and
+// how many were sent (zero before the first), or the send error (failed).
 type Outcome struct {
 	Invitee appuser.Invitee
 	Status  Status
 	SentAt  time.Time
+	Sends   int
 	Err     error
 }
 
@@ -68,8 +71,9 @@ func (in Inviter) Validate() error {
 	return nil
 }
 
-// Preview lists each invitee as already sent or pending, sending nothing.
-func (in Inviter) Preview(ctx context.Context, invitees []appuser.Invitee) ([]Outcome, error) {
+// Preview lists each invitee as already sent or pending (to be sent, or
+// sent again for an email in resend), sending nothing.
+func (in Inviter) Preview(ctx context.Context, invitees []appuser.Invitee, resend map[string]bool) ([]Outcome, error) {
 	sent, err := in.Store.Sent(ctx, in.Instance)
 	if err != nil {
 		return nil, err
@@ -77,25 +81,29 @@ func (in Inviter) Preview(ctx context.Context, invitees []appuser.Invitee) ([]Ou
 	outcomes := make([]Outcome, 0, len(invitees))
 	for _, invitee := range invitees {
 		outcome := Outcome{Invitee: invitee, Status: StatusPending}
-		if at, ok := sent[invitee.Email]; ok {
-			outcome.Status, outcome.SentAt = StatusAlreadySent, at
+		if record, ok := sent[invitee.Email]; ok {
+			outcome.SentAt, outcome.Sends = record.LastSentAt, record.Sends
+			if !resend[invitee.Email] {
+				outcome.Status = StatusAlreadySent
+			}
 		}
 		outcomes = append(outcomes, outcome)
 	}
 	return outcomes, nil
 }
 
-// Send invites every invitee not invited yet, in order. A failed email is
-// that invitee's StatusFailed outcome and the others are still tried; any
-// other error (validation, the database) stops the run and is returned
-// with the outcomes so far.
-func (in Inviter) Send(ctx context.Context, invitees []appuser.Invitee) ([]Outcome, error) {
+// Send invites every invitee not invited yet, and again those whose
+// lower-case email is in resend, in order. A failed email is that invitee's
+// StatusFailed outcome and the others are still tried; any other error
+// (validation, the database) stops the run and is returned with the
+// outcomes so far.
+func (in Inviter) Send(ctx context.Context, invitees []appuser.Invitee, resend map[string]bool) ([]Outcome, error) {
 	if err := in.Validate(); err != nil {
 		return nil, err
 	}
 	outcomes := make([]Outcome, 0, len(invitees))
 	for _, invitee := range invitees {
-		outcome, err := in.invite(ctx, invitee)
+		outcome, err := in.invite(ctx, invitee, resend[invitee.Email])
 		if err != nil {
 			return outcomes, fmt.Errorf("invite %s: %w", invitee.Email, err)
 		}
@@ -104,10 +112,10 @@ func (in Inviter) Send(ctx context.Context, invitees []appuser.Invitee) ([]Outco
 	return outcomes, nil
 }
 
-func (in Inviter) invite(ctx context.Context, invitee appuser.Invitee) (Outcome, error) {
+func (in Inviter) invite(ctx context.Context, invitee appuser.Invitee, resend bool) (Outcome, error) {
 	at := in.Now().UTC().Truncate(time.Microsecond) // PostgreSQL's precision
 	email := Message(invitee, in.URL, in.From, at)
-	sentAt, delivered, err := in.Store.Deliver(ctx, in.Instance, invitee.Email, at,
+	record, delivered, err := in.Store.Deliver(ctx, in.Instance, invitee.Email, at, resend,
 		func(ctx context.Context) error { return in.Mail(ctx, email) })
 	if sendErr, ok := errors.AsType[*SendError](err); ok {
 		return Outcome{Invitee: invitee, Status: StatusFailed, Err: sendErr.Err}, nil
@@ -115,10 +123,14 @@ func (in Inviter) invite(ctx context.Context, invitee appuser.Invitee) (Outcome,
 	if err != nil {
 		return Outcome{}, err
 	}
-	if !delivered {
-		return Outcome{Invitee: invitee, Status: StatusAlreadySent, SentAt: sentAt}, nil
+	outcome := Outcome{Invitee: invitee, Status: StatusSent, SentAt: record.LastSentAt, Sends: record.Sends}
+	switch {
+	case !delivered:
+		outcome.Status = StatusAlreadySent
+	case record.Sends > 1:
+		outcome.Status = StatusResent
 	}
-	return Outcome{Invitee: invitee, Status: StatusSent, SentAt: sentAt}, nil
+	return outcome, nil
 }
 
 // Failed counts the failed outcomes.

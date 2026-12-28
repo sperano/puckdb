@@ -14,7 +14,7 @@
 // carry, and to none for a manager with no earlier season (see
 // yahoo_team_manager_guids in its migration).
 //
-// A link's source is SourceEmail (the login email, or the members file's
+// A link's source is SourceEmail (the login email, or the member's
 // Yahoo email for it, matched a yahoo_team_managers.email,
 // case-insensitively, kept in sync at every authenticated request by
 // SyncEmailLinks), SourceManual (an operator added it for a user whose Yahoo
@@ -41,7 +41,7 @@ import (
 
 const (
 	// SourceEmail marks a link made automatically because the login email,
-	// or the members file's Yahoo email for it, matched a
+	// or the member's Yahoo email for it, matched a
 	// yahoo_team_managers.email.
 	SourceEmail = "email"
 	// SourceManual marks a link an operator added by hand.

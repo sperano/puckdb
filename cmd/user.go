@@ -27,9 +27,9 @@ func cmdUser() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "user",
 		Short: "Maurice user administration",
-		Long:  `Manage the Yahoo team links behind Maurice's "my team": link-team, unlink-team, list-teams; reset-team-offer opens the team picker's first-login offer again; send-invites emails the members file's send_invite entries an invitation.`,
+		Long:  `Manage the Yahoo team links behind Maurice's "my team": link-team, unlink-team, list-teams; reset-team-offer opens the team picker's first-login offer again; import-members stores a members file as the instance's members; send-invites emails the members marked invite an invitation.`,
 	}
-	cmd.AddCommand(cmdUserLinkTeam(), cmdUserUnlinkTeam(), cmdUserListTeams(), cmdUserResetTeamOffer(), cmdUserSendInvites())
+	cmd.AddCommand(cmdUserLinkTeam(), cmdUserUnlinkTeam(), cmdUserListTeams(), cmdUserResetTeamOffer(), cmdUserImportMembers(), cmdUserSendInvites())
 	return cmd
 }
 
@@ -80,7 +80,7 @@ func cmdUserUnlinkTeam() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "unlink-team <username> <league id> <team id>",
 		Short:   "Remove a user's link to a Yahoo team",
-		Long:    `Remove every link through which a user reaches a Yahoo team, whether made by email match, by hand or by the user's own pick (Maurice team picker): the team link, and the links to the Yahoo accounts (guids) managing it, which also removes those accounts' teams of every other season. Refuses when the login email, or the members file's Yahoo email for it as of the last login, still matches a manager of the team or one of those accounts: fix the Yahoo manager's email or the members file entry instead, since a resync would just recreate the link. Otherwise also clears the user's deselection of the team (Maurice team picker).`,
+		Long:    `Remove every link through which a user reaches a Yahoo team, whether made by email match, by hand or by the user's own pick (Maurice team picker): the team link, and the links to the Yahoo accounts (guids) managing it, which also removes those accounts' teams of every other season. Refuses when the login email, or the member's Yahoo email as of the last login, still matches a manager of the team or one of those accounts: fix the Yahoo manager's email or the member's Yahoo email instead, since a resync would just recreate the link. Otherwise also clears the user's deselection of the team (Maurice team picker).`,
 		Args:    cobra.ExactArgs(3),
 		PreRunE: bindFlagsPreRunE(userTeamLinkFlagGroups...),
 		RunE:    runUserUnlinkTeam,

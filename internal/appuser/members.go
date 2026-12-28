@@ -15,8 +15,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Member is one entry of an instance's members file: who a login email
-// belongs to. Every field is optional.
+// Member is one member of an instance (app_members, or an entry of the
+// legacy members file): who a login email belongs to. Every field is
+// optional.
 type Member struct {
 	// Name is the person's first name, used as their display name and
 	// greeting instead of what the login provider gives (Cloudflare Access
@@ -26,9 +27,16 @@ type Member struct {
 	// from the login email: Yahoo team managers with that email are linked
 	// to them too (yahoolink.SyncEmailLinks).
 	YahooEmail string
-	// SendInvite asks `puckdb user send-invites` to email the person an
-	// invitation to the instance, once (internal/memberinvite).
-	SendInvite bool
+	// Invite asks `puckdb user send-invites` to email the person an
+	// invitation to the instance, once unless resent (internal/memberinvite);
+	// the members file's send_invite.
+	Invite bool
+}
+
+// MemberEntry is one member with its login email.
+type MemberEntry struct {
+	Email string
+	Member
 }
 
 // Invitee is a member to invite: their login email, lower-cased, and name.
@@ -115,36 +123,53 @@ func ParseMembers(data []byte) (Members, error) {
 	}
 	members := Members{byEmail: make(map[string]Member, len(entries))}
 	for email, entry := range entries {
-		key, err := memberEmail(email)
-		if err != nil {
-			return Members{}, fmt.Errorf("login email %q: %w", email, err)
+		if err := members.add(email, memberFromEntry(entry)); err != nil {
+			return Members{}, err
 		}
-		if _, dup := members.byEmail[key]; dup {
-			return Members{}, fmt.Errorf("login email %q is listed twice (emails are compared case-insensitively)", email)
-		}
-		member, err := memberFromEntry(entry)
-		if err != nil {
-			return Members{}, fmt.Errorf("login email %q: %w", email, err)
-		}
-		members.byEmail[key] = member
 	}
 	return members, nil
 }
 
-// memberFromEntry validates one entry; a nil entry (a key with no value) is
-// a member with neither field.
-func memberFromEntry(entry *memberEntry) (Member, error) {
-	if entry == nil {
-		return Member{}, nil
-	}
-	member := Member{Name: strings.TrimSpace(entry.Name), SendInvite: bool(entry.SendInvite)}
-	if yahoo := strings.TrimSpace(entry.YahooEmail); yahoo != "" {
-		if _, err := memberEmail(yahoo); err != nil {
-			return Member{}, fmt.Errorf("yahoo_email %q: %w", entry.YahooEmail, err)
+// NewMembers validates entries as ParseMembers does a file's (bare
+// addresses, no login email listed twice in any case; names and Yahoo emails
+// trimmed) and returns them as Members.
+func NewMembers(entries []MemberEntry) (Members, error) {
+	members := Members{byEmail: make(map[string]Member, len(entries))}
+	for _, entry := range entries {
+		if err := members.add(entry.Email, entry.Member); err != nil {
+			return Members{}, err
 		}
-		member.YahooEmail = yahoo
 	}
-	return member, nil
+	return members, nil
+}
+
+// add validates member and adds it under email.
+func (m *Members) add(email string, member Member) error {
+	key, err := memberEmail(email)
+	if err != nil {
+		return fmt.Errorf("login email %q: %w", email, err)
+	}
+	if _, dup := m.byEmail[key]; dup {
+		return fmt.Errorf("login email %q is listed twice (emails are compared case-insensitively)", email)
+	}
+	member.Name = strings.TrimSpace(member.Name)
+	written := member.YahooEmail
+	if member.YahooEmail = strings.TrimSpace(written); member.YahooEmail != "" {
+		if _, err := memberEmail(member.YahooEmail); err != nil {
+			return fmt.Errorf("login email %q: yahoo_email %q: %w", email, written, err)
+		}
+	}
+	m.byEmail[key] = member
+	return nil
+}
+
+// memberFromEntry converts one entry; a nil entry (a key with no value) is
+// a member with no field set.
+func memberFromEntry(entry *memberEntry) Member {
+	if entry == nil {
+		return Member{}
+	}
+	return Member{Name: entry.Name, YahooEmail: entry.YahooEmail, Invite: bool(entry.SendInvite)}
 }
 
 // memberEmail returns the lookup key of email: its lower-case form. It
@@ -160,11 +185,21 @@ func memberEmail(email string) (string, error) {
 	return strings.ToLower(email), nil
 }
 
-// Invitees lists the members with send_invite: true, by email.
+// Entries lists the members, by lower-case login email.
+func (m Members) Entries() []MemberEntry {
+	entries := make([]MemberEntry, 0, len(m.byEmail))
+	for email, member := range m.byEmail {
+		entries = append(entries, MemberEntry{Email: email, Member: member})
+	}
+	slices.SortFunc(entries, func(a, b MemberEntry) int { return strings.Compare(a.Email, b.Email) })
+	return entries
+}
+
+// Invitees lists the members to invite (Invite), by email.
 func (m Members) Invitees() []Invitee {
 	var invitees []Invitee
 	for email, member := range m.byEmail {
-		if member.SendInvite {
+		if member.Invite {
 			invitees = append(invitees, Invitee{Email: email, Name: member.Name})
 		}
 	}
@@ -201,21 +236,29 @@ func (m Members) apply(id Identity) Identity {
 	return id
 }
 
-// WithMembers returns p with members applied to every identity it
-// authenticates (the entry of the identity's login email); p itself when
-// members has no entries.
-func WithMembers(p Provider, members Members) Provider {
-	if members.Len() == 0 {
-		return p
-	}
-	return memberProvider{Provider: p, members: members}
+// MemberDirectory gives the members to apply to a request's identity: a
+// fixed Members, or a MemberCache over app_members.
+type MemberDirectory interface {
+	Current(ctx context.Context) Members
 }
 
-// memberProvider is a Provider whose identities carry their members file
-// entry.
+// Current implements MemberDirectory: m itself.
+func (m Members) Current(context.Context) Members { return m }
+
+// WithMembers returns p with the members dir gives at each request applied
+// to the identity it authenticates (the entry of the identity's login
+// email); p itself when dir is a Members without entries.
+func WithMembers(p Provider, dir MemberDirectory) Provider {
+	if members, ok := dir.(Members); ok && members.Len() == 0 {
+		return p
+	}
+	return memberProvider{Provider: p, members: dir}
+}
+
+// memberProvider is a Provider whose identities carry their member entry.
 type memberProvider struct {
 	Provider
-	members Members
+	members MemberDirectory
 }
 
 // Authenticate implements Provider.
@@ -224,5 +267,5 @@ func (p memberProvider) Authenticate(ctx context.Context, h http.Header) (Identi
 	if err != nil {
 		return Identity{}, err
 	}
-	return p.members.apply(id), nil
+	return p.members.Current(ctx).apply(id), nil
 }

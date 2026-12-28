@@ -12,54 +12,97 @@ import (
 )
 
 const claimMemberInvite = `-- name: ClaimMemberInvite :one
-INSERT INTO app_member_invites (instance, email, sent_at)
-VALUES ($1, $2, $3)
+INSERT INTO app_member_invites (instance, email, first_sent_at, last_sent_at)
+VALUES ($1, $2, $3, $3)
 ON CONFLICT (instance, email) DO NOTHING
-RETURNING sent_at
+RETURNING first_sent_at, last_sent_at, send_count
 `
 
 type ClaimMemberInviteParams struct {
-	Instance string             `json:"instance"`
-	Email    string             `json:"email"`
-	SentAt   pgtype.Timestamptz `json:"sent_at"`
+	Instance    string             `json:"instance"`
+	Email       string             `json:"email"`
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
 }
 
-// Records the invite of one member; no row when it was already recorded.
-// The row stays locked until the caller's transaction ends, so a concurrent
-// claim of the same member waits for it.
-func (q *Queries) ClaimMemberInvite(ctx context.Context, arg ClaimMemberInviteParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, claimMemberInvite, arg.Instance, arg.Email, arg.SentAt)
-	var sent_at pgtype.Timestamptz
-	err := row.Scan(&sent_at)
-	return sent_at, err
+type ClaimMemberInviteRow struct {
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
+	LastSentAt  pgtype.Timestamptz `json:"last_sent_at"`
+	SendCount   int32              `json:"send_count"`
 }
 
-const getMemberInviteSentAt = `-- name: GetMemberInviteSentAt :one
-SELECT sent_at FROM app_member_invites
+// Records the first invite of one member; no row when one was already
+// recorded. The row stays locked until the caller's transaction ends, so a
+// concurrent claim of the same member waits for it.
+func (q *Queries) ClaimMemberInvite(ctx context.Context, arg ClaimMemberInviteParams) (ClaimMemberInviteRow, error) {
+	row := q.db.QueryRow(ctx, claimMemberInvite, arg.Instance, arg.Email, arg.FirstSentAt)
+	var i ClaimMemberInviteRow
+	err := row.Scan(&i.FirstSentAt, &i.LastSentAt, &i.SendCount)
+	return i, err
+}
+
+const claimMemberResend = `-- name: ClaimMemberResend :one
+INSERT INTO app_member_invites (instance, email, first_sent_at, last_sent_at)
+VALUES ($1, $2, $3, $3)
+ON CONFLICT (instance, email) DO UPDATE
+SET last_sent_at = excluded.last_sent_at, send_count = app_member_invites.send_count + 1
+RETURNING first_sent_at, last_sent_at, send_count
+`
+
+type ClaimMemberResendParams struct {
+	Instance    string             `json:"instance"`
+	Email       string             `json:"email"`
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
+}
+
+type ClaimMemberResendRow struct {
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
+	LastSentAt  pgtype.Timestamptz `json:"last_sent_at"`
+	SendCount   int32              `json:"send_count"`
+}
+
+// Records one more invite of a member (the first when none was recorded).
+// The row stays locked until the caller's transaction ends.
+func (q *Queries) ClaimMemberResend(ctx context.Context, arg ClaimMemberResendParams) (ClaimMemberResendRow, error) {
+	row := q.db.QueryRow(ctx, claimMemberResend, arg.Instance, arg.Email, arg.FirstSentAt)
+	var i ClaimMemberResendRow
+	err := row.Scan(&i.FirstSentAt, &i.LastSentAt, &i.SendCount)
+	return i, err
+}
+
+const getMemberInvite = `-- name: GetMemberInvite :one
+SELECT first_sent_at, last_sent_at, send_count FROM app_member_invites
 WHERE instance = $1 AND email = $2
 `
 
-type GetMemberInviteSentAtParams struct {
+type GetMemberInviteParams struct {
 	Instance string `json:"instance"`
 	Email    string `json:"email"`
 }
 
-func (q *Queries) GetMemberInviteSentAt(ctx context.Context, arg GetMemberInviteSentAtParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, getMemberInviteSentAt, arg.Instance, arg.Email)
-	var sent_at pgtype.Timestamptz
-	err := row.Scan(&sent_at)
-	return sent_at, err
+type GetMemberInviteRow struct {
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
+	LastSentAt  pgtype.Timestamptz `json:"last_sent_at"`
+	SendCount   int32              `json:"send_count"`
+}
+
+func (q *Queries) GetMemberInvite(ctx context.Context, arg GetMemberInviteParams) (GetMemberInviteRow, error) {
+	row := q.db.QueryRow(ctx, getMemberInvite, arg.Instance, arg.Email)
+	var i GetMemberInviteRow
+	err := row.Scan(&i.FirstSentAt, &i.LastSentAt, &i.SendCount)
+	return i, err
 }
 
 const listMemberInvites = `-- name: ListMemberInvites :many
-SELECT email, sent_at FROM app_member_invites
+SELECT email, first_sent_at, last_sent_at, send_count FROM app_member_invites
 WHERE instance = $1
 ORDER BY email
 `
 
 type ListMemberInvitesRow struct {
-	Email  string             `json:"email"`
-	SentAt pgtype.Timestamptz `json:"sent_at"`
+	Email       string             `json:"email"`
+	FirstSentAt pgtype.Timestamptz `json:"first_sent_at"`
+	LastSentAt  pgtype.Timestamptz `json:"last_sent_at"`
+	SendCount   int32              `json:"send_count"`
 }
 
 func (q *Queries) ListMemberInvites(ctx context.Context, instance string) ([]ListMemberInvitesRow, error) {
@@ -71,7 +114,12 @@ func (q *Queries) ListMemberInvites(ctx context.Context, instance string) ([]Lis
 	items := []ListMemberInvitesRow{}
 	for rows.Next() {
 		var i ListMemberInvitesRow
-		if err := rows.Scan(&i.Email, &i.SentAt); err != nil {
+		if err := rows.Scan(
+			&i.Email,
+			&i.FirstSentAt,
+			&i.LastSentAt,
+			&i.SendCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

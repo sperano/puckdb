@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
@@ -21,11 +20,10 @@ import (
 
 func validSendInvitesSettings() sendInvitesSettings {
 	return sendInvitesSettings{
-		instance:    "maurice-test",
-		membersPath: "members.yaml",
-		url:         "https://maurice.example.com",
-		from:        "maurice@example.com",
-		smtp:        notify.SMTPConfig{Host: "smtp.example.com", Port: config.DefaultSMTPPort, Timeout: config.DefaultSMTPTimeout},
+		instance: "maurice-test",
+		url:      "https://maurice.example.com",
+		from:     "maurice@example.com",
+		smtp:     notify.SMTPConfig{Host: "smtp.example.com", Port: config.DefaultSMTPPort, Timeout: config.DefaultSMTPTimeout},
 	}
 }
 
@@ -37,7 +35,6 @@ func TestSendInvitesSettings_Validate(t *testing.T) {
 		want string
 	}{
 		"no instance": {func(s *sendInvitesSettings) { s.instance = "" }, "--instance is required"},
-		"no members":  {func(s *sendInvitesSettings) { s.membersPath = "" }, "--maurice-members is required"},
 		"no url":      {func(s *sendInvitesSettings) { s.url = "" }, "--invite-url: invite url \"\" is not an absolute http(s) URL"},
 		"no smtp":     {func(s *sendInvitesSettings) { s.smtp.Host = "" }, "smtp host is empty"},
 	}
@@ -54,25 +51,10 @@ func TestSendInvitesSettings_Validate(t *testing.T) {
 	assert.NoError(t, dry.validate(), "a dry run needs no SMTP server")
 }
 
-func TestRunUserSendInvites_NoInvitee(t *testing.T) {
+func TestRunUserSendInvites_RefusesBadSettingsBeforeTheDatabase(t *testing.T) {
 	viper.Reset()
 	t.Cleanup(viper.Reset)
-	path := filepath.Join(t.TempDir(), "members.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("eric@example.com: {name: Eric}\n"), 0o600))
-	viper.Set(config.FlagInstance, "maurice-test")
-	viper.Set(config.FlagMauriceMembers, path)
-	viper.Set(config.FlagInviteURL, "https://maurice.example.com")
-	viper.Set(config.FlagInviteDryRun, true)
-
-	var out bytes.Buffer
-	require.NoError(t, runUserSendInvites(context.Background(), &out))
-	assert.Equal(t, "No entry of "+path+" has send_invite: true.\n", out.String())
-}
-
-func TestRunUserSendInvites_RefusesBadSettingsBeforeReadingMembers(t *testing.T) {
-	viper.Reset()
-	t.Cleanup(viper.Reset)
-	viper.Set(config.FlagMauriceMembers, filepath.Join(t.TempDir(), "missing.yaml"))
+	viper.Set(config.FlagInstance, "  ")
 	viper.Set(config.FlagInviteURL, "https://maurice.example.com")
 	viper.Set(config.FlagInviteDryRun, true)
 	var out bytes.Buffer
@@ -80,16 +62,79 @@ func TestRunUserSendInvites_RefusesBadSettingsBeforeReadingMembers(t *testing.T)
 	assert.Empty(t, out.String())
 }
 
+func TestParseResend(t *testing.T) {
+	assert.Equal(t, map[string]bool{}, parseResend(""))
+	assert.Equal(t, map[string]bool{"eric@example.com": true, "zoe@example.com": true},
+		parseResend(" Eric@Example.com, ,zoe@example.com,"), "trimmed, lower-cased, empty items skipped")
+}
+
+func TestCheckResend(t *testing.T) {
+	invitees := []appuser.Invitee{{Email: "eric@example.com"}}
+	require.NoError(t, checkResend(map[string]bool{"eric@example.com": true}, invitees))
+	require.NoError(t, checkResend(map[string]bool{}, nil))
+	require.EqualError(t, checkResend(map[string]bool{"zoe@example.com": true, "eric@example.com": true, "jean@example.com": true}, invitees),
+		"--invite-resend: not a member marked invite: jean@example.com, zoe@example.com")
+}
+
+// storeMembers stores the members of yaml as instance's.
+func storeMembers(t *testing.T, pool *pgxpool.Pool, instance, yaml string) {
+	t.Helper()
+	members, err := appuser.ParseMembers([]byte(yaml))
+	require.NoError(t, err)
+	store, err := appuser.NewPGStore(pool, instance, appuser.SessionIdleTimeout)
+	require.NoError(t, err)
+	_, err = store.ImportMembers(context.Background(), members)
+	require.NoError(t, err)
+}
+
+func TestSendInstanceInvites_ReadsTheInstancesInvitees(t *testing.T) {
+	pool := pgtest.Open(t, "app_members", "app_member_invites")
+	storeMembers(t, pool, "maurice-test", `
+Eric@Example.com: {name: Eric, send_invite: true}
+jean@example.com: {name: Jean}
+`)
+	storeMembers(t, pool, "puckdb", "zoe@example.com: {send_invite: true}\n")
+	var sent []string
+	mail := func(_ context.Context, e notify.Email) error {
+		sent = append(sent, e.To[0])
+		return nil
+	}
+	settings := validSendInvitesSettings()
+	settings.resend = map[string]bool{}
+
+	var out bytes.Buffer
+	require.NoError(t, sendInstanceInvites(context.Background(), &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com"}, sent, "only the instance's members marked invite")
+
+	settings.resend = map[string]bool{"jean@example.com": true}
+	out.Reset()
+	require.EqualError(t, sendInstanceInvites(context.Background(), &out, pool, settings, mail),
+		"--invite-resend: not a member marked invite: jean@example.com")
+	assert.Empty(t, out.String())
+
+	settings.resend = map[string]bool{"eric@example.com": true}
+	require.NoError(t, sendInstanceInvites(context.Background(), &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com", "eric@example.com"}, sent)
+	assert.Contains(t, out.String(), "eric@example.com  Eric  resent  ")
+	assert.Contains(t, out.String(), "  2  ", "the second send is counted")
+
+	settings.instance = "maurice-empty"
+	settings.resend = map[string]bool{}
+	out.Reset()
+	require.NoError(t, sendInstanceInvites(context.Background(), &out, pool, settings, mail))
+	assert.Equal(t, "No member of instance maurice-empty is marked invite.\n", out.String())
+}
+
 func TestPrintInviteOutcomes(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, printInviteOutcomes(&buf, []memberinvite.Outcome{
 		{Invitee: appuser.Invitee{Email: "eric@example.com", Name: "Eric"}, Status: memberinvite.StatusAlreadySent,
-			SentAt: time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)},
+			SentAt: time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC), Sends: 2},
 		{Invitee: appuser.Invitee{Email: "zoe@example.com"}, Status: memberinvite.StatusFailed, Err: errors.New("554 refused")},
 	}))
-	assert.Equal(t, `EMAIL             NAME  STATUS        SENT_AT               ERROR
-eric@example.com  Eric  already_sent  2026-12-27T18:00:00Z  
-zoe@example.com         failed        -                     554 refused
+	assert.Equal(t, `EMAIL             NAME  STATUS        SENT_AT               SENDS  ERROR
+eric@example.com  Eric  already_sent  2026-12-27T18:00:00Z  2      
+zoe@example.com         failed        -                     0      554 refused
 `, buf.String())
 }
 
@@ -112,12 +157,12 @@ func TestSendInvites_FailsWhenAnInvitationFailed(t *testing.T) {
 	invitees := []appuser.Invitee{{Email: "eric@example.com", Name: "Eric"}, {Email: "zoe@example.com"}}
 
 	var out bytes.Buffer
-	require.NoError(t, sendInvites(context.Background(), &out, inviter, invitees, true))
+	require.NoError(t, sendInvites(context.Background(), &out, inviter, invitees, nil, true))
 	assert.Contains(t, out.String(), "eric@example.com  Eric  pending")
 	assert.Empty(t, sent, "a dry run sends nothing")
 
 	out.Reset()
-	err := sendInvites(context.Background(), &out, inviter, invitees, false)
+	err := sendInvites(context.Background(), &out, inviter, invitees, nil, false)
 	require.EqualError(t, err, "1 of 2 invitations could not be sent; see the table above")
 	assert.Equal(t, []string{"eric@example.com"}, sent)
 	assert.Contains(t, out.String(), "eric@example.com  Eric  sent    2026-12-27T18:00:00Z")
@@ -148,11 +193,11 @@ func TestSendInvites_PrintsOutcomesBeforeARunError(t *testing.T) {
 	invitees := []appuser.Invitee{{Email: "eric@example.com", Name: "Eric"}, {Email: "zoe@example.com"}}
 
 	var out bytes.Buffer
-	err := sendInvites(ctx, &out, inviter, invitees, false)
+	err := sendInvites(ctx, &out, inviter, invitees, nil, false)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.ErrorContains(t, err, "invite zoe@example.com: ")
 	assert.Equal(t, []string{"eric@example.com"}, sent)
-	assert.Equal(t, `EMAIL             NAME  STATUS  SENT_AT               ERROR
-eric@example.com  Eric  sent    2026-12-27T18:00:00Z  
+	assert.Equal(t, `EMAIL             NAME  STATUS  SENT_AT               SENDS  ERROR
+eric@example.com  Eric  sent    2026-12-27T18:00:00Z  1      
 `, out.String(), "the outcomes before the error are printed")
 }

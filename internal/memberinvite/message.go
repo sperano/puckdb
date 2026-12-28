@@ -1,6 +1,7 @@
-// Package memberinvite emails members of an instance's members file marked
-// send_invite: true an invitation to the instance, once each, and records
-// every invite sent in app_member_invites (`puckdb user send-invites`).
+// Package memberinvite emails the members of an instance marked invite
+// (app_members) an invitation to the instance, once each unless resent, and
+// records every invite sent in app_member_invites (`puckdb user
+// send-invites`).
 package memberinvite
 
 import (

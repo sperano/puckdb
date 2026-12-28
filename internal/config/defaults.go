@@ -375,13 +375,15 @@ const (
 	// DefaultAuthProvider is the API's login provider: the Authentik
 	// forward-auth headers (appuser.ProviderAuthentik).
 	DefaultAuthProvider = "authentik"
-	// DefaultMauriceMembers is empty: no members file, identities are taken
-	// as the login provider gives them.
+	// DefaultMauriceMembers is empty: no members file; the api reads the
+	// instance's members from the database.
 	DefaultMauriceMembers = ""
 	// DefaultInviteURL is empty: `user send-invites` requires the address.
 	DefaultInviteURL = ""
 	// DefaultInviteDryRun sends the invitations.
 	DefaultInviteDryRun = false
+	// DefaultInviteResend resends no invitation.
+	DefaultInviteResend = ""
 )
 
 // Draft helper report defaults
