@@ -57,7 +57,8 @@ func (s *PGStore) Members(ctx context.Context) (Members, error) {
 // stored values of a member already there, in one transaction; members
 // stored but not given stay. An entry that does not state active
 // (Members.ActiveGiven) adds an inactive member and leaves a stored one's
-// as it is. Importing the same members again changes
+// as it is. A member without a Yahoo email is stored with its login email
+// as the Yahoo email (withDefaultYahooEmail). Importing the same members again changes
 // nothing (every one ImportUnchanged).
 func (s *PGStore) ImportMembers(ctx context.Context, members Members) ([]ImportedMember, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -71,6 +72,7 @@ func (s *PGStore) ImportMembers(ctx context.Context, members Members) ([]Importe
 	imported := make([]ImportedMember, 0, len(entries))
 	for _, entry := range entries {
 		activeGiven := members.ActiveGiven(entry.Email)
+		entry = withDefaultYahooEmail(entry)
 		status, err := upsertMember(ctx, q, s.instance, entry, activeGiven)
 		if err != nil {
 			return nil, fmt.Errorf("import member %s: %w", entry.Email, err)
@@ -81,6 +83,17 @@ func (s *PGStore) ImportMembers(ctx context.Context, members Members) ([]Importe
 		return nil, fmt.Errorf("commit tx: %w", err)
 	}
 	return imported, nil
+}
+
+// withDefaultYahooEmail gives an entry with no Yahoo email its login email as
+// one, so the import stores the Yahoo email of a member the file gives none
+// for. An entry's own Yahoo email is kept. Only the import applies it:
+// ParseMembers and the members admin leave the field empty.
+func withDefaultYahooEmail(entry MemberEntry) MemberEntry {
+	if entry.YahooEmail == "" {
+		entry.YahooEmail = entry.Email
+	}
+	return entry
 }
 
 // upsertMember stores entry; its Active only when activeGiven.

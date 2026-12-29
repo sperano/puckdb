@@ -32,10 +32,11 @@ func cmdUserImportMembers() *cobra.Command {
 the same name takes, parsed as strictly) and store its entries as the
 members of the instance (--instance) in app_members, in one transaction: a
 new login email is added, a stored one takes the file's name, yahoo_email,
-send_invite (as invite) and active. An entry without active adds an inactive
-member and leaves a stored member's as it is (ACTIVE shows (unchanged)); only
-active members are admitted by Cloudflare Access (access-list) and invited.
-Members the file does not list stay. Running it
+send_invite (as invite) and active. An entry without a yahoo_email is stored
+with its login email as the Yahoo email. An entry without active adds an
+inactive member and leaves a stored member's as it is (ACTIVE shows
+(unchanged)); only active members are admitted by Cloudflare Access
+(access-list) and invited. Members the file does not list stay. Running it
 again with the same file changes nothing.`,
 		Args:    cobra.NoArgs,
 		PreRunE: bindFlagsPreRunE(userImportMembersFlagGroups...),

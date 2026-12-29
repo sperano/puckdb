@@ -47,7 +47,11 @@ zoe@example.com:
 
 	members, err := store.Members(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, file.Entries(), members.Entries(), "what was imported is read back")
+	assert.Equal(t, []MemberEntry{
+		{Email: "eric@example.com", Member: Member{Name: "Éric", YahooEmail: "eric@example.com", Invite: true}},
+		{Email: "jean@example.com", Member: Member{YahooEmail: "Jean.T@yahoo.ca"}},
+		{Email: "zoe@example.com", Member: Member{YahooEmail: "zoe@example.com"}},
+	}, members.Entries(), "an entry without a Yahoo email gets its login email; its own is kept")
 
 	none, err := other.Members(ctx)
 	require.NoError(t, err)
@@ -74,7 +78,7 @@ func TestPGStore_ImportMembersUpdatesAndKeepsOthers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []MemberEntry{
 		{Email: "eric@example.com", Member: Member{YahooEmail: "eric@yahoo.ca"}},
-		{Email: "jean@example.com", Member: Member{Name: "Jean"}},
+		{Email: "jean@example.com", Member: Member{Name: "Jean", YahooEmail: "jean@example.com"}},
 	}, members.Entries(), "the file's values replace the stored ones; a member the file leaves out stays")
 }
 
@@ -97,9 +101,9 @@ zoe@example.com: {active: false}
 	members, err := store.Members(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []MemberEntry{
-		{Email: "eric@example.com", Member: Member{Name: "Éric", Active: true}},
-		{Email: "jean@example.com", Member: Member{Name: "Jean"}},
-		{Email: "zoe@example.com", Member: Member{}},
+		{Email: "eric@example.com", Member: Member{Name: "Éric", YahooEmail: "eric@example.com", Active: true}},
+		{Email: "jean@example.com", Member: Member{Name: "Jean", YahooEmail: "jean@example.com"}},
+		{Email: "zoe@example.com", Member: Member{YahooEmail: "zoe@example.com"}},
 	}, members.Entries(), "a new member without active is inactive")
 
 	imported, err = store.ImportMembers(ctx, parsed(t, "eric@example.com: {name: Éric}\nzoe@example.com: {active: true}\n"))
@@ -120,6 +124,23 @@ zoe@example.com: {active: false}
 	require.NoError(t, err)
 	eric, _ = members.Lookup("eric@example.com")
 	assert.False(t, eric.Active, "an explicit false makes a stored member inactive")
+}
+
+func TestPGStore_ImportMembersFillsAStoredNullYahooEmailOnce(t *testing.T) {
+	store, _, pool := openMemberStores(t)
+	ctx := context.Background()
+	_, err := pool.Exec(ctx, `INSERT INTO app_members (instance, email, name) VALUES ($1, 'eric@example.com', 'Éric')`, testInstance)
+	require.NoError(t, err)
+	file := parsed(t, "Eric@Example.com: {name: Éric}\n")
+
+	imported, err := store.ImportMembers(ctx, file)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]ImportStatus{"eric@example.com": ImportUpdated}, statuses(imported))
+	assert.Equal(t, "eric@example.com", imported[0].YahooEmail, "the result shows the stored value")
+
+	imported, err = store.ImportMembers(ctx, file)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]ImportStatus{"eric@example.com": ImportUnchanged}, statuses(imported))
 }
 
 func TestPGStore_MembersLeavesOutAnInvalidStoredMember(t *testing.T) {
