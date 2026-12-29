@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -30,8 +31,11 @@ func cmdUserImportMembers() *cobra.Command {
 		Long: `Read a members file (--maurice-members, the YAML the api's deprecated flag of
 the same name takes, parsed as strictly) and store its entries as the
 members of the instance (--instance) in app_members, in one transaction: a
-new login email is added, a stored one takes the file's name, yahoo_email
-and send_invite (as invite). Members the file does not list stay. Running it
+new login email is added, a stored one takes the file's name, yahoo_email,
+send_invite (as invite) and active. An entry without active adds an inactive
+member and leaves a stored member's as it is (ACTIVE shows (unchanged)); only
+active members are admitted by Cloudflare Access (access-list) and invited.
+Members the file does not list stay. Running it
 again with the same file changes nothing.`,
 		Args:    cobra.NoArgs,
 		PreRunE: bindFlagsPreRunE(userImportMembersFlagGroups...),
@@ -81,15 +85,23 @@ func importMembers(ctx context.Context, out io.Writer, pool *pgxpool.Pool, insta
 	return printImportedMembers(out, instance, imported)
 }
 
+// activeUnstated fills the ACTIVE column of an entry that does not state
+// active: a new member is added inactive, a stored one keeps its value.
+const activeUnstated = "(unchanged)"
+
 func printImportedMembers(w io.Writer, instance string, imported []appuser.ImportedMember) error {
 	if len(imported) == 0 {
 		_, err := fmt.Fprintf(w, "The members file has no entry; nothing imported into instance %s.\n", instance)
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "EMAIL\tNAME\tYAHOO_EMAIL\tINVITE\tSTATUS")
+	fmt.Fprintln(tw, "EMAIL\tNAME\tYAHOO_EMAIL\tINVITE\tACTIVE\tSTATUS")
 	for _, m := range imported {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%t\t%s\n", m.Email, m.Name, m.YahooEmail, m.Invite, m.Status)
+		active := activeUnstated
+		if m.ActiveGiven {
+			active = strconv.FormatBool(m.Active)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%t\t%s\t%s\n", m.Email, m.Name, m.YahooEmail, m.Invite, active, m.Status)
 	}
 	return tw.Flush()
 }

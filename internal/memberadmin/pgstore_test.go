@@ -129,10 +129,11 @@ func TestCreate(t *testing.T) {
 	store, _ := openStore(t)
 	ctx := context.Background()
 	member, err := store.Create(ctx, testInstance, appuser.MemberEntry{Email: " Jean@Example.com", Member: appuser.Member{
-		Name: " Jean ", YahooEmail: "j@yahoo.ca", Invite: true,
+		Name: " Jean ", YahooEmail: "j@yahoo.ca", Invite: true, Active: true,
 	}})
 	require.NoError(t, err)
-	assert.Equal(t, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{Name: "Jean", YahooEmail: "j@yahoo.ca", Invite: true}},
+	assert.Equal(t, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{
+		Name: "Jean", YahooEmail: "j@yahoo.ca", Invite: true, Active: true}},
 		member.MemberEntry)
 	assert.Nil(t, member.Invitation)
 
@@ -140,8 +141,9 @@ func TestCreate(t *testing.T) {
 	require.ErrorIs(t, err, ErrMemberExists)
 	assert.EqualError(t, err, "member already exists: jean@example.com on maurice-test")
 
-	_, err = store.Create(ctx, otherInstance, appuser.MemberEntry{Email: "jean@example.com"})
+	other, err := store.Create(ctx, otherInstance, appuser.MemberEntry{Email: "jean@example.com"})
 	require.NoError(t, err, "members belong to one instance")
+	assert.False(t, other.Active, "inactive unless given")
 
 	_, err = store.Create(ctx, testInstance, appuser.MemberEntry{Email: "not-an-email"})
 	require.ErrorIs(t, err, ErrInvalidEmail)
@@ -181,9 +183,61 @@ func TestUpdate(t *testing.T) {
 	stored, _ := members.Lookup("jean@example.com")
 	assert.Equal(t, appuser.Member{Name: "Jean-Luc", Invite: true}, stored, "a refused edit changes nothing")
 
+	member, err = store.Update(ctx, testInstance, "jean@example.com", Patch{Active: new(true)})
+	require.NoError(t, err)
+	assert.Equal(t, appuser.Member{Name: "Jean-Luc", Invite: true, Active: true}, member.Member, "made active")
+	member, err = store.Update(ctx, testInstance, "jean@example.com", Patch{Name: new("Jean")})
+	require.NoError(t, err)
+	assert.True(t, member.Active, "omitted active stays")
+	member, err = store.Update(ctx, testInstance, "jean@example.com", Patch{Active: new(false)})
+	require.NoError(t, err)
+	assert.False(t, member.Active, "made inactive")
+
 	_, err = store.Update(ctx, otherInstance, "jean@example.com", Patch{Invite: new(true)})
 	require.ErrorIs(t, err, ErrMemberNotFound)
 	assert.EqualError(t, err, "member not found: jean@example.com on maurice-other")
+}
+
+func TestSetActive(t *testing.T) {
+	store, seed := openStore(t)
+	ctx := context.Background()
+	seed.member(testInstance, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{Name: "Jean"}})
+	seed.member(otherInstance, appuser.MemberEntry{Email: "jean@example.com"})
+	before, err := store.member(ctx, testInstance, "jean@example.com")
+	require.NoError(t, err)
+
+	was, err := store.SetActive(ctx, testInstance, "nobody@example.com", true)
+	require.ErrorIs(t, err, ErrMemberNotFound)
+	assert.False(t, was)
+
+	was, err = store.SetActive(ctx, testInstance, "jean@example.com", false)
+	require.NoError(t, err)
+	assert.False(t, was)
+	same, err := store.member(ctx, testInstance, "jean@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, before.UpdatedAt, same.UpdatedAt, "no change, updated_at kept")
+
+	was, err = store.SetActive(ctx, testInstance, " JEAN@Example.com ", true)
+	require.NoError(t, err)
+	assert.False(t, was, "was inactive")
+	after, err := store.member(ctx, testInstance, "jean@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, appuser.Member{Name: "Jean", Active: true}, after.Member, "only active changed")
+	assert.True(t, after.UpdatedAt.After(before.UpdatedAt), "updated_at moved")
+	others, err := appuserMembers(t, store, otherInstance)
+	require.NoError(t, err)
+	stored, _ := others.Lookup("jean@example.com")
+	assert.False(t, stored.Active, "another instance's member is untouched")
+
+	was, err = store.SetActive(ctx, testInstance, "jean@example.com", true)
+	require.NoError(t, err)
+	assert.True(t, was, "already active")
+	was, err = store.SetActive(ctx, testInstance, "jean@example.com", false)
+	require.NoError(t, err)
+	assert.True(t, was)
+
+	_, err = store.SetActive(ctx, "", "jean@example.com", true)
+	require.ErrorIs(t, err, ErrInvalidArgument)
 }
 
 func TestDelete(t *testing.T) {

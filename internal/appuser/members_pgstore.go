@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rs/zerolog/log"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
@@ -25,7 +26,10 @@ const (
 // ImportedMember is one imported member and what the import did to it.
 type ImportedMember struct {
 	MemberEntry
-	Status ImportStatus
+	// ActiveGiven is false when the entry did not state active: a new
+	// member was added inactive, a stored one kept its value.
+	ActiveGiven bool
+	Status      ImportStatus
 }
 
 // Members reads the store's instance's members from app_members, each row
@@ -40,7 +44,7 @@ func (s *PGStore) Members(ctx context.Context) (Members, error) {
 	}
 	members := Members{byEmail: make(map[string]Member, len(rows))}
 	for _, row := range rows {
-		member := Member{Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite}
+		member := Member{Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite, Active: row.Active}
 		if err := members.add(row.Email, member); err != nil {
 			log.Warn().Str("instance", s.instance).Str("email", row.Email).Err(err).
 				Msg("stored member refused; left out of the instance's members until fixed")
@@ -51,7 +55,9 @@ func (s *PGStore) Members(ctx context.Context) (Members, error) {
 
 // ImportMembers adds every member to the store's instance, or replaces the
 // stored values of a member already there, in one transaction; members
-// stored but not given stay. Importing the same members again changes
+// stored but not given stay. An entry that does not state active
+// (Members.ActiveGiven) adds an inactive member and leaves a stored one's
+// as it is. Importing the same members again changes
 // nothing (every one ImportUnchanged).
 func (s *PGStore) ImportMembers(ctx context.Context, members Members) ([]ImportedMember, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -64,11 +70,12 @@ func (s *PGStore) ImportMembers(ctx context.Context, members Members) ([]Importe
 	entries := members.Entries()
 	imported := make([]ImportedMember, 0, len(entries))
 	for _, entry := range entries {
-		status, err := upsertMember(ctx, q, s.instance, entry)
+		activeGiven := members.ActiveGiven(entry.Email)
+		status, err := upsertMember(ctx, q, s.instance, entry, activeGiven)
 		if err != nil {
 			return nil, fmt.Errorf("import member %s: %w", entry.Email, err)
 		}
-		imported = append(imported, ImportedMember{MemberEntry: entry, Status: status})
+		imported = append(imported, ImportedMember{MemberEntry: entry, ActiveGiven: activeGiven, Status: status})
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit tx: %w", err)
@@ -76,13 +83,15 @@ func (s *PGStore) ImportMembers(ctx context.Context, members Members) ([]Importe
 	return imported, nil
 }
 
-func upsertMember(ctx context.Context, q *sqlcdb.Queries, instance string, entry MemberEntry) (ImportStatus, error) {
+// upsertMember stores entry; its Active only when activeGiven.
+func upsertMember(ctx context.Context, q *sqlcdb.Queries, instance string, entry MemberEntry, activeGiven bool) (ImportStatus, error) {
 	inserted, err := q.UpsertAppMember(ctx, sqlcdb.UpsertAppMemberParams{
 		Instance:   instance,
 		Email:      entry.Email,
 		Name:       optionalText(entry.Name),
 		YahooEmail: optionalText(entry.YahooEmail),
 		Invite:     entry.Invite,
+		Active:     pgtype.Bool{Bool: entry.Active, Valid: activeGiven},
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

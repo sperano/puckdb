@@ -1,7 +1,7 @@
--- name: ListAppMemberEmails :many
--- One instance's member login emails (stored lower-cased), sorted: the
--- email list Cloudflare Access is fed with.
-SELECT email FROM app_members WHERE instance = $1 ORDER BY email;
+-- name: ListActiveAppMemberEmails :many
+-- One instance's active member login emails (stored lower-cased), sorted:
+-- the email list Cloudflare Access is fed with.
+SELECT email FROM app_members WHERE instance = $1 AND active ORDER BY email;
 
 -- name: ListAppMemberAccessGrants :many
 -- The emails Cloudflare Access was last applied with on one instance.

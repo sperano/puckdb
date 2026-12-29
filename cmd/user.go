@@ -27,10 +27,10 @@ func cmdUser() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "user",
 		Short: "Maurice user administration",
-		Long:  `Manage the Yahoo team links behind Maurice's "my team": link-team, unlink-team, list-teams; reset-team-offer opens the team picker's first-login offer again; import-members stores a members file as the instance's members; send-invites emails the members marked invite an invitation; access-list and record-access export the member emails a Cloudflare Access policy is applied with and record the set applied.`,
+		Long:  `Manage the Yahoo team links behind Maurice's "my team": link-team, unlink-team, list-teams; reset-team-offer opens the team picker's first-login offer again; import-members stores a members file as the instance's members; send-invites emails the members marked invite an invitation; access-list and record-access export the active member emails a Cloudflare Access policy is applied with and record the set applied; set-active makes a member active or inactive.`,
 	}
 	cmd.AddCommand(cmdUserLinkTeam(), cmdUserUnlinkTeam(), cmdUserListTeams(), cmdUserResetTeamOffer(), cmdUserImportMembers(), cmdUserSendInvites(),
-		cmdUserAccessList(), cmdUserRecordAccess())
+		cmdUserAccessList(), cmdUserRecordAccess(), cmdUserSetActive())
 	return cmd
 }
 

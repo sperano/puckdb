@@ -48,6 +48,7 @@ type MauriceMembersAdmin interface {
 	SendInvites(ctx context.Context, instance string, emails []string, resend bool) ([]memberadmin.SendResult, error)
 	AccessList(ctx context.Context, instance string) ([]string, error)
 	RecordAccess(ctx context.Context, instance string, emails []string, at time.Time) (time.Time, error)
+	SetActive(ctx context.Context, instance, email string, active bool) (bool, error)
 }
 
 // errMembersAdminNotConfigured is returned when the resolver has no members
@@ -115,6 +116,7 @@ func (r *Resolver) createMauriceMember(ctx context.Context, input model.CreateMa
 		Name:       derefString(input.Name),
 		YahooEmail: derefString(input.YahooEmail),
 		Invite:     input.Invite != nil && *input.Invite,
+		Active:     input.Active != nil && *input.Active,
 	}}
 	member, err := r.MauriceMembers.Create(ctx, input.Instance, entry)
 	if err != nil {
@@ -128,7 +130,7 @@ func (r *Resolver) updateMauriceMember(ctx context.Context, instance, email stri
 	if r.MauriceMembers == nil {
 		return nil, errMembersAdminNotConfigured
 	}
-	patch := memberadmin.Patch{Invite: input.Invite}
+	patch := memberadmin.Patch{Invite: input.Invite, Active: input.Active}
 	if value, set := input.Name.ValueOK(); set {
 		patch.Name = new(derefString(value))
 	}
@@ -198,10 +200,24 @@ func (r *Resolver) recordMauriceAccess(ctx context.Context, instance string, ema
 	return &at, nil
 }
 
+func (r *Resolver) setMauriceMemberActive(ctx context.Context, instance, email string, active bool) (bool, error) {
+	if r.MauriceMembers == nil {
+		return false, errMembersAdminNotConfigured
+	}
+	was, err := r.MauriceMembers.SetActive(ctx, instance, email, active)
+	if err != nil {
+		return false, clientMemberError("setMauriceMemberActive", err)
+	}
+	log.Info().Str("instance", instance).Str("email", email).Bool("active", active).Bool("was_active", was).
+		Msg("set maurice member active")
+	return was, nil
+}
+
 // memberAccesses maps each member access to its GraphQL value.
 var memberAccesses = map[memberadmin.Access]model.MauriceMemberAccess{
 	memberadmin.AccessGranted:      model.MauriceMemberAccessGranted,
 	memberadmin.AccessPendingGrant: model.MauriceMemberAccessPendingGrant,
+	memberadmin.AccessInactive:     model.MauriceMemberAccessInactive,
 }
 
 func toAccessSteps(steps []memberadmin.AccessStep) []*model.MauriceAccessStep {
@@ -221,6 +237,7 @@ func toMauriceMember(member memberadmin.Member) *model.MauriceMember {
 		Name:       optionalString(member.Name),
 		YahooEmail: optionalString(member.YahooEmail),
 		Invite:     member.Invite,
+		Active:     member.Active,
 		CreatedAt:  member.CreatedAt,
 		UpdatedAt:  member.UpdatedAt,
 		Login: &model.MauriceMemberLogin{
@@ -248,6 +265,7 @@ var (
 		memberadmin.SkipNotMember:       model.MauriceInviteSkipReasonNotAMember,
 		memberadmin.SkipNotMarkedInvite: model.MauriceInviteSkipReasonNotMarkedInvite,
 		memberadmin.SkipAccessPending:   model.MauriceInviteSkipReasonAccessPending,
+		memberadmin.SkipInactive:        model.MauriceInviteSkipReasonInactive,
 	}
 )
 

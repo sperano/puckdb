@@ -78,12 +78,14 @@ func TestAccessGrants_NeverApplied(t *testing.T) {
 func TestAccessList(t *testing.T) {
 	store, seed := openStore(t)
 	ctx := context.Background()
-	seed.member(testInstance, appuser.MemberEntry{Email: "Zoe@Example.com"})
-	seed.member(testInstance, appuser.MemberEntry{Email: "eric@example.com"})
-	seed.member(otherInstance, appuser.MemberEntry{Email: "other@example.com"})
+	seed.member(testInstance, appuser.MemberEntry{Email: "Zoe@Example.com", Member: appuser.Member{Active: true}})
+	seed.member(testInstance, appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Active: true}})
+	seed.member(testInstance, appuser.MemberEntry{Email: "off@example.com"})
+	seed.member(otherInstance, appuser.MemberEntry{Email: "other@example.com", Member: appuser.Member{Active: true}})
 	emails, err := store.AccessList(ctx, testInstance)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"eric@example.com", "zoe@example.com"}, emails, "lower-cased, sorted, this instance only")
+	assert.Equal(t, []string{"eric@example.com", "zoe@example.com"}, emails,
+		"active members only, lower-cased, sorted, this instance only")
 	emails, err = store.AccessList(ctx, "empty-instance")
 	require.NoError(t, err)
 	assert.Empty(t, emails)
@@ -95,8 +97,8 @@ func TestServiceRoster_Access(t *testing.T) {
 	store, seed := openStore(t)
 	ctx := context.Background()
 	service := gatedService(store)
-	seed.member(testInstance, appuser.MemberEntry{Email: "eric@example.com"})
-	seed.member(testInstance, appuser.MemberEntry{Email: "jean@example.com"})
+	seed.member(testInstance, appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Active: true}})
+	seed.member(testInstance, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{Active: true}})
 	emails, err := store.AccessList(ctx, testInstance)
 	require.NoError(t, err)
 	_, err = store.RecordAccess(ctx, testInstance, emails, t0)
@@ -108,7 +110,7 @@ func TestServiceRoster_Access(t *testing.T) {
 		"eric@example.com": AccessGranted, "jean@example.com": AccessGranted}}, roster.Access, "in sync")
 	assert.Equal(t, t0, *roster.Grants.AppliedAt)
 
-	seed.member(testInstance, appuser.MemberEntry{Email: "New@Example.com"})
+	seed.member(testInstance, appuser.MemberEntry{Email: "New@Example.com", Member: appuser.Member{Active: true}})
 	require.NoError(t, store.Delete(ctx, testInstance, "JEAN@example.com"))
 	roster, err = service.Roster(ctx, testInstance)
 	require.NoError(t, err)
@@ -117,9 +119,17 @@ func TestServiceRoster_Access(t *testing.T) {
 		Members:            map[string]Access{"eric@example.com": AccessGranted, "new@example.com": AccessPendingGrant},
 		PendingRevocations: []string{"jean@example.com"},
 		Steps: []AccessStep{{Recipe: testRecipe,
-			Reason: "1 member(s) not admitted yet: new@example.com; 1 removed member(s) still admitted: jean@example.com",
+			Reason: "1 active member(s) not admitted yet: new@example.com; 1 removed or inactive member(s) still admitted: jean@example.com",
 			Grant:  []string{"new@example.com"}, Revoke: []string{"jean@example.com"}}},
 	}, roster.Access, "added member pending, deleted member's grant pending revocation")
+
+	_, err = store.SetActive(ctx, testInstance, "eric@example.com", false)
+	require.NoError(t, err)
+	roster, err = service.Roster(ctx, testInstance)
+	require.NoError(t, err)
+	assert.Equal(t, AccessInactive, roster.Access.Members["eric@example.com"])
+	assert.Equal(t, []string{"eric@example.com", "jean@example.com"}, roster.Access.PendingRevocations,
+		"a granted member made inactive is to be revoked")
 
 	ungated, err := Service{PGStore: store}.Roster(ctx, testInstance)
 	require.NoError(t, err)

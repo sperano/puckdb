@@ -44,6 +44,30 @@ func TestParseMembers(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestParseMembers_Active(t *testing.T) {
+	members, err := ParseMembers([]byte(`
+on@example.com: {active: true}
+Off@Example.com: {active: FALSE}
+unstated@example.com: {name: Jean}
+bare@example.com:
+`))
+	require.NoError(t, err)
+	on, _ := members.Lookup("on@example.com")
+	assert.Equal(t, Member{Active: true}, on)
+	off, _ := members.Lookup("off@example.com")
+	assert.Equal(t, Member{}, off)
+	unstated, _ := members.Lookup("unstated@example.com")
+	assert.False(t, unstated.Active)
+	assert.True(t, members.ActiveGiven("on@example.com"))
+	assert.True(t, members.ActiveGiven("off@example.com"), "keyed by the lower-case email")
+	assert.False(t, members.ActiveGiven("unstated@example.com"))
+	assert.False(t, members.ActiveGiven("bare@example.com"), "a key without a value states nothing")
+
+	built, err := NewMembers([]MemberEntry{{Email: "a@example.com"}})
+	require.NoError(t, err)
+	assert.True(t, built.ActiveGiven("a@example.com"), "NewMembers' entries state their value")
+}
+
 func TestParseMembers_EmptyFileHasNoEntries(t *testing.T) {
 	for _, data := range []string{"", "\n", "# nobody yet\n", "{}\n"} {
 		members, err := ParseMembers([]byte(data))
@@ -92,6 +116,18 @@ func TestParseMembers_Refuses(t *testing.T) {
 		"send_invite a sequence": {
 			yaml: "jean@example.com: {send_invite: [true]}\n",
 			want: `send_invite must be true or false, not ""`,
+		},
+		"active not a boolean": {
+			yaml: "jean@example.com: {active: maybe}\n",
+			want: `active must be true or false, not "maybe"`,
+		},
+		"active as YAML 1.1 yes": {
+			yaml: "jean@example.com: {active: yes}\n",
+			want: `line 1: active must be true or false, not "yes"`,
+		},
+		"active quoted": {
+			yaml: "jean@example.com: {active: \"true\"}\n",
+			want: `active must be true or false, not "true"`,
 		},
 		"unknown field": {
 			yaml: "jean@example.com: {yahoo_emails: [jean@yahoo.ca]}\n",

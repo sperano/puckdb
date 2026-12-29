@@ -93,10 +93,10 @@ func storeMembers(t *testing.T, pool *pgxpool.Pool, instance, yaml string) {
 func TestSendInstanceInvites_ReadsTheInstancesInvitees(t *testing.T) {
 	pool := pgtest.Open(t, "app_members", "app_member_invites")
 	storeMembers(t, pool, "maurice-test", `
-Eric@Example.com: {name: Eric, send_invite: true}
+Eric@Example.com: {name: Eric, send_invite: true, active: true}
 jean@example.com: {name: Jean}
 `)
-	storeMembers(t, pool, "puckdb", "zoe@example.com: {send_invite: true}\n")
+	storeMembers(t, pool, "puckdb", "zoe@example.com: {send_invite: true, active: true}\n")
 	var sent []string
 	mail := func(_ context.Context, e notify.Email) error {
 		sent = append(sent, e.To[0])
@@ -133,8 +133,8 @@ jean@example.com: {name: Jean}
 func TestSendInstanceInvites_HoldsBackPendingAccess(t *testing.T) {
 	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_access_grants", "app_member_access_applies")
 	storeMembers(t, pool, "maurice-test", `
-eric@example.com: {name: Eric, send_invite: true}
-jean@example.com: {name: Jean, send_invite: true}
+eric@example.com: {name: Eric, send_invite: true, active: true}
+jean@example.com: {name: Jean, send_invite: true, active: true}
 `)
 	store := memberadmin.NewPGStore(pool)
 	ctx := context.Background()
@@ -169,10 +169,41 @@ jean@example.com: {name: Jean, send_invite: true}
 	assert.NotContains(t, out.String(), "Not invited")
 
 	settings.recipes = "other-instance=just cloudflared"
-	storeMembers(t, pool, "maurice-test", "new@example.com: {send_invite: true}\n")
+	storeMembers(t, pool, "maurice-test", "new@example.com: {send_invite: true, active: true}\n")
 	out.Reset()
 	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
 	assert.Equal(t, "new@example.com", sent[len(sent)-1], "an unlisted instance holds nothing back")
+}
+
+// An inactive member marked invite is named and not invited, even resent,
+// on an instance no recipe gates.
+func TestSendInstanceInvites_HoldsBackInactive(t *testing.T) {
+	pool := pgtest.Open(t, "app_members", "app_member_invites")
+	storeMembers(t, pool, "maurice-test", `
+eric@example.com: {name: Eric, send_invite: true, active: true}
+jean@example.com: {name: Jean, send_invite: true}
+`)
+	var sent []string
+	mail := func(_ context.Context, e notify.Email) error {
+		sent = append(sent, e.To[0])
+		return nil
+	}
+	settings := validSendInvitesSettings()
+	settings.resend = map[string]bool{}
+	ctx := context.Background()
+
+	var out bytes.Buffer
+	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com"}, sent)
+	assert.Contains(t, out.String(), "Not invited, inactive (make them active with user set-active first): jean@example.com\n")
+
+	settings.resend = map[string]bool{"jean@example.com": true}
+	out.Reset()
+	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com"}, sent, "not resent either")
+	assert.Contains(t, out.String(), "Not invited, inactive (make them active with user set-active first): jean@example.com\n")
+	assert.Contains(t, out.String(), "eric@example.com  Eric  already_sent  ")
+	assert.NotContains(t, out.String(), "jean@example.com  Jean", "jean is not in the outcomes")
 }
 
 func TestPrintInviteOutcomes(t *testing.T) {

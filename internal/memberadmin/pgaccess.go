@@ -46,16 +46,16 @@ func (s *PGStore) AccessGrants(ctx context.Context, instance string) (Grants, er
 	return readGrants(ctx, sqlcdb.New(s.pool), instance)
 }
 
-// AccessList returns instance's member login emails, lower-cased and
+// AccessList returns instance's active member login emails, lower-cased and
 // sorted: the list Cloudflare Access is to be applied with.
 func (s *PGStore) AccessList(ctx context.Context, instance string) ([]string, error) {
 	instance, err := instanceName(instance)
 	if err != nil {
 		return nil, err
 	}
-	emails, err := sqlcdb.New(s.pool).ListAppMemberEmails(ctx, instance)
+	emails, err := sqlcdb.New(s.pool).ListActiveAppMemberEmails(ctx, instance)
 	if err != nil {
-		return nil, fmt.Errorf("list member emails: %w", err)
+		return nil, fmt.Errorf("list active member emails: %w", err)
 	}
 	slices.Sort(emails)
 	return emails, nil

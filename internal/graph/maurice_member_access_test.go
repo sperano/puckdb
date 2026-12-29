@@ -19,8 +19,9 @@ import (
 // accessFieldOps is one operation per Cloudflare Access field, which carry
 // @admin only.
 var accessFieldOps = map[string]string{
-	"mauriceAccessList":   `{ mauriceAccessList(instance: "m") }`,
-	"recordMauriceAccess": `mutation { recordMauriceAccess(instance: "m", emails: ["a@example.com"]) }`,
+	"mauriceAccessList":      `{ mauriceAccessList(instance: "m") }`,
+	"recordMauriceAccess":    `mutation { recordMauriceAccess(instance: "m", emails: ["a@example.com"]) }`,
+	"setMauriceMemberActive": `mutation { setMauriceMemberActive(instance: "m", email: "a@example.com", active: true) }`,
 }
 
 func tokenHeaders() http.Header { return http.Header{"X-Admin-Token": {testAdminToken}} }
@@ -157,12 +158,15 @@ func TestMauriceMembersAccess(t *testing.T) {
 	}
 	grants := memberadmin.Grants{Emails: []string{"a@example.com", "gone@example.com"}, AppliedAt: membersAt(time.Hour)}
 	members := []memberadmin.Member{member("a@example.com"), member("new@example.com")}
+	for i := range members {
+		members[i].Active = true
+	}
 	const query = `{ mauriceMembers(instance: "maurice-crapettes") { members { email access } pendingRevocations
 		accessAppliedAt pendingSteps { recipe reason grant revoke } } }`
 	t.Run("gated", func(t *testing.T) {
 		t.Parallel()
 		roster := memberadmin.Roster{Members: members, Grants: grants,
-			Access: memberadmin.BuildAccessReport("just cloudflared", []string{"a@example.com", "new@example.com"}, grants)}
+			Access: memberadmin.BuildAccessReport("just cloudflared", accessMembers("a@example.com", "new@example.com"), grants)}
 		resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, &fakeMembersAdmin{roster: roster}), adminHeaders(), query, nil)
 		require.Empty(t, resp.Errors)
 		assert.JSONEq(t, `{"mauriceMembers": {
@@ -170,7 +174,7 @@ func TestMauriceMembersAccess(t *testing.T) {
 			"pendingRevocations": ["gone@example.com"],
 			"accessAppliedAt": "2026-12-20T19:00:00Z",
 			"pendingSteps": [{"recipe": "just cloudflared",
-				"reason": "1 member(s) not admitted yet: new@example.com; 1 removed member(s) still admitted: gone@example.com",
+				"reason": "1 active member(s) not admitted yet: new@example.com; 1 removed or inactive member(s) still admitted: gone@example.com",
 				"grant": ["new@example.com"], "revoke": ["gone@example.com"]}]}}`, string(resp.Data))
 	})
 	// A one-sided step still serializes its other list as [], never null.
@@ -179,10 +183,10 @@ func TestMauriceMembersAccess(t *testing.T) {
 		members     []string
 		grants      memberadmin.Grants
 	}{
-		{"grant only", `[{"recipe": "just cloudflared", "reason": "1 member(s) not admitted yet: new@example.com",
+		{"grant only", `[{"recipe": "just cloudflared", "reason": "1 active member(s) not admitted yet: new@example.com",
 			"grant": ["new@example.com"], "revoke": []}]`,
 			[]string{"a@example.com", "new@example.com"}, memberadmin.Grants{Emails: []string{"a@example.com"}, AppliedAt: membersAt(time.Hour)}},
-		{"revoke only", `[{"recipe": "just cloudflared", "reason": "1 removed member(s) still admitted: gone@example.com",
+		{"revoke only", `[{"recipe": "just cloudflared", "reason": "1 removed or inactive member(s) still admitted: gone@example.com",
 			"grant": [], "revoke": ["gone@example.com"]}]`,
 			[]string{"a@example.com"}, memberadmin.Grants{Emails: []string{"a@example.com", "gone@example.com"}, AppliedAt: membersAt(time.Hour)}},
 	}
@@ -194,13 +198,31 @@ func TestMauriceMembersAccess(t *testing.T) {
 				rows = append(rows, member(email))
 			}
 			roster := memberadmin.Roster{Members: rows, Grants: tt.grants,
-				Access: memberadmin.BuildAccessReport("just cloudflared", tt.members, tt.grants)}
+				Access: memberadmin.BuildAccessReport("just cloudflared", accessMembers(tt.members...), tt.grants)}
 			resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, &fakeMembersAdmin{roster: roster}), adminHeaders(),
 				`{ mauriceMembers(instance: "maurice-crapettes") { pendingSteps { recipe reason grant revoke } } }`, nil)
 			require.Empty(t, resp.Errors)
 			assert.JSONEq(t, `{"mauriceMembers": {"pendingSteps": `+tt.steps+`}}`, string(resp.Data))
 		})
 	}
+	t.Run("inactive member", func(t *testing.T) {
+		t.Parallel()
+		off := member("off@example.com")
+		rows := []memberadmin.Member{members[0], off}
+		access := []memberadmin.AccessMember{{Email: "a@example.com", Active: true}, {Email: "off@example.com"}}
+		applied := memberadmin.Grants{Emails: []string{"a@example.com", "off@example.com"}, AppliedAt: membersAt(time.Hour)}
+		roster := memberadmin.Roster{Members: rows, Grants: applied,
+			Access: memberadmin.BuildAccessReport("just cloudflared", access, applied)}
+		resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, &fakeMembersAdmin{roster: roster}), adminHeaders(),
+			`{ mauriceMembers(instance: "maurice-crapettes") { members { email active access } pendingRevocations
+				pendingSteps { grant revoke } } }`, nil)
+		require.Empty(t, resp.Errors)
+		assert.JSONEq(t, `{"mauriceMembers": {
+			"members": [{"email": "a@example.com", "active": true, "access": "GRANTED"},
+				{"email": "off@example.com", "active": false, "access": "INACTIVE"}],
+			"pendingRevocations": ["off@example.com"],
+			"pendingSteps": [{"grant": [], "revoke": ["off@example.com"]}]}}`, string(resp.Data))
+	})
 	t.Run("not gated", func(t *testing.T) {
 		t.Parallel()
 		roster := memberadmin.Roster{Members: members, Grants: grants}
@@ -216,9 +238,46 @@ func TestSendMauriceInvitesAccessPending(t *testing.T) {
 	t.Parallel()
 	admin := &fakeMembersAdmin{results: []memberadmin.SendResult{
 		{Email: "a@example.com", Status: memberadmin.SendSkipped, SkipReason: memberadmin.SkipAccessPending},
+		{Email: "off@example.com", Status: memberadmin.SendSkipped, SkipReason: memberadmin.SkipInactive},
 	}}
 	resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, admin), adminHeaders(),
 		`mutation { sendMauriceInvites(instance: "m") { email status skipReason } }`, nil)
 	require.Empty(t, resp.Errors)
-	assert.JSONEq(t, `{"sendMauriceInvites": [{"email": "a@example.com", "status": "SKIPPED", "skipReason": "ACCESS_PENDING"}]}`, string(resp.Data))
+	assert.JSONEq(t, `{"sendMauriceInvites": [
+		{"email": "a@example.com", "status": "SKIPPED", "skipReason": "ACCESS_PENDING"},
+		{"email": "off@example.com", "status": "SKIPPED", "skipReason": "INACTIVE"}]}`, string(resp.Data))
+}
+
+func TestSetMauriceMemberActive(t *testing.T) {
+	t.Parallel()
+	admin := &fakeMembersAdmin{wasActive: false}
+	server := newMembersServer(t, enabledMembersAdmin, admin)
+	resp := postGraphQL(t, server, tokenHeaders(),
+		`mutation { setMauriceMemberActive(instance: "maurice-crapettes", email: "A@example.com", active: true) }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"setMauriceMemberActive": false}`, string(resp.Data), "returns the value before")
+	assert.True(t, admin.active)
+	assert.Equal(t, []string{"SetActive maurice-crapettes A@example.com"}, admin.calls, "passed as given; the store compares case-insensitively")
+
+	admin = &fakeMembersAdmin{wasActive: true}
+	resp = postGraphQL(t, newMembersServer(t, enabledMembersAdmin, admin), tokenHeaders(),
+		`mutation { setMauriceMemberActive(instance: "m", email: "a@example.com", active: false) }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"setMauriceMemberActive": true}`, string(resp.Data))
+	assert.False(t, admin.active)
+
+	err := fmt.Errorf("%w: a@example.com on m", memberadmin.ErrMemberNotFound)
+	resp = postGraphQL(t, newMembersServer(t, enabledMembersAdmin, &fakeMembersAdmin{err: err}), tokenHeaders(),
+		`mutation { setMauriceMemberActive(instance: "m", email: "a@example.com", active: true) }`, nil)
+	require.Len(t, resp.Errors, 1)
+	assert.Equal(t, ErrorCodeMemberNotFound, resp.Errors[0].Extensions["code"])
+}
+
+// accessMembers lists the emails as active members.
+func accessMembers(emails ...string) []memberadmin.AccessMember {
+	out := make([]memberadmin.AccessMember, 0, len(emails))
+	for _, email := range emails {
+		out = append(out, memberadmin.AccessMember{Email: email, Active: true})
+	}
+	return out
 }

@@ -48,8 +48,8 @@ func (m *recordingMailer) recipients() []string {
 func newSender(t *testing.T, mailer *recordingMailer) Sender {
 	t.Helper()
 	store, seed := openStore(t)
-	seed.member(testInstance, appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Name: "Éric", Invite: true}})
-	seed.member(testInstance, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{Invite: true}})
+	seed.member(testInstance, appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Name: "Éric", Invite: true, Active: true}})
+	seed.member(testInstance, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{Invite: true, Active: true}})
 	seed.member(testInstance, appuser.MemberEntry{Email: "zoe@example.com"})
 	seed.invite(testInstance, "eric@example.com", t0.Add(-time.Hour), t0.Add(-time.Hour), 1)
 	return Sender{Pool: store.pool, Config: readyConfig(), Mail: mailer.send, Now: func() time.Time { return t0 }}
@@ -175,7 +175,7 @@ func newThreeInvitees(t *testing.T) (Sender, seeder) {
 	t.Helper()
 	store, seed := openStore(t)
 	for _, email := range []string{"a@example.com", "b@example.com", "c@example.com"} {
-		seed.member(testInstance, appuser.MemberEntry{Email: email, Member: appuser.Member{Invite: true}})
+		seed.member(testInstance, appuser.MemberEntry{Email: email, Member: appuser.Member{Invite: true, Active: true}})
 	}
 	return Sender{Pool: store.pool, Config: readyConfig(), Now: func() time.Time { return t0 }}, seed
 }

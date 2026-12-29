@@ -392,6 +392,8 @@ const (
 	DefaultMauriceAccessRecipes = ""
 	// DefaultAccessEmailsFile makes `user record-access` read stdin.
 	DefaultAccessEmailsFile = ""
+	// DefaultMemberActive makes `user set-active` make the member active.
+	DefaultMemberActive = true
 )
 
 // Login provider defaults

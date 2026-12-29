@@ -65,6 +65,9 @@ type fakeMembersAdmin struct {
 	access     []string
 	recordedAt time.Time
 	at         time.Time
+	// wasActive answers SetActive, active is the value it was given.
+	wasActive bool
+	active    bool
 }
 
 func (f *fakeMembersAdmin) record(call string) error {
@@ -105,6 +108,11 @@ func (f *fakeMembersAdmin) AccessList(_ context.Context, instance string) ([]str
 func (f *fakeMembersAdmin) RecordAccess(_ context.Context, instance string, emails []string, at time.Time) (time.Time, error) {
 	f.emails, f.at = emails, at
 	return f.recordedAt, f.record("RecordAccess " + instance)
+}
+
+func (f *fakeMembersAdmin) SetActive(_ context.Context, instance, email string, active bool) (bool, error) {
+	f.active = active
+	return f.wasActive, f.record("SetActive " + instance + " " + email)
 }
 
 // membersFieldOps is one operation per members admin field.
@@ -279,6 +287,7 @@ func membersAt(d time.Duration) *time.Time {
 }
 
 const memberFields = `email name yahooEmail invite createdAt updatedAt
+	active
 	invitation { firstSentAt lastSentAt sendCount }
 	login { firstLoginAt lastActivityAt }
 	loggedInSinceLastInvite`
@@ -288,7 +297,7 @@ func TestMauriceMembersQuery(t *testing.T) {
 	admin := &fakeMembersAdmin{roster: memberadmin.Roster{
 		Members: []memberadmin.Member{
 			{
-				MemberEntry: appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Name: "Éric", YahooEmail: "e@yahoo.ca", Invite: true}},
+				MemberEntry: appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Name: "Éric", YahooEmail: "e@yahoo.ca", Invite: true, Active: true}},
 				CreatedAt:   membersT0, UpdatedAt: membersT0.Add(time.Minute),
 				Invitation: &memberinvite.Record{FirstSentAt: membersT0, LastSentAt: membersT0.Add(time.Hour), Sends: 2},
 				Login:      memberadmin.Login{Users: 1, FirstLoginAt: membersAt(2 * time.Hour), LastActivityAt: membersAt(3 * time.Hour)},
@@ -307,12 +316,12 @@ func TestMauriceMembersQuery(t *testing.T) {
 	assert.JSONEq(t, `{"mauriceMembers": {
 		"instance": "maurice-crapettes",
 		"members": [
-			{"email": "eric@example.com", "name": "Éric", "yahooEmail": "e@yahoo.ca", "invite": true,
+			{"email": "eric@example.com", "name": "Éric", "yahooEmail": "e@yahoo.ca", "invite": true, "active": true,
 			 "createdAt": "2026-12-20T18:00:00Z", "updatedAt": "2026-12-20T18:01:00Z",
 			 "invitation": {"firstSentAt": "2026-12-20T18:00:00Z", "lastSentAt": "2026-12-20T19:00:00Z", "sendCount": 2},
 			 "login": {"firstLoginAt": "2026-12-20T20:00:00Z", "lastActivityAt": "2026-12-20T21:00:00Z"},
 			 "loggedInSinceLastInvite": true},
-			{"email": "zoe@example.com", "name": null, "yahooEmail": null, "invite": false,
+			{"email": "zoe@example.com", "name": null, "yahooEmail": null, "invite": false, "active": false,
 			 "createdAt": "2026-12-20T18:00:00Z", "updatedAt": "2026-12-20T18:00:00Z",
 			 "invitation": null, "login": {"firstLoginAt": null, "lastActivityAt": null},
 			 "loggedInSinceLastInvite": null}
@@ -331,14 +340,15 @@ func TestCreateMauriceMember(t *testing.T) {
 	admin := &fakeMembersAdmin{member: memberadmin.Member{MemberEntry: appuser.MemberEntry{Email: "jean@example.com"}}}
 	server := newMembersServer(t, enabledMembersAdmin, admin)
 	resp := postGraphQL(t, server, adminHeaders(),
-		`mutation { createMauriceMember(input: {instance: "m", email: "Jean@Example.com", name: "Jean", yahooEmail: "j@yahoo.ca", invite: true}) { email } }`, nil)
+		`mutation { createMauriceMember(input: {instance: "m", email: "Jean@Example.com", name: "Jean", yahooEmail: "j@yahoo.ca", invite: true, active: true}) { email } }`, nil)
 	require.Empty(t, resp.Errors)
 	assert.JSONEq(t, `{"createMauriceMember": {"email": "jean@example.com"}}`, string(resp.Data))
-	assert.Equal(t, appuser.MemberEntry{Email: "Jean@Example.com", Member: appuser.Member{Name: "Jean", YahooEmail: "j@yahoo.ca", Invite: true}}, admin.entry)
+	assert.Equal(t, appuser.MemberEntry{Email: "Jean@Example.com", Member: appuser.Member{
+		Name: "Jean", YahooEmail: "j@yahoo.ca", Invite: true, Active: true}}, admin.entry)
 
 	resp = postGraphQL(t, server, adminHeaders(), membersFieldOps["createMauriceMember"], nil)
 	require.Empty(t, resp.Errors)
-	assert.Equal(t, appuser.MemberEntry{Email: "a@example.com"}, admin.entry, "invite defaults to false, no name or Yahoo email")
+	assert.Equal(t, appuser.MemberEntry{Email: "a@example.com"}, admin.entry, "invite and active default to false, no name or Yahoo email")
 }
 
 func TestUpdateMauriceMemberPatch(t *testing.T) {
@@ -349,9 +359,10 @@ func TestUpdateMauriceMemberPatch(t *testing.T) {
 		want  memberadmin.Patch
 	}{
 		{"omitted fields stay", `{}`, memberadmin.Patch{}},
-		{"values", `{name: "Jean", yahooEmail: "j@yahoo.ca", invite: false}`,
-			memberadmin.Patch{Name: new("Jean"), YahooEmail: new("j@yahoo.ca"), Invite: new(false)}},
-		{"null clears name and Yahoo email, leaves invite", `{name: null, yahooEmail: null, invite: null}`,
+		{"values", `{name: "Jean", yahooEmail: "j@yahoo.ca", invite: false, active: true}`,
+			memberadmin.Patch{Name: new("Jean"), YahooEmail: new("j@yahoo.ca"), Invite: new(false), Active: new(true)}},
+		{"inactive", `{active: false}`, memberadmin.Patch{Active: new(false)}},
+		{"null clears name and Yahoo email, leaves invite and active", `{name: null, yahooEmail: null, invite: null, active: null}`,
 			memberadmin.Patch{Name: new(""), YahooEmail: new("")}},
 	}
 	for _, tt := range tests {

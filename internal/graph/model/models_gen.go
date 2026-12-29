@@ -27,6 +27,8 @@ type CreateMauriceMemberInput struct {
 	// A bare address; empty or omitted: none.
 	YahooEmail *string `json:"yahooEmail,omitempty"`
 	Invite     *bool   `json:"invite,omitempty"`
+	// Only active members are admitted by Cloudflare Access and invited.
+	Active *bool `json:"active,omitempty"`
 }
 
 type CreateSimAgentInput struct {
@@ -778,15 +780,15 @@ type GoalieGameLogEntry struct {
 	ToiSeconds   int      `json:"toiSeconds"`
 }
 
-// What the owner must run so Cloudflare Access admits exactly the instance's members.
+// What the owner must run so Cloudflare Access admits exactly the instance's active members.
 type MauriceAccessStep struct {
 	// The command, from --maurice-access-recipes (e.g. just cloudflared).
 	Recipe string `json:"recipe"`
 	// Why it must run, in words.
 	Reason string `json:"reason"`
-	// Members Access does not admit yet, sorted.
+	// Active members Access does not admit yet, sorted.
 	Grant []string `json:"grant"`
-	// Applied emails with no member row, sorted.
+	// Applied emails with no member row or of an inactive member, sorted.
 	Revoke []string `json:"revoke"`
 }
 
@@ -1044,7 +1046,9 @@ type MauriceMember struct {
 	// Yahoo account email whose managed teams are the member's; null: the login email only.
 	YahooEmail *string `json:"yahooEmail,omitempty"`
 	// Whether an invitation is wanted (sendMauriceInvites sends only to such members).
-	Invite    bool      `json:"invite"`
+	Invite bool `json:"invite"`
+	// Whether the member is active: only active members are in the list Cloudflare Access is applied with (mauriceAccessList), and an inactive member is never invited.
+	Active    bool      `json:"active"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Null: never sent.
@@ -1052,7 +1056,7 @@ type MauriceMember struct {
 	Login      *MauriceMemberLogin      `json:"login"`
 	// Whether the member was seen (first login or session activity) after the last invitation; null when never invited.
 	LoggedInSinceLastInvite *bool `json:"loggedInSinceLastInvite,omitempty"`
-	// Whether Cloudflare Access admits the member: whether the last recorded apply included the email. Null on an instance --maurice-access-recipes does not list.
+	// Whether Cloudflare Access admits the member: whether the last recorded apply included the email, or INACTIVE for an inactive member. Null on an instance --maurice-access-recipes does not list.
 	Access *MauriceMemberAccess `json:"access,omitempty"`
 }
 
@@ -1077,7 +1081,7 @@ type MauriceMembers struct {
 	Members []*MauriceMember `json:"members"`
 	// By first login, then ID.
 	UnlistedUsers []*MauriceUnlistedUser `json:"unlistedUsers"`
-	// Emails the last recorded apply included that have no member row (Access still admits them), sorted; empty on an instance --maurice-access-recipes does not list.
+	// Emails the last recorded apply included that have no member row or are an inactive member's (Access still admits them), sorted; empty on an instance --maurice-access-recipes does not list.
 	PendingRevocations []string `json:"pendingRevocations"`
 	// The last recorded apply of Cloudflare Access; null before the first.
 	AccessAppliedAt *time.Time `json:"accessAppliedAt,omitempty"`
@@ -2019,6 +2023,8 @@ type UpdateMauriceMemberInput struct {
 	YahooEmail graphql.Omittable[*string] `json:"yahooEmail,omitempty"`
 	// Omitted or null: unchanged.
 	Invite *bool `json:"invite,omitempty"`
+	// Omitted or null: unchanged.
+	Active *bool `json:"active,omitempty"`
 }
 
 type WorkflowResult struct {
@@ -3092,6 +3098,8 @@ const (
 	MauriceInviteSkipReasonNotMarkedInvite MauriceInviteSkipReason = "NOT_MARKED_INVITE"
 	// Cloudflare Access does not admit the member yet (access PENDING_GRANT): the instance's recipe must run first.
 	MauriceInviteSkipReasonAccessPending MauriceInviteSkipReason = "ACCESS_PENDING"
+	// The member is inactive (Cloudflare Access is not to admit them): make them active first.
+	MauriceInviteSkipReasonInactive MauriceInviteSkipReason = "INACTIVE"
 )
 
 var AllMauriceInviteSkipReason = []MauriceInviteSkipReason{
@@ -3099,11 +3107,12 @@ var AllMauriceInviteSkipReason = []MauriceInviteSkipReason{
 	MauriceInviteSkipReasonNotAMember,
 	MauriceInviteSkipReasonNotMarkedInvite,
 	MauriceInviteSkipReasonAccessPending,
+	MauriceInviteSkipReasonInactive,
 }
 
 func (e MauriceInviteSkipReason) IsValid() bool {
 	switch e {
-	case MauriceInviteSkipReasonAlreadySent, MauriceInviteSkipReasonNotAMember, MauriceInviteSkipReasonNotMarkedInvite, MauriceInviteSkipReasonAccessPending:
+	case MauriceInviteSkipReasonAlreadySent, MauriceInviteSkipReasonNotAMember, MauriceInviteSkipReasonNotMarkedInvite, MauriceInviteSkipReasonAccessPending, MauriceInviteSkipReasonInactive:
 		return true
 	}
 	return false
@@ -3211,16 +3220,19 @@ const (
 	MauriceMemberAccessGranted MauriceMemberAccess = "GRANTED"
 	// It did not, or nothing was applied yet: the instance's recipe must run before the member can log in (invitations wait).
 	MauriceMemberAccessPendingGrant MauriceMemberAccess = "PENDING_GRANT"
+	// The member is inactive, so Access is not to admit them; an applied email of theirs is in pendingRevocations.
+	MauriceMemberAccessInactive MauriceMemberAccess = "INACTIVE"
 )
 
 var AllMauriceMemberAccess = []MauriceMemberAccess{
 	MauriceMemberAccessGranted,
 	MauriceMemberAccessPendingGrant,
+	MauriceMemberAccessInactive,
 }
 
 func (e MauriceMemberAccess) IsValid() bool {
 	switch e {
-	case MauriceMemberAccessGranted, MauriceMemberAccessPendingGrant:
+	case MauriceMemberAccessGranted, MauriceMemberAccessPendingGrant, MauriceMemberAccessInactive:
 		return true
 	}
 	return false

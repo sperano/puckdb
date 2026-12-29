@@ -808,6 +808,7 @@ type ComplexityRoot struct {
 
 	MauriceMember struct {
 		Access                  func(childComplexity int) int
+		Active                  func(childComplexity int) int
 		CreatedAt               func(childComplexity int) int
 		Email                   func(childComplexity int) int
 		Invitation              func(childComplexity int) int
@@ -1196,6 +1197,7 @@ type ComplexityRoot struct {
 		ResumeSimExperimentBatch     func(childComplexity int, id int) int
 		SendMauriceInvites           func(childComplexity int, instance string, emails []string, resend *bool) int
 		SetMauriceDraftShortlist     func(childComplexity int, input model.MauriceDraftShortlistInput) int
+		SetMauriceMemberActive       func(childComplexity int, instance string, email string, active bool) int
 		StartMauriceDraftWatch       func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		StopMauriceDraftWatch        func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		UndoMauriceDraftPick         func(childComplexity int, input model.MauriceDraftSlotInput) int
@@ -1924,6 +1926,7 @@ type MutationResolver interface {
 	DeleteMauriceMember(ctx context.Context, instance string, email string) (bool, error)
 	SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool) ([]*model.MauriceInviteResult, error)
 	RecordMauriceAccess(ctx context.Context, instance string, emails []string) (*time.Time, error)
+	SetMauriceMemberActive(ctx context.Context, instance string, email string, active bool) (bool, error)
 	MauriceSetTeams(ctx context.Context, teams []*model.TeamRef) (*model.MauriceTeamChoices, error)
 	MauriceDismissTeamOffer(ctx context.Context) (bool, error)
 	ResetTeamOffer(ctx context.Context, instance string, username string) (bool, error)
@@ -5514,6 +5517,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MauriceMember.Access(childComplexity), true
+	case "MauriceMember.active":
+		if e.ComplexityRoot.MauriceMember.Active == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Active(childComplexity), true
 	case "MauriceMember.createdAt":
 		if e.ComplexityRoot.MauriceMember.CreatedAt == nil {
 			break
@@ -7344,6 +7353,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetMauriceDraftShortlist(childComplexity, args["input"].(model.MauriceDraftShortlistInput)), true
+	case "Mutation.setMauriceMemberActive":
+		if e.ComplexityRoot.Mutation.SetMauriceMemberActive == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setMauriceMemberActive_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetMauriceMemberActive(childComplexity, args["instance"].(string), args["email"].(string), args["active"].(bool)), true
 	case "Mutation.startMauriceDraftWatch":
 		if e.ComplexityRoot.Mutation.StartMauriceDraftWatch == nil {
 			break
@@ -12132,8 +12152,8 @@ extend type Query {
 # puckdb/yahoo-account-links.md > "Members file".
 #
 # Every field carries @admin and @mauriceMembersAdmin, except the Cloudflare
-# Access fields mauriceAccessList and recordMauriceAccess (@admin only,
-# below). @mauriceMembersAdmin
+# Access fields mauriceAccessList, recordMauriceAccess and
+# setMauriceMemberActive (@admin only, below). @mauriceMembersAdmin
 # also requires --maurice-members-admin-enabled, an Authentik instance and
 # the --admin-group group in X-authentik-groups with an X-authentik-uid
 # identity; the X-Admin-Token that @admin accepts never authorizes it. No
@@ -12147,12 +12167,13 @@ extend type Query {
 #
 # Cloudflare Access (an instance --maurice-access-recipes lists, e.g.
 # maurice-crapettes): its Access policy admits an explicit email list that
-# the instance's recipe (` + "`" + `just cloudflared` + "`" + `) applies from the members
+# the instance's recipe (` + "`" + `just cloudflared` + "`" + `) applies from the active members
 # (mauriceAccessList), recording the set it applied (recordMauriceAccess).
-# mauriceMembers compares the members with that set: each member's access,
-# the applied emails with no member row, and the step to run. Those two
-# fields carry @admin only, so the recipe calls them with the admin token
-# (` + "`" + `puckdb user access-list` + "`" + ` / ` + "`" + `user record-access` + "`" + `).
+# mauriceMembers compares the active members with that set: each member's
+# access, the applied emails that are no active member's, and the step to
+# run. Those fields and setMauriceMemberActive carry @admin only, so the
+# recipe and the CLI call them with the admin token (` + "`" + `puckdb user
+# access-list` + "`" + ` / ` + "`" + `user record-access` + "`" + ` / ` + "`" + `user set-active` + "`" + `).
 
 directive @mauriceMembersAdmin on FIELD_DEFINITION
 
@@ -12181,6 +12202,8 @@ type MauriceMember {
 	yahooEmail: String
 	"""Whether an invitation is wanted (sendMauriceInvites sends only to such members)."""
 	invite: Boolean!
+	"""Whether the member is active: only active members are in the list Cloudflare Access is applied with (mauriceAccessList), and an inactive member is never invited."""
+	active: Boolean!
 	createdAt: Time!
 	updatedAt: Time!
 	"""Null: never sent."""
@@ -12188,7 +12211,7 @@ type MauriceMember {
 	login: MauriceMemberLogin!
 	"""Whether the member was seen (first login or session activity) after the last invitation; null when never invited."""
 	loggedInSinceLastInvite: Boolean
-	"""Whether Cloudflare Access admits the member: whether the last recorded apply included the email. Null on an instance --maurice-access-recipes does not list."""
+	"""Whether Cloudflare Access admits the member: whether the last recorded apply included the email, or INACTIVE for an inactive member. Null on an instance --maurice-access-recipes does not list."""
 	access: MauriceMemberAccess
 }
 
@@ -12197,17 +12220,19 @@ enum MauriceMemberAccess {
 	GRANTED
 	"""It did not, or nothing was applied yet: the instance's recipe must run before the member can log in (invitations wait)."""
 	PENDING_GRANT
+	"""The member is inactive, so Access is not to admit them; an applied email of theirs is in pendingRevocations."""
+	INACTIVE
 }
 
-"""What the owner must run so Cloudflare Access admits exactly the instance's members."""
+"""What the owner must run so Cloudflare Access admits exactly the instance's active members."""
 type MauriceAccessStep {
 	"""The command, from --maurice-access-recipes (e.g. just cloudflared)."""
 	recipe: String!
 	"""Why it must run, in words."""
 	reason: String!
-	"""Members Access does not admit yet, sorted."""
+	"""Active members Access does not admit yet, sorted."""
 	grant: [String!]!
-	"""Applied emails with no member row, sorted."""
+	"""Applied emails with no member row or of an inactive member, sorted."""
 	revoke: [String!]!
 }
 
@@ -12230,7 +12255,7 @@ type MauriceMembers {
 	members: [MauriceMember!]!
 	"""By first login, then ID."""
 	unlistedUsers: [MauriceUnlistedUser!]!
-	"""Emails the last recorded apply included that have no member row (Access still admits them), sorted; empty on an instance --maurice-access-recipes does not list."""
+	"""Emails the last recorded apply included that have no member row or are an inactive member's (Access still admits them), sorted; empty on an instance --maurice-access-recipes does not list."""
 	pendingRevocations: [String!]!
 	"""The last recorded apply of Cloudflare Access; null before the first."""
 	accessAppliedAt: Time
@@ -12247,6 +12272,8 @@ input CreateMauriceMemberInput {
 	"""A bare address; empty or omitted: none."""
 	yahooEmail: String
 	invite: Boolean = false
+	"""Only active members are admitted by Cloudflare Access and invited."""
+	active: Boolean = false
 }
 
 """An edit of a member: an omitted field stays; null or empty clears name and yahooEmail."""
@@ -12255,6 +12282,8 @@ input UpdateMauriceMemberInput {
 	yahooEmail: String @goField(omittable: true)
 	"""Omitted or null: unchanged."""
 	invite: Boolean
+	"""Omitted or null: unchanged."""
+	active: Boolean
 }
 
 enum MauriceInviteStatus {
@@ -12275,6 +12304,8 @@ enum MauriceInviteSkipReason {
 	NOT_MARKED_INVITE
 	"""Cloudflare Access does not admit the member yet (access PENDING_GRANT): the instance's recipe must run first."""
 	ACCESS_PENDING
+	"""The member is inactive (Cloudflare Access is not to admit them): make them active first."""
+	INACTIVE
 }
 
 type MauriceInviteResult {
@@ -12294,7 +12325,7 @@ type MauriceInviteResult {
 extend type Query {
 	"""Admin: instance's members with their invitation and login tracking, and its users without a member row."""
 	mauriceMembers(instance: String!): MauriceMembers! @admin @mauriceMembersAdmin
-	"""Admin: instance's member login emails, lower-cased and sorted: the list Cloudflare Access is applied with (` + "`" + `puckdb user access-list` + "`" + `)."""
+	"""Admin: instance's active member login emails, lower-cased and sorted: the list Cloudflare Access is applied with (` + "`" + `puckdb user access-list` + "`" + `)."""
 	mauriceAccessList(instance: String!): [String!]! @admin
 }
 
@@ -12305,10 +12336,12 @@ extend type Mutation {
 	updateMauriceMember(instance: String!, email: String!, input: UpdateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
 	"""Admin: deletes a member row (its users, sessions, conversations and invitation record stay); MEMBER_NOT_FOUND when there is none. Returns true."""
 	deleteMauriceMember(instance: String!, email: String!): Boolean! @admin @mauriceMembersAdmin
-	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. On an instance --maurice-access-recipes lists, a member Cloudflare Access does not admit yet is SKIPPED as ACCESS_PENDING, even with resend. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
+	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. An inactive member is SKIPPED as INACTIVE, even with resend. On an instance --maurice-access-recipes lists, a member Cloudflare Access does not admit yet is SKIPPED as ACCESS_PENDING, even with resend. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
 	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
 	"""Admin: records emails as the set Cloudflare Access was just applied with on instance, replacing the instance's whole set (an empty list included) in one transaction, and returns the apply time. Emails are validated (INVALID_EMAIL), lower-cased and kept once; at most 10000 (INVALID_ARGUMENT). The set need not match the members: a member added during the apply stays PENDING_GRANT (` + "`" + `puckdb user record-access` + "`" + `)."""
 	recordMauriceAccess(instance: String!, emails: [String!]!): Time! @admin
+	"""Admin: sets whether instance's member email (case-insensitive) is active and returns whether they were before; a member already at that value is left unchanged. MEMBER_NOT_FOUND when there is none (` + "`" + `puckdb user set-active` + "`" + `)."""
+	setMauriceMemberActive(instance: String!, email: String!, active: Boolean!): Boolean! @admin
 }
 `, BuiltIn: false},
 	{Name: "../maurice_model.graphqls", Input: `"""The LLM the Maurice service is configured with."""
@@ -15613,6 +15646,8 @@ func (ec *executionContext) childFields_MauriceMember(ctx context.Context, field
 		return ec.fieldContext_MauriceMember_yahooEmail(ctx, field)
 	case "invite":
 		return ec.fieldContext_MauriceMember_invite(ctx, field)
+	case "active":
+		return ec.fieldContext_MauriceMember_active(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_MauriceMember_createdAt(ctx, field)
 	case "updatedAt":
@@ -18068,6 +18103,36 @@ func (ec *executionContext) field_Mutation_setMauriceDraftShortlist_args(ctx con
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setMauriceMemberActive_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "email",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["email"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "active",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["active"] = arg2
 	return args, nil
 }
 
@@ -33121,6 +33186,29 @@ func (ec *executionContext) fieldContext_MauriceMember_invite(_ context.Context,
 	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _MauriceMember_active(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_active(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Active, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _MauriceMember_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40305,6 +40393,63 @@ func (ec *executionContext) fieldContext_Mutation_recordMauriceAccess(ctx contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_recordMauriceAccess_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setMauriceMemberActive(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setMauriceMemberActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetMauriceMemberActive(ctx, fc.Args["instance"].(string), fc.Args["email"].(string), fc.Args["active"].(bool))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setMauriceMemberActive(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setMauriceMemberActive_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -55606,8 +55751,11 @@ func (ec *executionContext) unmarshalInputCreateMauriceMemberInput(ctx context.C
 	if _, present := asMap["invite"]; !present {
 		asMap["invite"] = false
 	}
+	if _, present := asMap["active"]; !present {
+		asMap["active"] = false
+	}
 
-	fieldsInOrder := [...]string{"instance", "email", "name", "yahooEmail", "invite"}
+	fieldsInOrder := [...]string{"instance", "email", "name", "yahooEmail", "invite", "active"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -55649,6 +55797,13 @@ func (ec *executionContext) unmarshalInputCreateMauriceMemberInput(ctx context.C
 				return it, err
 			}
 			it.Invite = data
+		case "active":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("active"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Active = data
 		}
 	}
 	return it, nil
@@ -57777,7 +57932,7 @@ func (ec *executionContext) unmarshalInputUpdateMauriceMemberInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "yahooEmail", "invite"}
+	fieldsInOrder := [...]string{"name", "yahooEmail", "invite", "active"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -57805,6 +57960,13 @@ func (ec *executionContext) unmarshalInputUpdateMauriceMemberInput(ctx context.C
 				return it, err
 			}
 			it.Invite = data
+		case "active":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("active"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Active = data
 		}
 	}
 	return it, nil
@@ -62491,6 +62653,11 @@ func (ec *executionContext) _MauriceMember(ctx context.Context, sel ast.Selectio
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "active":
+			out.Values[i] = ec._MauriceMember_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createdAt":
 			out.Values[i] = ec._MauriceMember_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -65000,6 +65167,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "recordMauriceAccess":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_recordMauriceAccess(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setMauriceMemberActive":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setMauriceMemberActive(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

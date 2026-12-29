@@ -85,6 +85,7 @@ func commandFlagGroups() map[string][]*config.FlagGroup {
 		"puckdb user send-invites":         userSendInvitesFlagGroups,
 		"puckdb user access-list":          userAccessListFlagGroups,
 		"puckdb user record-access":        userRecordAccessFlagGroups,
+		"puckdb user set-active":           userSetActiveFlagGroups,
 		"puckdb user import-members":       userImportMembersFlagGroups,
 	}
 }

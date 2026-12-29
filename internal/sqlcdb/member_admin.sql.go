@@ -31,7 +31,7 @@ func (q *Queries) DeleteAppMember(ctx context.Context, arg DeleteAppMemberParams
 }
 
 const getAppMemberForUpdate = `-- name: GetAppMemberForUpdate :one
-SELECT email, name, yahoo_email, invite FROM app_members
+SELECT email, name, yahoo_email, invite, active FROM app_members
 WHERE instance = $1 AND email = $2
 FOR UPDATE
 `
@@ -46,6 +46,7 @@ type GetAppMemberForUpdateRow struct {
 	Name       pgtype.Text `json:"name"`
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
+	Active     bool        `json:"active"`
 }
 
 func (q *Queries) GetAppMemberForUpdate(ctx context.Context, arg GetAppMemberForUpdateParams) (GetAppMemberForUpdateRow, error) {
@@ -56,13 +57,14 @@ func (q *Queries) GetAppMemberForUpdate(ctx context.Context, arg GetAppMemberFor
 		&i.Name,
 		&i.YahooEmail,
 		&i.Invite,
+		&i.Active,
 	)
 	return i, err
 }
 
 const insertAppMember = `-- name: InsertAppMember :one
-INSERT INTO app_members (instance, email, name, yahoo_email, invite)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO app_members (instance, email, name, yahoo_email, invite, active)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (instance, email) DO NOTHING
 RETURNING email
 `
@@ -73,6 +75,7 @@ type InsertAppMemberParams struct {
 	Name       pgtype.Text `json:"name"`
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
+	Active     bool        `json:"active"`
 }
 
 // Adds one member; no row when the instance already has the email.
@@ -83,6 +86,7 @@ func (q *Queries) InsertAppMember(ctx context.Context, arg InsertAppMemberParams
 		arg.Name,
 		arg.YahooEmail,
 		arg.Invite,
+		arg.Active,
 	)
 	var email string
 	err := row.Scan(&email)
@@ -90,7 +94,7 @@ func (q *Queries) InsertAppMember(ctx context.Context, arg InsertAppMemberParams
 }
 
 const listAdminMembers = `-- name: ListAdminMembers :many
-SELECT m.email, m.name, m.yahoo_email, m.invite, m.created_at, m.updated_at,
+SELECT m.email, m.name, m.yahoo_email, m.invite, m.active, m.created_at, m.updated_at,
     i.first_sent_at, i.last_sent_at, i.send_count,
     l.users::integer AS login_users,
     l.first_login_at::timestamptz AS first_login_at,
@@ -113,6 +117,7 @@ type ListAdminMembersRow struct {
 	Name           pgtype.Text        `json:"name"`
 	YahooEmail     pgtype.Text        `json:"yahoo_email"`
 	Invite         bool               `json:"invite"`
+	Active         bool               `json:"active"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	FirstSentAt    pgtype.Timestamptz `json:"first_sent_at"`
@@ -141,6 +146,7 @@ func (q *Queries) ListAdminMembers(ctx context.Context, instance string) ([]List
 			&i.Name,
 			&i.YahooEmail,
 			&i.Invite,
+			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FirstSentAt,
@@ -210,9 +216,25 @@ func (q *Queries) ListUnlistedAppUsers(ctx context.Context, instance string) ([]
 	return items, nil
 }
 
+const setAppMemberActive = `-- name: SetAppMemberActive :exec
+UPDATE app_members SET active = $3, updated_at = now()
+WHERE instance = $1 AND email = $2
+`
+
+type SetAppMemberActiveParams struct {
+	Instance string `json:"instance"`
+	Email    string `json:"email"`
+	Active   bool   `json:"active"`
+}
+
+func (q *Queries) SetAppMemberActive(ctx context.Context, arg SetAppMemberActiveParams) error {
+	_, err := q.db.Exec(ctx, setAppMemberActive, arg.Instance, arg.Email, arg.Active)
+	return err
+}
+
 const updateAppMember = `-- name: UpdateAppMember :exec
 UPDATE app_members
-SET name = $3, yahoo_email = $4, invite = $5, updated_at = now()
+SET name = $3, yahoo_email = $4, invite = $5, active = $6, updated_at = now()
 WHERE instance = $1 AND email = $2
 `
 
@@ -222,6 +244,7 @@ type UpdateAppMemberParams struct {
 	Name       pgtype.Text `json:"name"`
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
+	Active     bool        `json:"active"`
 }
 
 func (q *Queries) UpdateAppMember(ctx context.Context, arg UpdateAppMemberParams) error {
@@ -231,6 +254,7 @@ func (q *Queries) UpdateAppMember(ctx context.Context, arg UpdateAppMemberParams
 		arg.Name,
 		arg.YahooEmail,
 		arg.Invite,
+		arg.Active,
 	)
 	return err
 }

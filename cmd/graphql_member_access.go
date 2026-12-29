@@ -13,10 +13,13 @@ const (
 	recordMauriceAccessMutation = `mutation($instance: String!, $emails: [String!]!) {
 	recordMauriceAccess(instance: $instance, emails: $emails)
 }`
+	setMauriceMemberActiveMutation = `mutation($instance: String!, $email: String!, $active: Boolean!) {
+	setMauriceMemberActive(instance: $instance, email: $email, active: $active)
+}`
 )
 
 // MauriceAccessList calls the mauriceAccessList admin query: instance's
-// member login emails, lower-cased and sorted.
+// active member login emails, lower-cased and sorted.
 func (c *GraphQLClient) MauriceAccessList(ctx context.Context, instance string) ([]string, error) {
 	resp, err := c.execute(ctx, mauriceAccessListQuery, map[string]any{"instance": instance})
 	if err != nil {
@@ -52,4 +55,25 @@ func (c *GraphQLClient) RecordMauriceAccess(ctx context.Context, instance string
 		return time.Time{}, errors.New("parse recordMauriceAccess: missing from the response")
 	}
 	return *data.RecordMauriceAccess, nil
+}
+
+// SetMauriceMemberActive calls the setMauriceMemberActive admin mutation,
+// which sets whether instance's member email is active, and returns whether
+// they were before.
+func (c *GraphQLClient) SetMauriceMemberActive(ctx context.Context, instance, email string, active bool) (bool, error) {
+	resp, err := c.execute(ctx, setMauriceMemberActiveMutation,
+		map[string]any{"instance": instance, "email": email, "active": active})
+	if err != nil {
+		return false, err
+	}
+	var data struct {
+		SetMauriceMemberActive *bool `json:"setMauriceMemberActive"`
+	}
+	if err := json.Unmarshal(resp.Data, &data); err != nil {
+		return false, fmt.Errorf("parse response: %w", err)
+	}
+	if data.SetMauriceMemberActive == nil {
+		return false, errors.New("parse setMauriceMemberActive: missing from the response")
+	}
+	return *data.SetMauriceMemberActive, nil
 }

@@ -3,7 +3,7 @@
 -- tracking of the instance's users with its login email: first login and
 -- latest session activity over every such user (an email may belong to
 -- several login subjects).
-SELECT m.email, m.name, m.yahoo_email, m.invite, m.created_at, m.updated_at,
+SELECT m.email, m.name, m.yahoo_email, m.invite, m.active, m.created_at, m.updated_at,
     i.first_sent_at, i.last_sent_at, i.send_count,
     l.users::integer AS login_users,
     l.first_login_at::timestamptz AS first_login_at,
@@ -32,20 +32,24 @@ WHERE u.instance = $1
 ORDER BY u.first_seen_at, u.id;
 
 -- name: GetAppMemberForUpdate :one
-SELECT email, name, yahoo_email, invite FROM app_members
+SELECT email, name, yahoo_email, invite, active FROM app_members
 WHERE instance = $1 AND email = $2
 FOR UPDATE;
 
 -- name: InsertAppMember :one
 -- Adds one member; no row when the instance already has the email.
-INSERT INTO app_members (instance, email, name, yahoo_email, invite)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO app_members (instance, email, name, yahoo_email, invite, active)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (instance, email) DO NOTHING
 RETURNING email;
 
 -- name: UpdateAppMember :exec
 UPDATE app_members
-SET name = $3, yahoo_email = $4, invite = $5, updated_at = now()
+SET name = $3, yahoo_email = $4, invite = $5, active = $6, updated_at = now()
+WHERE instance = $1 AND email = $2;
+
+-- name: SetAppMemberActive :exec
+UPDATE app_members SET active = $3, updated_at = now()
 WHERE instance = $1 AND email = $2;
 
 -- name: DeleteAppMember :one
