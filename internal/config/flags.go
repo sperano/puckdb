@@ -376,6 +376,12 @@ const (
 	// FlagInviteURLs maps instances to the address their invitations link
 	// to (instance=url, comma-separated), for the api's sendMauriceInvites.
 	FlagInviteURLs = "invite-urls"
+
+	// FlagMauriceAccessRecipes maps the instances whose Cloudflare Access
+	// email list is applied by hand to the recipe that applies it
+	// (instance=recipe, comma-separated): the members admin reports their
+	// members' access and the step to run, and invitations wait for it.
+	FlagMauriceAccessRecipes = "maurice-access-recipes"
 )
 
 // Application session flags
@@ -425,6 +431,9 @@ const (
 	// FlagInviteResend lists the members (login emails, comma-separated)
 	// `user send-invites` sends their invitation again.
 	FlagInviteResend = "invite-resend"
+	// FlagAccessEmailsFile is the JSON array of emails `user record-access`
+	// records as applied to Cloudflare Access; empty reads stdin.
+	FlagAccessEmailsFile = "access-emails-file"
 )
 
 // API client basic-auth flags. CLI commands that call the GraphQL API
@@ -681,6 +690,22 @@ var UserImportMembersFlags = FlagGroup{
 var UserResetTeamOfferFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagAllUsers, "", DefaultAllUsers, "Reset every user of the instance instead of the named one", false},
+	},
+}
+
+// MauriceAccessFlags defines the instances whose Cloudflare Access is
+// gated by a recipe (api, user send-invites).
+var MauriceAccessFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagMauriceAccessRecipes, "", DefaultMauriceAccessRecipes, "Comma-separated instance=recipe pairs: the instances whose Cloudflare Access email list is applied by hand and the recipe applying it, e.g. maurice-crapettes=just cloudflared; their members admin reports each member's access and the step to run, and no invitation is sent to a member Access does not admit yet (default: none)", false},
+	},
+}
+
+// UserAccessFlags defines the flags `user record-access` adds to
+// UserTeamLinkFlags.
+var UserAccessFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagAccessEmailsFile, "", DefaultAccessEmailsFile, "Path of the JSON array of emails Cloudflare Access was applied with (default: read from stdin)", false},
 	},
 }
 

@@ -60,6 +60,11 @@ type fakeMembersAdmin struct {
 	patch   memberadmin.Patch
 	emails  []string
 	resend  bool
+	// access answers AccessList, recordedAt RecordAccess; at is the time
+	// RecordAccess was given.
+	access     []string
+	recordedAt time.Time
+	at         time.Time
 }
 
 func (f *fakeMembersAdmin) record(call string) error {
@@ -91,6 +96,15 @@ func (f *fakeMembersAdmin) Delete(_ context.Context, instance, email string) err
 func (f *fakeMembersAdmin) SendInvites(_ context.Context, instance string, emails []string, resend bool) ([]memberadmin.SendResult, error) {
 	f.emails, f.resend = emails, resend
 	return f.results, f.record("SendInvites " + instance)
+}
+
+func (f *fakeMembersAdmin) AccessList(_ context.Context, instance string) ([]string, error) {
+	return f.access, f.record("AccessList " + instance)
+}
+
+func (f *fakeMembersAdmin) RecordAccess(_ context.Context, instance string, emails []string, at time.Time) (time.Time, error) {
+	f.emails, f.at = emails, at
+	return f.recordedAt, f.record("RecordAccess " + instance)
 }
 
 // membersFieldOps is one operation per members admin field.

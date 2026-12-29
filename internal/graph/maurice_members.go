@@ -3,6 +3,7 @@ package graph
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/rs/zerolog/log"
@@ -45,6 +46,8 @@ type MauriceMembersAdmin interface {
 	Update(ctx context.Context, instance, email string, patch memberadmin.Patch) (memberadmin.Member, error)
 	Delete(ctx context.Context, instance, email string) error
 	SendInvites(ctx context.Context, instance string, emails []string, resend bool) ([]memberadmin.SendResult, error)
+	AccessList(ctx context.Context, instance string) ([]string, error)
+	RecordAccess(ctx context.Context, instance string, emails []string, at time.Time) (time.Time, error)
 }
 
 // errMembersAdminNotConfigured is returned when the resolver has no members
@@ -76,12 +79,19 @@ func (r *Resolver) mauriceMembers(ctx context.Context, instance string) (*model.
 		return nil, clientMemberError("mauriceMembers", err)
 	}
 	out := &model.MauriceMembers{
-		Instance:      instance,
-		Members:       make([]*model.MauriceMember, 0, len(roster.Members)),
-		UnlistedUsers: make([]*model.MauriceUnlistedUser, 0, len(roster.Unlisted)),
+		Instance:           instance,
+		Members:            make([]*model.MauriceMember, 0, len(roster.Members)),
+		UnlistedUsers:      make([]*model.MauriceUnlistedUser, 0, len(roster.Unlisted)),
+		PendingRevocations: nonNilStrings(roster.Access.PendingRevocations),
+		AccessAppliedAt:    roster.Grants.AppliedAt,
+		PendingSteps:       toAccessSteps(roster.Access.Steps),
 	}
 	for _, member := range roster.Members {
-		out.Members = append(out.Members, toMauriceMember(member))
+		m := toMauriceMember(member)
+		if access, gated := roster.Access.Access(member.Email); gated {
+			m.Access = new(memberAccesses[access])
+		}
+		out.Members = append(out.Members, m)
 	}
 	for _, user := range roster.Unlisted {
 		out.UnlistedUsers = append(out.UnlistedUsers, &model.MauriceUnlistedUser{
@@ -164,6 +174,47 @@ func (r *Resolver) sendMauriceInvites(ctx context.Context, instance string, emai
 	return out, nil
 }
 
+func (r *Resolver) mauriceAccessList(ctx context.Context, instance string) ([]string, error) {
+	if r.MauriceMembers == nil {
+		return nil, errMembersAdminNotConfigured
+	}
+	emails, err := r.MauriceMembers.AccessList(ctx, instance)
+	if err != nil {
+		return nil, clientMemberError("mauriceAccessList", err)
+	}
+	return nonNilStrings(emails), nil
+}
+
+func (r *Resolver) recordMauriceAccess(ctx context.Context, instance string, emails []string) (*time.Time, error) {
+	if r.MauriceMembers == nil {
+		return nil, errMembersAdminNotConfigured
+	}
+	at, err := r.MauriceMembers.RecordAccess(ctx, instance, emails, time.Now())
+	if err != nil {
+		return nil, clientMemberError("recordMauriceAccess", err)
+	}
+	log.Info().Str("instance", instance).Int("emails", len(emails)).Time("applied_at", at).
+		Msg("recorded cloudflare access apply")
+	return &at, nil
+}
+
+// memberAccesses maps each member access to its GraphQL value.
+var memberAccesses = map[memberadmin.Access]model.MauriceMemberAccess{
+	memberadmin.AccessGranted:      model.MauriceMemberAccessGranted,
+	memberadmin.AccessPendingGrant: model.MauriceMemberAccessPendingGrant,
+}
+
+func toAccessSteps(steps []memberadmin.AccessStep) []*model.MauriceAccessStep {
+	out := make([]*model.MauriceAccessStep, 0, len(steps))
+	for _, step := range steps {
+		out = append(out, &model.MauriceAccessStep{
+			Recipe: step.Recipe, Reason: step.Reason,
+			Grant: nonNilStrings(step.Grant), Revoke: nonNilStrings(step.Revoke),
+		})
+	}
+	return out
+}
+
 func toMauriceMember(member memberadmin.Member) *model.MauriceMember {
 	out := &model.MauriceMember{
 		Email:      member.Email,
@@ -196,6 +247,7 @@ var (
 		memberadmin.SkipAlreadySent:     model.MauriceInviteSkipReasonAlreadySent,
 		memberadmin.SkipNotMember:       model.MauriceInviteSkipReasonNotAMember,
 		memberadmin.SkipNotMarkedInvite: model.MauriceInviteSkipReasonNotMarkedInvite,
+		memberadmin.SkipAccessPending:   model.MauriceInviteSkipReasonAccessPending,
 	}
 )
 

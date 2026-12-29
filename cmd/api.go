@@ -84,6 +84,7 @@ var apiFlagGroups = []*config.FlagGroup{
 	&config.AdminAuthFlags,
 	&config.MauriceReportingFlags,
 	&config.MauriceMembersAdminFlags,
+	&config.MauriceAccessFlags,
 	&config.SMTPFlags,
 	&config.AppSessionFlags,
 	&config.YahooSeasonsFlags,
@@ -123,6 +124,10 @@ func cmdAPI() *cobra.Command {
 				return err
 			}
 			invites, err := inviteConfigFrom(viper.GetViper())
+			if err != nil {
+				return err
+			}
+			accessRecipes, err := accessRecipesFrom(viper.GetViper())
 			if err != nil {
 				return err
 			}
@@ -177,7 +182,7 @@ func cmdAPI() *cobra.Command {
 				// Gated per field by @mauriceReporting.
 				MauriceReporting: mauricereport.NewPGStore(pool),
 				// Gated per field by @mauriceMembersAdmin.
-				MauriceMembers: memberadmin.NewService(pool, invites),
+				MauriceMembers: memberadmin.NewService(pool, invites, accessRecipes),
 				Replay:         replayStore,
 				GameStory:      winprob.Service{Timelines: replayStore, Models: winprob.NewPGStore(pool), XG: xgStore},
 				// The night view shares the team picker's league allowlist.

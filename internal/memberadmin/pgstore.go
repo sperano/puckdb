@@ -25,8 +25,9 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore {
 	return &PGStore{pool: pool}
 }
 
-// Roster reads instance's members and its users without a member row in
-// one repeatable-read snapshot.
+// Roster reads instance's members, its users without a member row and the
+// set Cloudflare Access was last applied with in one repeatable-read
+// snapshot; Roster.Access stays empty (Service.Roster fills it).
 func (s *PGStore) Roster(ctx context.Context, instance string) (Roster, error) {
 	instance, err := instanceName(instance)
 	if err != nil {
@@ -47,7 +48,15 @@ func (s *PGStore) Roster(ctx context.Context, instance string) (Roster, error) {
 	if err != nil {
 		return Roster{}, fmt.Errorf("list users without a member row: %w", err)
 	}
-	roster := Roster{Members: make([]Member, 0, len(memberRows)), Unlisted: make([]User, 0, len(userRows))}
+	grants, err := readGrants(ctx, q, instance)
+	if err != nil {
+		return Roster{}, err
+	}
+	roster := Roster{
+		Members:  make([]Member, 0, len(memberRows)),
+		Unlisted: make([]User, 0, len(userRows)),
+		Grants:   grants,
+	}
 	for _, row := range memberRows {
 		roster.Members = append(roster.Members, memberOf(row))
 	}

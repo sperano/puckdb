@@ -50,6 +50,10 @@ const (
 	SkipNotMember SkipReason = "not_a_member"
 	// SkipNotMarkedInvite: the member is not marked invite.
 	SkipNotMarkedInvite SkipReason = "not_marked_invite"
+	// SkipAccessPending: the member is marked invite, but Cloudflare Access
+	// does not admit them yet on the gated instance (AccessPendingGrant),
+	// so the invitation would lead to a refused login.
+	SkipAccessPending SkipReason = "access_pending"
 )
 
 // SendResult is one email's outcome: its status, why it was skipped or
@@ -128,11 +132,15 @@ type Sender struct {
 	Now func() time.Time
 	// Budget is how long a call starts new sends; 0 is DefaultSendBudget.
 	Budget time.Duration
+	// Recipes lists the gated instances, whose members are not invited
+	// while their access is pending.
+	Recipes AccessRecipes
 }
 
 // SendInvites invites instance's members marked invite. Without emails, it
 // sends to every one not invited yet (the others skipped as already sent);
-// with emails (at most MaxSendEmails, none blank, compared
+// on an instance s.Recipes gates, a member Access does not admit yet is
+// skipped (SkipAccessPending), even with resend; with emails (at most MaxSendEmails, none blank, compared
 // case-insensitively, repeats once), only to those, and again to an already
 // invited one only with resend, which requires emails. Each sent invitation
 // is recorded in the same transaction as its send
@@ -158,7 +166,11 @@ func (s Sender) SendInvites(ctx context.Context, instance string, emails []strin
 	if err != nil {
 		return nil, err
 	}
-	plan := planSend(members, emails, resend)
+	pending, err := s.pendingAccess(ctx, instance, members)
+	if err != nil {
+		return nil, err
+	}
+	plan := planSend(members, emails, resend, pending)
 	run := s.run(ctx, s.inviter(instance, url), plan)
 	return plan.results(run), run.err
 }
@@ -222,6 +234,38 @@ func (s Sender) members(ctx context.Context, instance string) (appuser.Members, 
 	return store.Members(ctx)
 }
 
+// pendingAccess reads, on an instance s.Recipes gates, which members Access
+// does not admit yet; nil on another instance.
+func (s Sender) pendingAccess(ctx context.Context, instance string, members appuser.Members) (map[string]bool, error) {
+	recipe, gated := s.Recipes.Recipe(instance)
+	if !gated {
+		return nil, nil
+	}
+	grants, err := NewPGStore(s.Pool).AccessGrants(ctx, instance)
+	if err != nil {
+		return nil, err
+	}
+	return PendingAccess(recipe, members, grants), nil
+}
+
+// PendingAccess gives the lower-case login emails of members Access does
+// not admit yet on an instance gated by recipe (BuildAccessReport).
+func PendingAccess(recipe string, members appuser.Members, grants Grants) map[string]bool {
+	entries := members.Entries()
+	emails := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		emails = append(emails, entry.Email)
+	}
+	report := BuildAccessReport(recipe, emails, grants)
+	pending := map[string]bool{}
+	for email := range report.Members {
+		if report.Pending(email) {
+			pending[email] = true
+		}
+	}
+	return pending
+}
+
 func (s Sender) inviter(instance, url string) memberinvite.Inviter {
 	mailer := s.Mail
 	if mailer == nil {
@@ -252,14 +296,19 @@ type sendPlan struct {
 }
 
 // planSend picks the invitees of a call: every invitee without emails, else
-// the named members marked invite (resent with resend), the others skipped.
-func planSend(members appuser.Members, emails []string, resend bool) sendPlan {
+// the named members marked invite (resent with resend), the others skipped;
+// an invitee in pending is skipped either way (SkipAccessPending).
+func planSend(members appuser.Members, emails []string, resend bool, pending map[string]bool) sendPlan {
 	invitees := members.Invitees()
 	plan := sendPlan{skipped: map[string]SkipReason{}, resend: map[string]bool{}}
 	if len(emails) == 0 {
-		plan.invitees = invitees
 		for _, invitee := range invitees {
 			plan.order = append(plan.order, invitee.Email)
+			if pending[invitee.Email] {
+				plan.skipped[invitee.Email] = SkipAccessPending
+				continue
+			}
+			plan.invitees = append(plan.invitees, invitee)
 		}
 		return plan
 	}
@@ -277,6 +326,8 @@ func planSend(members appuser.Members, emails []string, resend bool) sendPlan {
 		plan.order = append(plan.order, key)
 		invitee, invited := byEmail[key]
 		switch _, member := members.Lookup(key); {
+		case invited && pending[key]:
+			plan.skipped[key] = SkipAccessPending
 		case invited:
 			plan.invitees = append(plan.invitees, invitee)
 			plan.resend[key] = resend

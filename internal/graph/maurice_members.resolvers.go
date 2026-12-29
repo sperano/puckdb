@@ -7,6 +7,7 @@ package graph
 
 import (
 	"context"
+	"time"
 
 	"github.com/sperano/puckdb/internal/graph/model"
 )
@@ -31,7 +32,17 @@ func (r *mutationResolver) SendMauriceInvites(ctx context.Context, instance stri
 	return r.sendMauriceInvites(ctx, instance, emails, resend)
 }
 
+// RecordMauriceAccess is the resolver for the recordMauriceAccess field.
+func (r *mutationResolver) RecordMauriceAccess(ctx context.Context, instance string, emails []string) (*time.Time, error) {
+	return r.recordMauriceAccess(ctx, instance, emails)
+}
+
 // MauriceMembers is the resolver for the mauriceMembers field.
 func (r *queryResolver) MauriceMembers(ctx context.Context, instance string) (*model.MauriceMembers, error) {
 	return r.mauriceMembers(ctx, instance)
+}
+
+// MauriceAccessList is the resolver for the mauriceAccessList field.
+func (r *queryResolver) MauriceAccessList(ctx context.Context, instance string) ([]string, error) {
+	return r.mauriceAccessList(ctx, instance)
 }

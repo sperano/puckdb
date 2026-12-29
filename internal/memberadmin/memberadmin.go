@@ -6,6 +6,7 @@
 package memberadmin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -96,6 +97,20 @@ type User struct {
 type Roster struct {
 	Members  []Member
 	Unlisted []User
+	// Grants is the set Cloudflare Access was last applied with.
+	Grants Grants
+	// Access compares Members with Grants on a gated instance; empty on
+	// one --maurice-access-recipes does not list (Service.Roster sets it).
+	Access AccessReport
+}
+
+// memberEmails lists the members' login emails, in order.
+func (r Roster) memberEmails() []string {
+	emails := make([]string, 0, len(r.Members))
+	for _, member := range r.Members {
+		emails = append(emails, member.Email)
+	}
+	return emails
 }
 
 // Patch is an edit of a member: a nil field is left as it is; an empty Name
@@ -133,6 +148,16 @@ func normalize(entry appuser.MemberEntry) (appuser.MemberEntry, error) {
 	return members.Entries()[0], nil
 }
 
+// normalizeEmail validates email as a login email (normalize) and returns
+// it lower-cased.
+func normalizeEmail(email string) (string, error) {
+	entry, err := normalize(appuser.MemberEntry{Email: email})
+	if err != nil {
+		return "", err
+	}
+	return entry.Email, nil
+}
+
 // instanceName trims instance, refusing an empty one.
 func instanceName(instance string) (string, error) {
 	instance = strings.TrimSpace(instance)
@@ -147,13 +172,32 @@ func emailKey(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
 }
 
-// Service is the members admin: the store and the invitation sender.
+// Service is the members admin: the store and the invitation sender, with
+// the instances whose Cloudflare Access is gated by a recipe.
 type Service struct {
 	*PGStore
 	Sender
+	Recipes AccessRecipes
 }
 
-// NewService returns the members admin over pool, sending with invites.
-func NewService(pool *pgxpool.Pool, invites InviteConfig) Service {
-	return Service{PGStore: NewPGStore(pool), Sender: Sender{Pool: pool, Config: invites}}
+// NewService returns the members admin over pool, sending with invites and
+// holding invitations back while recipes' instances' access is pending.
+func NewService(pool *pgxpool.Pool, invites InviteConfig, recipes AccessRecipes) Service {
+	return Service{
+		PGStore: NewPGStore(pool),
+		Sender:  Sender{Pool: pool, Config: invites, Recipes: recipes},
+		Recipes: recipes,
+	}
+}
+
+// Roster reads instance's roster (PGStore.Roster) and, on a gated instance,
+// compares its members with the applied set.
+func (s Service) Roster(ctx context.Context, instance string) (Roster, error) {
+	roster, err := s.PGStore.Roster(ctx, instance)
+	if err != nil {
+		return Roster{}, err
+	}
+	recipe, _ := s.Recipes.Recipe(strings.TrimSpace(instance))
+	roster.Access = BuildAccessReport(recipe, roster.memberEmails(), roster.Grants)
+	return roster, nil
 }

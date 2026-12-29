@@ -778,6 +778,18 @@ type GoalieGameLogEntry struct {
 	ToiSeconds   int      `json:"toiSeconds"`
 }
 
+// What the owner must run so Cloudflare Access admits exactly the instance's members.
+type MauriceAccessStep struct {
+	// The command, from --maurice-access-recipes (e.g. just cloudflared).
+	Recipe string `json:"recipe"`
+	// Why it must run, in words.
+	Reason string `json:"reason"`
+	// Members Access does not admit yet, sorted.
+	Grant []string `json:"grant"`
+	// Applied emails with no member row, sorted.
+	Revoke []string `json:"revoke"`
+}
+
 type MauriceChatResponse struct {
 	ConversationID string   `json:"conversationId"`
 	MessageID      string   `json:"messageId"`
@@ -1040,6 +1052,8 @@ type MauriceMember struct {
 	Login      *MauriceMemberLogin      `json:"login"`
 	// Whether the member was seen (first login or session activity) after the last invitation; null when never invited.
 	LoggedInSinceLastInvite *bool `json:"loggedInSinceLastInvite,omitempty"`
+	// Whether Cloudflare Access admits the member: whether the last recorded apply included the email. Null on an instance --maurice-access-recipes does not list.
+	Access *MauriceMemberAccess `json:"access,omitempty"`
 }
 
 // A member's invitation record (app_member_invites).
@@ -1063,6 +1077,12 @@ type MauriceMembers struct {
 	Members []*MauriceMember `json:"members"`
 	// By first login, then ID.
 	UnlistedUsers []*MauriceUnlistedUser `json:"unlistedUsers"`
+	// Emails the last recorded apply included that have no member row (Access still admits them), sorted; empty on an instance --maurice-access-recipes does not list.
+	PendingRevocations []string `json:"pendingRevocations"`
+	// The last recorded apply of Cloudflare Access; null before the first.
+	AccessAppliedAt *time.Time `json:"accessAppliedAt,omitempty"`
+	// The step to run (one at most); empty when in sync or on an instance --maurice-access-recipes does not list.
+	PendingSteps []*MauriceAccessStep `json:"pendingSteps"`
 }
 
 type MauriceMessage struct {
@@ -3070,17 +3090,20 @@ const (
 	MauriceInviteSkipReasonNotAMember MauriceInviteSkipReason = "NOT_A_MEMBER"
 	// The member is not marked invite.
 	MauriceInviteSkipReasonNotMarkedInvite MauriceInviteSkipReason = "NOT_MARKED_INVITE"
+	// Cloudflare Access does not admit the member yet (access PENDING_GRANT): the instance's recipe must run first.
+	MauriceInviteSkipReasonAccessPending MauriceInviteSkipReason = "ACCESS_PENDING"
 )
 
 var AllMauriceInviteSkipReason = []MauriceInviteSkipReason{
 	MauriceInviteSkipReasonAlreadySent,
 	MauriceInviteSkipReasonNotAMember,
 	MauriceInviteSkipReasonNotMarkedInvite,
+	MauriceInviteSkipReasonAccessPending,
 }
 
 func (e MauriceInviteSkipReason) IsValid() bool {
 	switch e {
-	case MauriceInviteSkipReasonAlreadySent, MauriceInviteSkipReasonNotAMember, MauriceInviteSkipReasonNotMarkedInvite:
+	case MauriceInviteSkipReasonAlreadySent, MauriceInviteSkipReasonNotAMember, MauriceInviteSkipReasonNotMarkedInvite, MauriceInviteSkipReasonAccessPending:
 		return true
 	}
 	return false
@@ -3176,6 +3199,63 @@ func (e *MauriceInviteStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e MauriceInviteStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type MauriceMemberAccess string
+
+const (
+	// The last recorded apply included the member's email.
+	MauriceMemberAccessGranted MauriceMemberAccess = "GRANTED"
+	// It did not, or nothing was applied yet: the instance's recipe must run before the member can log in (invitations wait).
+	MauriceMemberAccessPendingGrant MauriceMemberAccess = "PENDING_GRANT"
+)
+
+var AllMauriceMemberAccess = []MauriceMemberAccess{
+	MauriceMemberAccessGranted,
+	MauriceMemberAccessPendingGrant,
+}
+
+func (e MauriceMemberAccess) IsValid() bool {
+	switch e {
+	case MauriceMemberAccessGranted, MauriceMemberAccessPendingGrant:
+		return true
+	}
+	return false
+}
+
+func (e MauriceMemberAccess) String() string {
+	return string(e)
+}
+
+func (e *MauriceMemberAccess) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MauriceMemberAccess(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MauriceMemberAccess", str)
+	}
+	return nil
+}
+
+func (e MauriceMemberAccess) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MauriceMemberAccess) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MauriceMemberAccess) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
