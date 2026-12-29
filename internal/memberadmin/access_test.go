@@ -49,44 +49,66 @@ func TestBuildAccessReport(t *testing.T) {
 	tests := []struct {
 		name    string
 		recipe  string
-		members []string
+		members []AccessMember
 		grants  Grants
 		want    AccessReport
 	}{
 		{
 			name: "in sync", recipe: recipe,
-			members: []string{"a@example.com", "b@example.com"},
+			members: active("a@example.com", "b@example.com"),
 			grants:  Grants{Emails: []string{"a@example.com", "b@example.com"}, AppliedAt: &applied},
 			want: AccessReport{Recipe: recipe, Members: map[string]Access{
 				"a@example.com": AccessGranted, "b@example.com": AccessGranted}},
 		},
 		{
 			name: "member added", recipe: recipe,
-			members: []string{"a@example.com", "new@example.com"},
+			members: active("a@example.com", "new@example.com"),
 			grants:  Grants{Emails: []string{"a@example.com"}, AppliedAt: &applied},
 			want: AccessReport{Recipe: recipe,
 				Members: map[string]Access{"a@example.com": AccessGranted, "new@example.com": AccessPendingGrant},
-				Steps: []AccessStep{{Recipe: recipe, Reason: "1 member(s) not admitted yet: new@example.com",
+				Steps: []AccessStep{{Recipe: recipe, Reason: "1 active member(s) not admitted yet: new@example.com",
 					Grant: []string{"new@example.com"}}}},
 		},
 		{
 			name: "member deleted", recipe: recipe,
-			members: []string{"a@example.com"},
+			members: active("a@example.com"),
 			grants:  Grants{Emails: []string{"a@example.com", "gone@example.com"}, AppliedAt: &applied},
 			want: AccessReport{Recipe: recipe,
 				Members:            map[string]Access{"a@example.com": AccessGranted},
 				PendingRevocations: []string{"gone@example.com"},
-				Steps: []AccessStep{{Recipe: recipe, Reason: "1 removed member(s) still admitted: gone@example.com",
+				Steps: []AccessStep{{Recipe: recipe, Reason: "1 removed or inactive member(s) still admitted: gone@example.com",
 					Revoke: []string{"gone@example.com"}}}},
 		},
 		{
 			name: "never applied", recipe: recipe,
-			members: []string{"b@example.com", "a@example.com"},
+			members: active("b@example.com", "a@example.com"),
 			want: AccessReport{Recipe: recipe,
 				Members: map[string]Access{"a@example.com": AccessPendingGrant, "b@example.com": AccessPendingGrant},
 				Steps: []AccessStep{{Recipe: recipe,
-					Reason: "Cloudflare Access was never applied from the members; 2 member(s) not admitted yet: a@example.com, b@example.com",
+					Reason: "Cloudflare Access was never applied from the members; 2 active member(s) not admitted yet: a@example.com, b@example.com",
 					Grant:  []string{"a@example.com", "b@example.com"}}}},
+		},
+		{
+			name: "inactive members", recipe: recipe,
+			members: []AccessMember{
+				{Email: "a@example.com", Active: true},
+				{Email: "off@example.com"},
+				{Email: "off-granted@example.com"},
+			},
+			grants: Grants{Emails: []string{"a@example.com", "off-granted@example.com"}, AppliedAt: &applied},
+			want: AccessReport{Recipe: recipe,
+				Members: map[string]Access{"a@example.com": AccessGranted,
+					"off@example.com": AccessInactive, "off-granted@example.com": AccessInactive},
+				PendingRevocations: []string{"off-granted@example.com"},
+				Steps: []AccessStep{{Recipe: recipe,
+					Reason: "1 removed or inactive member(s) still admitted: off-granted@example.com",
+					Revoke: []string{"off-granted@example.com"}}}},
+		},
+		{
+			name: "inactive members only, nothing applied", recipe: recipe,
+			members: []AccessMember{{Email: "off@example.com"}},
+			want: AccessReport{Recipe: recipe, Members: map[string]Access{"off@example.com": AccessInactive},
+				Steps: nil},
 		},
 		{
 			name: "no members, nothing applied", recipe: recipe,
@@ -94,7 +116,7 @@ func TestBuildAccessReport(t *testing.T) {
 		},
 		{
 			name: "unlisted instance", recipe: "",
-			members: []string{"new@example.com"},
+			members: active("new@example.com"),
 			grants:  Grants{Emails: []string{"gone@example.com"}, AppliedAt: &applied},
 			want:    AccessReport{},
 		},
@@ -109,7 +131,8 @@ func TestBuildAccessReport(t *testing.T) {
 
 func TestAccessReportLookups(t *testing.T) {
 	t.Parallel()
-	report := BuildAccessReport("just cloudflared", []string{"a@example.com", "b@example.com"},
+	report := BuildAccessReport("just cloudflared",
+		append(active("a@example.com", "b@example.com"), AccessMember{Email: "off@example.com"}),
 		Grants{Emails: []string{"a@example.com"}})
 	access, gated := report.Access("b@example.com")
 	assert.True(t, gated)
@@ -117,6 +140,7 @@ func TestAccessReportLookups(t *testing.T) {
 	assert.True(t, report.Pending("b@example.com"))
 	assert.False(t, report.Pending("a@example.com"))
 	assert.False(t, report.Pending("stranger@example.com"), "not a member")
+	assert.False(t, report.Pending("off@example.com"), "inactive: not pending")
 	_, gated = AccessReport{}.Access("a@example.com")
 	assert.False(t, gated)
 }
@@ -132,4 +156,13 @@ func TestNormalizeAccessEmails(t *testing.T) {
 	_, err = normalizeAccessEmails([]string{"a@example.com", "Eric <e@example.com>"})
 	require.ErrorIs(t, err, ErrInvalidEmail)
 	assert.Contains(t, err.Error(), "emails[1]: ")
+}
+
+// active lists the emails as active members.
+func active(emails ...string) []AccessMember {
+	members := make([]AccessMember, 0, len(emails))
+	for _, email := range emails {
+		members = append(members, AccessMember{Email: email, Active: true})
+	}
+	return members
 }

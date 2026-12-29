@@ -40,7 +40,8 @@ already sent to them for that instance (app_member_invites); --invite-resend
 names members to send it again. Each sent invitation is recorded (first and
 last send, count); one the SMTP server refuses is not, so the next run tries
 it again, and the command exits non-zero once every other invitee was tried.
---invite-dry-run lists who was invited and who would be, sending nothing. On an
+--invite-dry-run lists who was invited and who would be, sending nothing. An
+inactive member (see set-active) is not invited, even with --invite-resend. On an
 instance --maurice-access-recipes lists, a member Cloudflare Access does not
 admit yet (not in the set record-access recorded) is not invited, even with
 --invite-resend: the command names them and the recipe to run first.`,
@@ -152,6 +153,10 @@ func sendInstanceInvites(ctx context.Context, out io.Writer, pool *pgxpool.Pool,
 		_, err := fmt.Fprintf(out, "No member of instance %s is marked invite.\n", settings.instance)
 		return err
 	}
+	invitees, err = withoutInactive(out, members, invitees)
+	if err != nil || len(invitees) == 0 {
+		return err
+	}
 	invitees, err = withoutPendingAccess(ctx, out, pool, settings, members, invitees)
 	if err != nil || len(invitees) == 0 {
 		return err
@@ -174,6 +179,26 @@ func instanceMembers(ctx context.Context, pool *pgxpool.Pool, instance string) (
 		return appuser.Members{}, err
 	}
 	return store.Members(ctx)
+}
+
+// withoutInactive drops the inactive invitees, naming them on out.
+func withoutInactive(out io.Writer, members appuser.Members, invitees []appuser.Invitee) ([]appuser.Invitee, error) {
+	var kept []appuser.Invitee
+	var held []string
+	for _, invitee := range invitees {
+		if member, _ := members.Lookup(invitee.Email); !member.Active {
+			held = append(held, invitee.Email)
+			continue
+		}
+		kept = append(kept, invitee)
+	}
+	if len(held) > 0 {
+		if _, err := fmt.Fprintf(out, "Not invited, inactive (make them active with user set-active first): %s\n",
+			strings.Join(held, ", ")); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
 }
 
 // withoutPendingAccess drops, on an instance --maurice-access-recipes

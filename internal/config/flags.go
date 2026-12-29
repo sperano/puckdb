@@ -434,6 +434,9 @@ const (
 	// FlagAccessEmailsFile is the JSON array of emails `user record-access`
 	// records as applied to Cloudflare Access; empty reads stdin.
 	FlagAccessEmailsFile = "access-emails-file"
+	// FlagMemberActive is the value `user set-active` sets: whether the
+	// member is active.
+	FlagMemberActive = "member-active"
 )
 
 // API client basic-auth flags. CLI commands that call the GraphQL API
@@ -706,6 +709,14 @@ var MauriceAccessFlags = FlagGroup{
 var UserAccessFlags = FlagGroup{
 	Flags: []FlagDef{
 		{FlagAccessEmailsFile, "", DefaultAccessEmailsFile, "Path of the JSON array of emails Cloudflare Access was applied with (default: read from stdin)", false},
+	},
+}
+
+// UserSetActiveFlags defines the flags `user set-active` adds to
+// UserTeamLinkFlags.
+var UserSetActiveFlags = FlagGroup{
+	Flags: []FlagDef{
+		{FlagMemberActive, "", DefaultMemberActive, "Whether the member is active (only active members are admitted by Cloudflare Access and invited); --member-active=false makes them inactive", false},
 	},
 }
 

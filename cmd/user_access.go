@@ -47,9 +47,9 @@ type memberAccessAPI interface {
 func cmdUserAccessList() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "access-list",
-		Short: "Print the instance's member emails for Cloudflare Access, as JSON",
-		Long: `Print the login emails of the instance's members (--instance), lower-cased and
-sorted, as one JSON array: the email list hollingsworth's recipe applies to the
+		Short: "Print the instance's active member emails for Cloudflare Access, as JSON",
+		Long: `Print the login emails of the instance's active members (--instance; see
+set-active), lower-cased and sorted, as one JSON array: the email list hollingsworth's recipe applies to the
 instance's Cloudflare Access policy. After a successful apply, record the same
 array with record-access. Runs through the API server's admin GraphQL query
 (--api-server-addr, with --admin-token or --api-user/--api-password), not the
@@ -75,8 +75,8 @@ func cmdUserRecordAccess() *cobra.Command {
 		Long: `Record a JSON array of emails (--access-emails-file, else stdin; the output of
 access-list) as the set the instance's (--instance) Cloudflare Access policy was
 just applied with, replacing the set recorded before. The members admin then
-reports a member Access does not admit yet, or an admitted email with no member
-row, as a pending step, and invitations wait for a pending member. Run it only
+reports an active member Access does not admit yet, or an admitted email with no
+member row or of an inactive member, as a pending step, and invitations wait for a pending member. Run it only
 after the apply succeeded. Runs through the API server's admin GraphQL mutation
 (--api-server-addr, with --admin-token or --api-user/--api-password), not the
 database.`,

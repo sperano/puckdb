@@ -54,6 +54,9 @@ const (
 	// does not admit them yet on the gated instance (AccessPendingGrant),
 	// so the invitation would lead to a refused login.
 	SkipAccessPending SkipReason = "access_pending"
+	// SkipInactive: the member is marked invite but inactive, so Access is
+	// not to admit them and the invitation would lead to a refused login.
+	SkipInactive SkipReason = "inactive"
 )
 
 // SendResult is one email's outcome: its status, why it was skipped or
@@ -139,8 +142,9 @@ type Sender struct {
 
 // SendInvites invites instance's members marked invite. Without emails, it
 // sends to every one not invited yet (the others skipped as already sent);
-// on an instance s.Recipes gates, a member Access does not admit yet is
-// skipped (SkipAccessPending), even with resend; with emails (at most MaxSendEmails, none blank, compared
+// an inactive member is skipped (SkipInactive) and, on an instance
+// s.Recipes gates, a member Access does not admit yet (SkipAccessPending),
+// both even with resend; with emails (at most MaxSendEmails, none blank, compared
 // case-insensitively, repeats once), only to those, and again to an already
 // invited one only with resend, which requires emails. Each sent invitation
 // is recorded in the same transaction as its send
@@ -252,11 +256,11 @@ func (s Sender) pendingAccess(ctx context.Context, instance string, members appu
 // not admit yet on an instance gated by recipe (BuildAccessReport).
 func PendingAccess(recipe string, members appuser.Members, grants Grants) map[string]bool {
 	entries := members.Entries()
-	emails := make([]string, 0, len(entries))
+	accessMembers := make([]AccessMember, 0, len(entries))
 	for _, entry := range entries {
-		emails = append(emails, entry.Email)
+		accessMembers = append(accessMembers, AccessMember{Email: entry.Email, Active: entry.Active})
 	}
-	report := BuildAccessReport(recipe, emails, grants)
+	report := BuildAccessReport(recipe, accessMembers, grants)
 	pending := map[string]bool{}
 	for email := range report.Members {
 		if report.Pending(email) {
@@ -297,15 +301,16 @@ type sendPlan struct {
 
 // planSend picks the invitees of a call: every invitee without emails, else
 // the named members marked invite (resent with resend), the others skipped;
-// an invitee in pending is skipped either way (SkipAccessPending).
+// an inactive invitee (SkipInactive) or one in pending (SkipAccessPending) is
+// skipped either way.
 func planSend(members appuser.Members, emails []string, resend bool, pending map[string]bool) sendPlan {
 	invitees := members.Invitees()
 	plan := sendPlan{skipped: map[string]SkipReason{}, resend: map[string]bool{}}
 	if len(emails) == 0 {
 		for _, invitee := range invitees {
 			plan.order = append(plan.order, invitee.Email)
-			if pending[invitee.Email] {
-				plan.skipped[invitee.Email] = SkipAccessPending
+			if reason, held := heldBack(members, pending, invitee.Email); held {
+				plan.skipped[invitee.Email] = reason
 				continue
 			}
 			plan.invitees = append(plan.invitees, invitee)
@@ -325,9 +330,10 @@ func planSend(members appuser.Members, emails []string, resend bool, pending map
 		seen[key] = true
 		plan.order = append(plan.order, key)
 		invitee, invited := byEmail[key]
+		reason, held := heldBack(members, pending, key)
 		switch _, member := members.Lookup(key); {
-		case invited && pending[key]:
-			plan.skipped[key] = SkipAccessPending
+		case invited && held:
+			plan.skipped[key] = reason
 		case invited:
 			plan.invitees = append(plan.invitees, invitee)
 			plan.resend[key] = resend
@@ -338,6 +344,18 @@ func planSend(members appuser.Members, emails []string, resend bool, pending map
 		}
 	}
 	return plan
+}
+
+// heldBack reports why the invitee with the lower-case email is not to be
+// invited even though marked invite: inactive, or Access pending.
+func heldBack(members appuser.Members, pending map[string]bool, email string) (SkipReason, bool) {
+	if member, _ := members.Lookup(email); !member.Active {
+		return SkipInactive, true
+	}
+	if pending[email] {
+		return SkipAccessPending, true
+	}
+	return "", false
 }
 
 // results gives every email of the plan its result, in order; an invitee

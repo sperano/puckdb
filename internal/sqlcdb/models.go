@@ -749,6 +749,7 @@ type AppMember struct {
 	Invite     bool               `json:"invite"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	Active     bool               `json:"active"`
 }
 
 type AppMemberAccessApply struct {

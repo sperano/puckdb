@@ -17,7 +17,17 @@ const (
 	// AccessPendingGrant: it did not (or nothing was applied yet); the
 	// recipe must run before Access lets the member in.
 	AccessPendingGrant Access = "pending_grant"
+	// AccessInactive: the member is inactive, so Access is not to admit
+	// them; an applied email of theirs is a pending revocation.
+	AccessInactive Access = "inactive"
 )
+
+// AccessMember is a member as Access sees it: the lower-case login email
+// and whether the member is active (only active members are admitted).
+type AccessMember struct {
+	Email  string
+	Active bool
+}
 
 // AccessRecipes maps each instance whose Cloudflare Access email list is
 // applied by hand to the recipe that applies it (--maurice-access-recipes),
@@ -69,7 +79,7 @@ func (g Grants) Has(email string) bool {
 }
 
 // AccessStep is what the owner must run so Cloudflare Access admits exactly
-// an instance's members: the recipe, why, and the emails it will grant and
+// an instance's active members: the recipe, why, and the emails it will grant and
 // revoke (each sorted).
 type AccessStep struct {
 	Recipe string
@@ -79,16 +89,16 @@ type AccessStep struct {
 }
 
 // AccessReport is a gated instance's access state: each member's access,
-// the applied emails with no member row, and the step to run when the two
-// sets differ.
+// the applied emails that are no active member's, and the step to run when
+// the two sets differ.
 type AccessReport struct {
 	// Recipe is the instance's recipe; empty when it is not gated, and
 	// then everything else is empty.
 	Recipe string
 	// Members maps each member's lower-case login email to its access.
 	Members map[string]Access
-	// PendingRevocations lists the applied emails with no member row,
-	// sorted.
+	// PendingRevocations lists the applied emails with no member row or
+	// of an inactive member, sorted.
 	PendingRevocations []string
 	// Steps holds the one step to run, or none when in sync.
 	Steps []AccessStep
@@ -107,24 +117,28 @@ func (r AccessReport) Pending(email string) bool {
 	return ok && access == AccessPendingGrant
 }
 
-// BuildAccessReport compares members (lower-case login emails) with grants
-// on an instance gated by recipe; an empty recipe gives the empty report.
-func BuildAccessReport(recipe string, members []string, grants Grants) AccessReport {
+// BuildAccessReport compares the active members with grants on an instance
+// gated by recipe (an inactive member is AccessInactive); an empty recipe
+// gives the empty report.
+func BuildAccessReport(recipe string, members []AccessMember, grants Grants) AccessReport {
 	if recipe == "" {
 		return AccessReport{}
 	}
 	report := AccessReport{Recipe: recipe, Members: make(map[string]Access, len(members))}
 	var grant []string
-	for _, email := range members {
-		if grants.Has(email) {
-			report.Members[email] = AccessGranted
-			continue
+	for _, member := range members {
+		switch {
+		case !member.Active:
+			report.Members[member.Email] = AccessInactive
+		case grants.Has(member.Email):
+			report.Members[member.Email] = AccessGranted
+		default:
+			report.Members[member.Email] = AccessPendingGrant
+			grant = append(grant, member.Email)
 		}
-		report.Members[email] = AccessPendingGrant
-		grant = append(grant, email)
 	}
 	for _, email := range grants.Emails {
-		if _, member := report.Members[email]; !member {
+		if access, member := report.Members[email]; !member || access == AccessInactive {
 			report.PendingRevocations = append(report.PendingRevocations, email)
 		}
 	}
@@ -147,10 +161,10 @@ func accessReason(grant, revoke []string, appliedAt *time.Time) string {
 		parts = append(parts, "Cloudflare Access was never applied from the members")
 	}
 	if len(grant) > 0 {
-		parts = append(parts, fmt.Sprintf("%d member(s) not admitted yet: %s", len(grant), strings.Join(grant, ", ")))
+		parts = append(parts, fmt.Sprintf("%d active member(s) not admitted yet: %s", len(grant), strings.Join(grant, ", ")))
 	}
 	if len(revoke) > 0 {
-		parts = append(parts, fmt.Sprintf("%d removed member(s) still admitted: %s", len(revoke), strings.Join(revoke, ", ")))
+		parts = append(parts, fmt.Sprintf("%d removed or inactive member(s) still admitted: %s", len(revoke), strings.Join(revoke, ", ")))
 	}
 	return strings.Join(parts, "; ")
 }

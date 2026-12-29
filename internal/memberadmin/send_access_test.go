@@ -90,3 +90,61 @@ func TestSendInvites_UnlistedInstanceNotHeldBack(t *testing.T) {
 	assert.Equal(t, []SendResult{{Email: "jean@example.com", Status: SendSent, SentAt: t0, Sends: 1}}, results)
 	assert.Equal(t, []string{"jean@example.com"}, mailer.recipients())
 }
+
+// An inactive member marked invite is never invited, on any instance and
+// even resent; making them active lets the invitation go.
+func TestSendInvites_InactiveSkipped(t *testing.T) {
+	mailer := &recordingMailer{}
+	sender := newSender(t, mailer)
+	ctx := context.Background()
+	store := NewPGStore(sender.Pool)
+	_, err := store.SetActive(ctx, testInstance, "jean@example.com", false)
+	require.NoError(t, err)
+
+	results, err := sender.SendInvites(ctx, testInstance, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{
+		{Email: "eric@example.com", Status: SendSkipped, SkipReason: SkipAlreadySent, SentAt: t0.Add(-time.Hour), Sends: 1},
+		{Email: "jean@example.com", Status: SendSkipped, SkipReason: SkipInactive},
+	}, results, "ungated instance: inactive still held back")
+
+	results, err = sender.SendInvites(ctx, testInstance, []string{"jean@example.com", "zoe@example.com"}, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{
+		{Email: "jean@example.com", Status: SendSkipped, SkipReason: SkipInactive},
+		{Email: "zoe@example.com", Status: SendSkipped, SkipReason: SkipNotMarkedInvite},
+	}, results, "named: inactive only for an invitee")
+
+	results, err = sender.SendInvites(ctx, testInstance, []string{"eric@example.com"}, true)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	assert.Equal(t, SendSent, results[0].Status, "an active member is resent")
+	_, err = store.SetActive(ctx, testInstance, "eric@example.com", false)
+	require.NoError(t, err)
+	results, err = sender.SendInvites(ctx, testInstance, []string{"eric@example.com"}, true)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{{Email: "eric@example.com", Status: SendSkipped, SkipReason: SkipInactive}}, results,
+		"not resent once inactive")
+	assert.Equal(t, []string{"eric@example.com"}, mailer.recipients(), "only the resend while active")
+
+	_, err = store.SetActive(ctx, testInstance, "jean@example.com", true)
+	require.NoError(t, err)
+	results, err = sender.SendInvites(ctx, testInstance, []string{"jean@example.com"}, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{{Email: "jean@example.com", Status: SendSent, SentAt: t0, Sends: 1}}, results,
+		"sent once active")
+}
+
+// On a gated instance an inactive member is INACTIVE, not ACCESS_PENDING,
+// even though Access does not admit them.
+func TestSendInvites_InactiveBeforeAccessPending(t *testing.T) {
+	mailer := &recordingMailer{}
+	sender := gatedSender(t, mailer)
+	ctx := context.Background()
+	_, err := NewPGStore(sender.Pool).SetActive(ctx, testInstance, "jean@example.com", false)
+	require.NoError(t, err)
+	results, err := sender.SendInvites(ctx, testInstance, []string{"jean@example.com"}, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{{Email: "jean@example.com", Status: SendSkipped, SkipReason: SkipInactive}}, results)
+	assert.Empty(t, mailer.recipients())
+}

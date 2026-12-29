@@ -12,7 +12,7 @@ import (
 )
 
 const listAppMembers = `-- name: ListAppMembers :many
-SELECT email, name, yahoo_email, invite FROM app_members
+SELECT email, name, yahoo_email, invite, active FROM app_members
 WHERE instance = $1
 ORDER BY email
 `
@@ -22,6 +22,7 @@ type ListAppMembersRow struct {
 	Name       pgtype.Text `json:"name"`
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
+	Active     bool        `json:"active"`
 }
 
 func (q *Queries) ListAppMembers(ctx context.Context, instance string) ([]ListAppMembersRow, error) {
@@ -38,6 +39,7 @@ func (q *Queries) ListAppMembers(ctx context.Context, instance string) ([]ListAp
 			&i.Name,
 			&i.YahooEmail,
 			&i.Invite,
+			&i.Active,
 		); err != nil {
 			return nil, err
 		}
@@ -50,12 +52,14 @@ func (q *Queries) ListAppMembers(ctx context.Context, instance string) ([]ListAp
 }
 
 const upsertAppMember = `-- name: UpsertAppMember :one
-INSERT INTO app_members (instance, email, name, yahoo_email, invite)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO app_members (instance, email, name, yahoo_email, invite, active)
+VALUES ($1, $2, $3, $4, $5, coalesce($6::boolean, false))
 ON CONFLICT (instance, email) DO UPDATE
-SET name = excluded.name, yahoo_email = excluded.yahoo_email, invite = excluded.invite, updated_at = now()
-WHERE (app_members.name, app_members.yahoo_email, app_members.invite)
-    IS DISTINCT FROM (excluded.name, excluded.yahoo_email, excluded.invite)
+SET name = excluded.name, yahoo_email = excluded.yahoo_email, invite = excluded.invite,
+    active = coalesce($6::boolean, app_members.active), updated_at = now()
+WHERE (app_members.name, app_members.yahoo_email, app_members.invite, app_members.active)
+    IS DISTINCT FROM (excluded.name, excluded.yahoo_email, excluded.invite,
+        coalesce($6::boolean, app_members.active))
 RETURNING (xmax = 0)::boolean AS inserted
 `
 
@@ -65,10 +69,12 @@ type UpsertAppMemberParams struct {
 	Name       pgtype.Text `json:"name"`
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
+	Active     pgtype.Bool `json:"active"`
 }
 
 // Adds or updates one member; no row when the stored member already has
-// these values. inserted tells an added member from an updated one.
+// these values. inserted tells an added member from an updated one. A NULL
+// active leaves a stored member's as it is and makes a new one inactive.
 func (q *Queries) UpsertAppMember(ctx context.Context, arg UpsertAppMemberParams) (bool, error) {
 	row := q.db.QueryRow(ctx, upsertAppMember,
 		arg.Instance,
@@ -76,6 +82,7 @@ func (q *Queries) UpsertAppMember(ctx context.Context, arg UpsertAppMemberParams
 		arg.Name,
 		arg.YahooEmail,
 		arg.Invite,
+		arg.Active,
 	)
 	var inserted bool
 	err := row.Scan(&inserted)

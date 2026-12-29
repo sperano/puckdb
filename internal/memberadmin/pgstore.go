@@ -69,7 +69,7 @@ func (s *PGStore) Roster(ctx context.Context, instance string) (Roster, error) {
 func memberOf(row sqlcdb.ListAdminMembersRow) Member {
 	member := Member{
 		MemberEntry: appuser.MemberEntry{Email: row.Email, Member: appuser.Member{
-			Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite,
+			Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite, Active: row.Active,
 		}},
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
@@ -145,6 +145,7 @@ func (s *PGStore) Create(ctx context.Context, instance string, entry appuser.Mem
 		Name:       optionalText(entry.Name),
 		YahooEmail: optionalText(entry.YahooEmail),
 		Invite:     entry.Invite,
+		Active:     entry.Active,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Member{}, fmt.Errorf("%w: %s on %s", ErrMemberExists, entry.Email, instance)
@@ -178,7 +179,7 @@ func (s *PGStore) Update(ctx context.Context, instance, email string, patch Patc
 	if err != nil {
 		return Member{}, fmt.Errorf("read member: %w", err)
 	}
-	stored := appuser.Member{Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite}
+	stored := appuser.Member{Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite, Active: row.Active}
 	entry, err := normalize(appuser.MemberEntry{Email: row.Email, Member: patch.apply(stored)})
 	if err != nil {
 		return Member{}, err
@@ -189,6 +190,7 @@ func (s *PGStore) Update(ctx context.Context, instance, email string, patch Patc
 		Name:       optionalText(entry.Name),
 		YahooEmail: optionalText(entry.YahooEmail),
 		Invite:     entry.Invite,
+		Active:     entry.Active,
 	}); err != nil {
 		return Member{}, fmt.Errorf("update member: %w", err)
 	}
@@ -196,6 +198,39 @@ func (s *PGStore) Update(ctx context.Context, instance, email string, patch Patc
 		return Member{}, fmt.Errorf("commit tx: %w", err)
 	}
 	return s.member(ctx, instance, entry.Email)
+}
+
+// SetActive sets whether instance's member with the login email email
+// (compared case-insensitively) is active, and returns whether they were
+// before; a member whose value does not change is left as it is (updated_at
+// included). ErrMemberNotFound when there is none.
+func (s *PGStore) SetActive(ctx context.Context, instance, email string, active bool) (bool, error) {
+	instance, err := instanceName(instance)
+	if err != nil {
+		return false, err
+	}
+	key := emailKey(email)
+	var was bool
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcdb.New(tx)
+		row, err := q.GetAppMemberForUpdate(ctx, sqlcdb.GetAppMemberForUpdateParams{Instance: instance, Email: key})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: %s on %s", ErrMemberNotFound, key, instance)
+		}
+		if err != nil {
+			return fmt.Errorf("read member: %w", err)
+		}
+		if was = row.Active; was == active {
+			return nil
+		}
+		if err := q.SetAppMemberActive(ctx, sqlcdb.SetAppMemberActiveParams{
+			Instance: instance, Email: key, Active: active,
+		}); err != nil {
+			return fmt.Errorf("set member active: %w", err)
+		}
+		return nil
+	})
+	return was, err
 }
 
 // Delete removes instance's member with the login email email (compared

@@ -31,6 +31,10 @@ type Member struct {
 	// invitation to the instance, once unless resent (internal/memberinvite);
 	// the members file's send_invite.
 	Invite bool
+	// Active puts the person in the email list Cloudflare Access is applied
+	// with (`puckdb user access-list`); an inactive member is never invited.
+	// It does not gate the login itself: Access does.
+	Active bool
 }
 
 // MemberEntry is one member with its login email.
@@ -49,30 +53,83 @@ type Invitee struct {
 // The zero value has no entries.
 type Members struct {
 	byEmail map[string]Member
+	// activeUnset holds the lower-case login emails of a parsed file's
+	// entries that do not state active (ActiveGiven).
+	activeUnset map[string]bool
 }
 
 // memberEntry is one entry of the members file, as written.
 type memberEntry struct {
-	Name       string     `yaml:"name"`
-	YahooEmail string     `yaml:"yahoo_email"`
-	SendInvite strictBool `yaml:"send_invite"`
+	Name       string         `yaml:"name"`
+	YahooEmail string         `yaml:"yahoo_email"`
+	SendInvite sendInviteBool `yaml:"send_invite"`
+	// Active is nil when the entry does not state it.
+	Active *activeBool `yaml:"active"`
 }
 
-// strictBool is a YAML boolean written as one: the core schema's true or
-// false (any case), never the YAML 1.1 words (yes, no, on, off, y, n) that
-// yaml.v3 otherwise decodes into a bool, so a typo cannot send an invite.
-type strictBool bool
+// sendInviteBool and activeBool are YAML booleans written as one
+// (decodeStrictBool), so a typo can neither send an invite nor admit a
+// member.
+type (
+	sendInviteBool bool
+	activeBool     bool
+)
 
 // UnmarshalYAML implements yaml.Unmarshaler.
-func (b *strictBool) UnmarshalYAML(node *yaml.Node) error {
+func (b *sendInviteBool) UnmarshalYAML(node *yaml.Node) error {
+	v, err := decodeStrictBool(node, "send_invite")
+	*b = sendInviteBool(v)
+	return err
+}
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (b *activeBool) UnmarshalYAML(node *yaml.Node) error {
+	v, err := decodeStrictBool(node, "active")
+	*b = activeBool(v)
+	return err
+}
+
+// decodeStrictBool decodes the field's node as the core schema's true or
+// false (any case), never the YAML 1.1 words (yes, no, on, off, y, n) that
+// yaml.v3 otherwise decodes into a bool.
+func decodeStrictBool(node *yaml.Node, field string) (bool, error) {
 	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!bool" {
-		return fmt.Errorf("line %d: send_invite must be true or false, not %q", node.Line, node.Value)
+		return false, fmt.Errorf("line %d: %s must be true or false, not %q", node.Line, field, node.Value)
 	}
 	var v bool
-	if err := node.Decode(&v); err != nil {
-		return err
+	err := node.Decode(&v)
+	return v, err
+}
+
+// strictBoolFields are the entry fields decodeStrictBool decodes.
+var strictBoolFields = []string{"send_invite", "active"}
+
+// refuseNullBools refuses a strict boolean field written with no value
+// (`active:`, `active: ~`, `active: null`): yaml.v3 never calls
+// UnmarshalYAML on a null node, so decodeStrictBool cannot see it, and the
+// field would read as false or, for active, unstated. data has decoded as
+// one mapping of entries already.
+func refuseNullBools(data []byte) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("parse: %w", err)
 	}
-	*b = strictBool(v)
+	if len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	for i := 1; i < len(root.Content); i += 2 {
+		entry := root.Content[i]
+		if entry.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j+1 < len(entry.Content); j += 2 {
+			key, value := entry.Content[j], entry.Content[j+1]
+			if slices.Contains(strictBoolFields, key.Value) && value.ShortTag() == "!!null" {
+				return fmt.Errorf("line %d: %s must be true or false, not %q", key.Line, key.Value, value.Value)
+			}
+		}
+	}
 	return nil
 }
 
@@ -90,16 +147,19 @@ func LoadMembers(path string) (Members, error) {
 }
 
 // ParseMembers parses a members file: a YAML mapping of login emails to
-// entries with an optional name, yahoo_email and send_invite (true or
-// false, default false), for example
+// entries with an optional name, yahoo_email, send_invite (true or false,
+// default false) and active (true or false; unstated: ActiveGiven is false),
+// for example
 //
 //	friend@gmail.com:
 //	  name: Jean
 //	  yahoo_email: jean.t@yahoo.ca
 //	  send_invite: true
 //	you@example.com:
+//	  active: true
 //
-// It refuses a key or yahoo_email that is not a bare email address, an
+// It refuses a key or yahoo_email that is not a bare email address, a
+// send_invite or active other than true or false (no value included), an
 // unknown field, two keys naming the same email in different case, a root
 // that is not a mapping (null included) and a second YAML document. An
 // empty or comment-only file has no entries.
@@ -121,10 +181,16 @@ func ParseMembers(data []byte) (Members, error) {
 	case !errors.Is(err, io.EOF):
 		return Members{}, fmt.Errorf("parse: %w", err)
 	}
-	members := Members{byEmail: make(map[string]Member, len(entries))}
+	if err := refuseNullBools(data); err != nil {
+		return Members{}, err
+	}
+	members := Members{byEmail: make(map[string]Member, len(entries)), activeUnset: map[string]bool{}}
 	for email, entry := range entries {
 		if err := members.add(email, memberFromEntry(entry)); err != nil {
 			return Members{}, err
+		}
+		if entry == nil || entry.Active == nil {
+			members.activeUnset[strings.ToLower(email)] = true
 		}
 	}
 	return members, nil
@@ -169,7 +235,11 @@ func memberFromEntry(entry *memberEntry) Member {
 	if entry == nil {
 		return Member{}
 	}
-	return Member{Name: entry.Name, YahooEmail: entry.YahooEmail, Invite: bool(entry.SendInvite)}
+	member := Member{Name: entry.Name, YahooEmail: entry.YahooEmail, Invite: bool(entry.SendInvite)}
+	if entry.Active != nil {
+		member.Active = bool(*entry.Active)
+	}
+	return member
 }
 
 // memberEmail returns the lookup key of email: its lower-case form. It
@@ -205,6 +275,13 @@ func (m Members) Invitees() []Invitee {
 	}
 	slices.SortFunc(invitees, func(a, b Invitee) int { return strings.Compare(a.Email, b.Email) })
 	return invitees
+}
+
+// ActiveGiven reports whether the entry of the lower-case login email states
+// active: false only for an entry of a parsed file without the key
+// (ParseMembers), true for every entry NewMembers was given.
+func (m Members) ActiveGiven(email string) bool {
+	return !m.activeUnset[email]
 }
 
 // Len is the number of entries.

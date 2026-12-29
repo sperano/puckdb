@@ -37,6 +37,11 @@ func (r *mutationResolver) RecordMauriceAccess(ctx context.Context, instance str
 	return r.recordMauriceAccess(ctx, instance, emails)
 }
 
+// SetMauriceMemberActive is the resolver for the setMauriceMemberActive field.
+func (r *mutationResolver) SetMauriceMemberActive(ctx context.Context, instance string, email string, active bool) (bool, error) {
+	return r.setMauriceMemberActive(ctx, instance, email, active)
+}
+
 // MauriceMembers is the resolver for the mauriceMembers field.
 func (r *queryResolver) MauriceMembers(ctx context.Context, instance string) (*model.MauriceMembers, error) {
 	return r.mauriceMembers(ctx, instance)

@@ -104,13 +104,14 @@ type Roster struct {
 	Access AccessReport
 }
 
-// memberEmails lists the members' login emails, in order.
-func (r Roster) memberEmails() []string {
-	emails := make([]string, 0, len(r.Members))
+// accessMembers lists the members' login emails and whether each is
+// active, in order.
+func (r Roster) accessMembers() []AccessMember {
+	members := make([]AccessMember, 0, len(r.Members))
 	for _, member := range r.Members {
-		emails = append(emails, member.Email)
+		members = append(members, AccessMember{Email: member.Email, Active: member.Active})
 	}
-	return emails
+	return members
 }
 
 // Patch is an edit of a member: a nil field is left as it is; an empty Name
@@ -119,6 +120,7 @@ type Patch struct {
 	Name       *string
 	YahooEmail *string
 	Invite     *bool
+	Active     *bool
 }
 
 // apply returns member with p's fields set.
@@ -131,6 +133,9 @@ func (p Patch) apply(member appuser.Member) appuser.Member {
 	}
 	if p.Invite != nil {
 		member.Invite = *p.Invite
+	}
+	if p.Active != nil {
+		member.Active = *p.Active
 	}
 	return member
 }
@@ -198,6 +203,6 @@ func (s Service) Roster(ctx context.Context, instance string) (Roster, error) {
 		return Roster{}, err
 	}
 	recipe, _ := s.Recipes.Recipe(strings.TrimSpace(instance))
-	roster.Access = BuildAccessReport(recipe, roster.memberEmails(), roster.Grants)
+	roster.Access = BuildAccessReport(recipe, roster.accessMembers(), roster.Grants)
 	return roster, nil
 }

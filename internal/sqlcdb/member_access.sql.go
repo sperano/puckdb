@@ -54,13 +54,14 @@ func (q *Queries) InsertAppMemberAccessGrants(ctx context.Context, arg InsertApp
 	return err
 }
 
-const listAppMemberAccessGrants = `-- name: ListAppMemberAccessGrants :many
-SELECT email FROM app_member_access_grants WHERE instance = $1 ORDER BY email
+const listActiveAppMemberEmails = `-- name: ListActiveAppMemberEmails :many
+SELECT email FROM app_members WHERE instance = $1 AND active ORDER BY email
 `
 
-// The emails Cloudflare Access was last applied with on one instance.
-func (q *Queries) ListAppMemberAccessGrants(ctx context.Context, instance string) ([]string, error) {
-	rows, err := q.db.Query(ctx, listAppMemberAccessGrants, instance)
+// One instance's active member login emails (stored lower-cased), sorted:
+// the email list Cloudflare Access is fed with.
+func (q *Queries) ListActiveAppMemberEmails(ctx context.Context, instance string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listActiveAppMemberEmails, instance)
 	if err != nil {
 		return nil, err
 	}
@@ -79,14 +80,13 @@ func (q *Queries) ListAppMemberAccessGrants(ctx context.Context, instance string
 	return items, nil
 }
 
-const listAppMemberEmails = `-- name: ListAppMemberEmails :many
-SELECT email FROM app_members WHERE instance = $1 ORDER BY email
+const listAppMemberAccessGrants = `-- name: ListAppMemberAccessGrants :many
+SELECT email FROM app_member_access_grants WHERE instance = $1 ORDER BY email
 `
 
-// One instance's member login emails (stored lower-cased), sorted: the
-// email list Cloudflare Access is fed with.
-func (q *Queries) ListAppMemberEmails(ctx context.Context, instance string) ([]string, error) {
-	rows, err := q.db.Query(ctx, listAppMemberEmails, instance)
+// The emails Cloudflare Access was last applied with on one instance.
+func (q *Queries) ListAppMemberAccessGrants(ctx context.Context, instance string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAppMemberAccessGrants, instance)
 	if err != nil {
 		return nil, err
 	}

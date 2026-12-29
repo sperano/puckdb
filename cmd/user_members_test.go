@@ -38,23 +38,23 @@ func TestImportMembers_IsIdempotent(t *testing.T) {
 	pool := pgtest.Open(t, "app_members")
 	ctx := context.Background()
 	members, err := appuser.ParseMembers([]byte(`
-Eric@Example.com: {name: Éric, send_invite: true}
+Eric@Example.com: {name: Éric, send_invite: true, active: true}
 jean@example.com: {yahoo_email: jean.t@yahoo.ca}
 `))
 	require.NoError(t, err)
 
 	var out bytes.Buffer
 	require.NoError(t, importMembers(ctx, &out, pool, "maurice-test", members))
-	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL       INVITE  STATUS
-eric@example.com  Éric  eric@example.com  true    added
-jean@example.com        jean.t@yahoo.ca   false   added
+	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL       INVITE  ACTIVE       STATUS
+eric@example.com  Éric  eric@example.com  true    true         added
+jean@example.com        jean.t@yahoo.ca   false   (unchanged)  added
 `, out.String())
 
 	out.Reset()
 	require.NoError(t, importMembers(ctx, &out, pool, "maurice-test", members))
-	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL       INVITE  STATUS
-eric@example.com  Éric  eric@example.com  true    unchanged
-jean@example.com        jean.t@yahoo.ca   false   unchanged
+	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL       INVITE  ACTIVE       STATUS
+eric@example.com  Éric  eric@example.com  true    true         unchanged
+jean@example.com        jean.t@yahoo.ca   false   (unchanged)  unchanged
 `, out.String())
 
 	out.Reset()
