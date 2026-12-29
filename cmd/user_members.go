@@ -31,7 +31,8 @@ func cmdUserImportMembers() *cobra.Command {
 the same name takes, parsed as strictly) and store its entries as the
 members of the instance (--instance) in app_members, in one transaction: a
 new login email is added, a stored one takes the file's name, yahoo_email
-and send_invite (as invite). Members the file does not list stay. Running it
+and send_invite (as invite). An entry without a yahoo_email is stored with
+its login email as the Yahoo email. Members the file does not list stay. Running it
 again with the same file changes nothing.`,
 		Args:    cobra.NoArgs,
 		PreRunE: bindFlagsPreRunE(userImportMembersFlagGroups...),

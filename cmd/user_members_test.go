@@ -45,16 +45,16 @@ jean@example.com: {yahoo_email: jean.t@yahoo.ca}
 
 	var out bytes.Buffer
 	require.NoError(t, importMembers(ctx, &out, pool, "maurice-test", members))
-	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL      INVITE  STATUS
-eric@example.com  Éric                   true    added
-jean@example.com        jean.t@yahoo.ca  false   added
+	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL       INVITE  STATUS
+eric@example.com  Éric  eric@example.com  true    added
+jean@example.com        jean.t@yahoo.ca   false   added
 `, out.String())
 
 	out.Reset()
 	require.NoError(t, importMembers(ctx, &out, pool, "maurice-test", members))
-	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL      INVITE  STATUS
-eric@example.com  Éric                   true    unchanged
-jean@example.com        jean.t@yahoo.ca  false   unchanged
+	assert.Equal(t, `EMAIL             NAME  YAHOO_EMAIL       INVITE  STATUS
+eric@example.com  Éric  eric@example.com  true    unchanged
+jean@example.com        jean.t@yahoo.ca   false   unchanged
 `, out.String())
 
 	out.Reset()

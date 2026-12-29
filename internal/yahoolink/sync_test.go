@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -397,4 +398,28 @@ func countUserTeamLinks(t *testing.T, pool *pgxpool.Pool, userID pgtype.UUID) in
 	require.NoError(t, pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM app_user_yahoo_teams WHERE user_id = $1`, userID).Scan(&n))
 	return n
+}
+
+// TestSyncEmailLinks_SameLoginAndYahooEmailLinkOnce: a member whose Yahoo email
+// is its login email (what import-members stores by default) gets one link per
+// team, not two, and a second sync changes nothing.
+func TestSyncEmailLinks_SameLoginAndYahooEmailLinkOnce(t *testing.T) {
+	pool := pgtest.Open(t)
+	q := sqlcdb.New(pool)
+	ctx := context.Background()
+	login := uniqueUsername("same") + "@gmail.com"
+	league, team := seedLeagueTeam(t, pool, "Same Email Team")
+	seedManager(t, pool, league, team, 1, login)
+	user := insertUser(t, pool, "same-email")
+	require.NoError(t, SyncEmailLinks(ctx, q, user, login, login))
+	require.Equal(t, 1, countUserTeamLinks(t, pool, user))
+	var linkedAt time.Time
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT linked_at FROM app_user_yahoo_teams WHERE user_id = $1`, user).Scan(&linkedAt))
+	require.NoError(t, SyncEmailLinks(ctx, q, user, login, login))
+	assert.Equal(t, 1, countUserTeamLinks(t, pool, user))
+	var again time.Time
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT linked_at FROM app_user_yahoo_teams WHERE user_id = $1`, user).Scan(&again))
+	assert.True(t, linkedAt.Equal(again), "the second sync leaves the link untouched")
 }
