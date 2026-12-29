@@ -41,6 +41,21 @@ func TestSendInvites_AccessPendingSkipped(t *testing.T) {
 	assert.Empty(t, mailer.recipients())
 }
 
+// A gated instance Access was never recorded for admits nobody yet, so
+// every invitee is held back.
+func TestSendInvites_NeverAppliedHoldsEveryoneBack(t *testing.T) {
+	mailer := &recordingMailer{}
+	sender := newSender(t, mailer)
+	sender.Recipes = AccessRecipes{testInstance: testRecipe}
+	results, err := sender.SendInvites(context.Background(), testInstance, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, []SendResult{
+		{Email: "eric@example.com", Status: SendSkipped, SkipReason: SkipAccessPending},
+		{Email: "jean@example.com", Status: SendSkipped, SkipReason: SkipAccessPending},
+	}, results)
+	assert.Empty(t, mailer.recipients())
+}
+
 func TestSendInvites_AccessPendingEvenWithResend(t *testing.T) {
 	mailer := &recordingMailer{}
 	sender := gatedSender(t, mailer)

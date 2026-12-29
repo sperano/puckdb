@@ -173,6 +173,34 @@ func TestMauriceMembersAccess(t *testing.T) {
 				"reason": "1 member(s) not admitted yet: new@example.com; 1 removed member(s) still admitted: gone@example.com",
 				"grant": ["new@example.com"], "revoke": ["gone@example.com"]}]}}`, string(resp.Data))
 	})
+	// A one-sided step still serializes its other list as [], never null.
+	oneSided := []struct {
+		name, steps string
+		members     []string
+		grants      memberadmin.Grants
+	}{
+		{"grant only", `[{"recipe": "just cloudflared", "reason": "1 member(s) not admitted yet: new@example.com",
+			"grant": ["new@example.com"], "revoke": []}]`,
+			[]string{"a@example.com", "new@example.com"}, memberadmin.Grants{Emails: []string{"a@example.com"}, AppliedAt: membersAt(time.Hour)}},
+		{"revoke only", `[{"recipe": "just cloudflared", "reason": "1 removed member(s) still admitted: gone@example.com",
+			"grant": [], "revoke": ["gone@example.com"]}]`,
+			[]string{"a@example.com"}, memberadmin.Grants{Emails: []string{"a@example.com", "gone@example.com"}, AppliedAt: membersAt(time.Hour)}},
+	}
+	for _, tt := range oneSided {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var rows []memberadmin.Member
+			for _, email := range tt.members {
+				rows = append(rows, member(email))
+			}
+			roster := memberadmin.Roster{Members: rows, Grants: tt.grants,
+				Access: memberadmin.BuildAccessReport("just cloudflared", tt.members, tt.grants)}
+			resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, &fakeMembersAdmin{roster: roster}), adminHeaders(),
+				`{ mauriceMembers(instance: "maurice-crapettes") { pendingSteps { recipe reason grant revoke } } }`, nil)
+			require.Empty(t, resp.Errors)
+			assert.JSONEq(t, `{"mauriceMembers": {"pendingSteps": `+tt.steps+`}}`, string(resp.Data))
+		})
+	}
 	t.Run("not gated", func(t *testing.T) {
 		t.Parallel()
 		roster := memberadmin.Roster{Members: members, Grants: grants}

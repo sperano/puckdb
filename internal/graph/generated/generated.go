@@ -12131,7 +12131,9 @@ extend type Query {
 # maurice-web's /admin on the full instance. Topic page: wiki
 # puckdb/yahoo-account-links.md > "Members file".
 #
-# Every field carries @admin and @mauriceMembersAdmin. @mauriceMembersAdmin
+# Every field carries @admin and @mauriceMembersAdmin, except the Cloudflare
+# Access fields mauriceAccessList and recordMauriceAccess (@admin only,
+# below). @mauriceMembersAdmin
 # also requires --maurice-members-admin-enabled, an Authentik instance and
 # the --admin-group group in X-authentik-groups with an X-authentik-uid
 # identity; the X-Admin-Token that @admin accepts never authorizes it. No

@@ -45,7 +45,8 @@ func TestParseAccessEmails(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, emails, "an empty set is a set")
 
-	for _, in := range []string{`null`, `{"a": 1}`, `[1]`, ``, `"a@example.com"`} {
+	for _, in := range []string{`null`, `{"a": 1}`, `[1]`, ``, `"a@example.com"`,
+		`["a@example.com"] ["b@example.com"]`, `["a@example.com"]x`, `["a@example.com"] null`} {
 		_, err := parseAccessEmails(strings.NewReader(in))
 		require.ErrorIs(t, err, errAccessEmailsNotArray, in)
 	}

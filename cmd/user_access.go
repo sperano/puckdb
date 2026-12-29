@@ -143,14 +143,20 @@ func readAccessEmails(path string, stdin io.Reader) ([]string, error) {
 	return parseAccessEmails(in)
 }
 
-// parseAccessEmails decodes one JSON array of strings from r.
+// parseAccessEmails decodes one JSON array of strings from r, refusing
+// anything after it but white space: a second value would otherwise be
+// dropped and the applied set recorded short.
 func parseAccessEmails(r io.Reader) ([]string, error) {
+	dec := json.NewDecoder(r)
 	var emails *[]string
-	if err := json.NewDecoder(r).Decode(&emails); err != nil {
+	if err := dec.Decode(&emails); err != nil {
 		return nil, fmt.Errorf("%w: %w", errAccessEmailsNotArray, err)
 	}
 	if emails == nil {
 		return nil, errAccessEmailsNotArray
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: data after the array", errAccessEmailsNotArray)
 	}
 	return *emails, nil
 }
