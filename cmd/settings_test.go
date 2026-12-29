@@ -427,3 +427,17 @@ func TestInviteConfigFrom(t *testing.T) {
 	_, err = inviteConfigFrom(boundViper(t, []string{"--invite-urls=maurice.puckdb.ai"}, groups...))
 	assert.EqualError(t, err, `--invite-urls: "maurice.puckdb.ai" is not instance=url`)
 }
+
+func TestAccessRecipesFrom(t *testing.T) {
+	t.Parallel()
+	got, err := accessRecipesFrom(boundViper(t, nil, &config.MauriceAccessFlags))
+	require.NoError(t, err)
+	assert.Equal(t, memberadmin.AccessRecipes{}, got, "no instance gated by default")
+
+	got, err = accessRecipesFrom(boundViper(t, []string{"--maurice-access-recipes=maurice-crapettes=just cloudflared"}, &config.MauriceAccessFlags))
+	require.NoError(t, err)
+	assert.Equal(t, memberadmin.AccessRecipes{"maurice-crapettes": "just cloudflared"}, got)
+
+	_, err = accessRecipesFrom(boundViper(t, []string{"--maurice-access-recipes=maurice-crapettes"}, &config.MauriceAccessFlags))
+	assert.EqualError(t, err, `--maurice-access-recipes: "maurice-crapettes" is not instance=recipe`)
+}

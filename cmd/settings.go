@@ -206,6 +206,16 @@ func inviteConfigFrom(v *viper.Viper) (memberadmin.InviteConfig, error) {
 	return memberadmin.InviteConfig{SMTP: smtpConfigFrom(v), From: v.GetString(config.FlagSMTPFrom), URLs: urls}, nil
 }
 
+// accessRecipesFrom reads --maurice-access-recipes, refusing a malformed
+// value.
+func accessRecipesFrom(v *viper.Viper) (memberadmin.AccessRecipes, error) {
+	recipes, err := memberadmin.ParseAccessRecipes(v.GetString(config.FlagMauriceAccessRecipes))
+	if err != nil {
+		return nil, fmt.Errorf("--%s: %w", config.FlagMauriceAccessRecipes, err)
+	}
+	return recipes, nil
+}
+
 // smtpConfigFrom reads the --smtp-* settings.
 func smtpConfigFrom(v *viper.Viper) notify.SMTPConfig {
 	return notify.SMTPConfig{

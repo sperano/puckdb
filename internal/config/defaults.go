@@ -387,6 +387,11 @@ const (
 	DefaultMauriceMembersAdminEnabled = false
 	// DefaultInviteURLs names no instance: sendMauriceInvites is refused.
 	DefaultInviteURLs = ""
+	// DefaultMauriceAccessRecipes gates no instance: no access is
+	// reported and no invitation waits.
+	DefaultMauriceAccessRecipes = ""
+	// DefaultAccessEmailsFile makes `user record-access` read stdin.
+	DefaultAccessEmailsFile = ""
 )
 
 // Login provider defaults

@@ -751,6 +751,18 @@ type AppMember struct {
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AppMemberAccessApply struct {
+	Instance  string             `json:"instance"`
+	AppliedAt pgtype.Timestamptz `json:"applied_at"`
+	Emails    int32              `json:"emails"`
+}
+
+type AppMemberAccessGrant struct {
+	Instance  string             `json:"instance"`
+	Email     string             `json:"email"`
+	AppliedAt pgtype.Timestamptz `json:"applied_at"`
+}
+
 type AppMemberInvite struct {
 	Instance    string             `json:"instance"`
 	Email       string             `json:"email"`

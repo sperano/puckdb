@@ -3,7 +3,9 @@
 # maurice-web's /admin on the full instance. Topic page: wiki
 # puckdb/yahoo-account-links.md > "Members file".
 #
-# Every field carries @admin and @mauriceMembersAdmin. @mauriceMembersAdmin
+# Every field carries @admin and @mauriceMembersAdmin, except the Cloudflare
+# Access fields mauriceAccessList and recordMauriceAccess (@admin only,
+# below). @mauriceMembersAdmin
 # also requires --maurice-members-admin-enabled, an Authentik instance and
 # the --admin-group group in X-authentik-groups with an X-authentik-uid
 # identity; the X-Admin-Token that @admin accepts never authorizes it. No
@@ -14,6 +16,15 @@
 # a bare address), MEMBER_EXISTS, MEMBER_NOT_FOUND, SMTP_NOT_CONFIGURED (the
 # api has no usable --smtp-* settings), INVITE_URL_NOT_CONFIGURED (no
 # --invite-urls entry for the instance).
+#
+# Cloudflare Access (an instance --maurice-access-recipes lists, e.g.
+# maurice-crapettes): its Access policy admits an explicit email list that
+# the instance's recipe (`just cloudflared`) applies from the members
+# (mauriceAccessList), recording the set it applied (recordMauriceAccess).
+# mauriceMembers compares the members with that set: each member's access,
+# the applied emails with no member row, and the step to run. Those two
+# fields carry @admin only, so the recipe calls them with the admin token
+# (`puckdb user access-list` / `user record-access`).
 
 directive @mauriceMembersAdmin on FIELD_DEFINITION
 
@@ -49,6 +60,27 @@ type MauriceMember {
 	login: MauriceMemberLogin!
 	"""Whether the member was seen (first login or session activity) after the last invitation; null when never invited."""
 	loggedInSinceLastInvite: Boolean
+	"""Whether Cloudflare Access admits the member: whether the last recorded apply included the email. Null on an instance --maurice-access-recipes does not list."""
+	access: MauriceMemberAccess
+}
+
+enum MauriceMemberAccess {
+	"""The last recorded apply included the member's email."""
+	GRANTED
+	"""It did not, or nothing was applied yet: the instance's recipe must run before the member can log in (invitations wait)."""
+	PENDING_GRANT
+}
+
+"""What the owner must run so Cloudflare Access admits exactly the instance's members."""
+type MauriceAccessStep {
+	"""The command, from --maurice-access-recipes (e.g. just cloudflared)."""
+	recipe: String!
+	"""Why it must run, in words."""
+	reason: String!
+	"""Members Access does not admit yet, sorted."""
+	grant: [String!]!
+	"""Applied emails with no member row, sorted."""
+	revoke: [String!]!
 }
 
 """A user of the instance whose login email has no member row (or who has no email)."""
@@ -70,6 +102,12 @@ type MauriceMembers {
 	members: [MauriceMember!]!
 	"""By first login, then ID."""
 	unlistedUsers: [MauriceUnlistedUser!]!
+	"""Emails the last recorded apply included that have no member row (Access still admits them), sorted; empty on an instance --maurice-access-recipes does not list."""
+	pendingRevocations: [String!]!
+	"""The last recorded apply of Cloudflare Access; null before the first."""
+	accessAppliedAt: Time
+	"""The step to run (one at most); empty when in sync or on an instance --maurice-access-recipes does not list."""
+	pendingSteps: [MauriceAccessStep!]!
 }
 
 input CreateMauriceMemberInput {
@@ -107,6 +145,8 @@ enum MauriceInviteSkipReason {
 	NOT_A_MEMBER
 	"""The member is not marked invite."""
 	NOT_MARKED_INVITE
+	"""Cloudflare Access does not admit the member yet (access PENDING_GRANT): the instance's recipe must run first."""
+	ACCESS_PENDING
 }
 
 type MauriceInviteResult {
@@ -126,6 +166,8 @@ type MauriceInviteResult {
 extend type Query {
 	"""Admin: instance's members with their invitation and login tracking, and its users without a member row."""
 	mauriceMembers(instance: String!): MauriceMembers! @admin @mauriceMembersAdmin
+	"""Admin: instance's member login emails, lower-cased and sorted: the list Cloudflare Access is applied with (`puckdb user access-list`)."""
+	mauriceAccessList(instance: String!): [String!]! @admin
 }
 
 extend type Mutation {
@@ -135,6 +177,8 @@ extend type Mutation {
 	updateMauriceMember(instance: String!, email: String!, input: UpdateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
 	"""Admin: deletes a member row (its users, sessions, conversations and invitation record stay); MEMBER_NOT_FOUND when there is none. Returns true."""
 	deleteMauriceMember(instance: String!, email: String!): Boolean! @admin @mauriceMembersAdmin
-	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
+	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. On an instance --maurice-access-recipes lists, a member Cloudflare Access does not admit yet is SKIPPED as ACCESS_PENDING, even with resend. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
 	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
+	"""Admin: records emails as the set Cloudflare Access was just applied with on instance, replacing the instance's whole set (an empty list included) in one transaction, and returns the apply time. Emails are validated (INVALID_EMAIL), lower-cased and kept once; at most 10000 (INVALID_ARGUMENT). The set need not match the members: a member added during the apply stays PENDING_GRANT (`puckdb user record-access`)."""
+	recordMauriceAccess(instance: String!, emails: [String!]!): Time! @admin
 }

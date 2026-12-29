@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/config"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
+	"github.com/sperano/puckdb/internal/memberadmin"
 	"github.com/sperano/puckdb/internal/memberinvite"
 	"github.com/sperano/puckdb/internal/notify"
 	"github.com/spf13/viper"
@@ -37,6 +38,8 @@ func TestSendInvitesSettings_Validate(t *testing.T) {
 		"no instance": {func(s *sendInvitesSettings) { s.instance = "" }, "--instance is required"},
 		"no url":      {func(s *sendInvitesSettings) { s.url = "" }, "--invite-url: invite url \"\" is not an absolute http(s) URL"},
 		"no smtp":     {func(s *sendInvitesSettings) { s.smtp.Host = "" }, "smtp host is empty"},
+		"bad recipes": {func(s *sendInvitesSettings) { s.recipes = "maurice-test" },
+			`--maurice-access-recipes: "maurice-test" is not instance=recipe`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -123,6 +126,53 @@ jean@example.com: {name: Jean}
 	out.Reset()
 	require.NoError(t, sendInstanceInvites(context.Background(), &out, pool, settings, mail))
 	assert.Equal(t, "No member of instance maurice-empty is marked invite.\n", out.String())
+}
+
+// On a gated instance, a member Cloudflare Access does not admit yet is
+// named and not invited, even resent; once the apply is recorded, they are.
+func TestSendInstanceInvites_HoldsBackPendingAccess(t *testing.T) {
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_access_grants", "app_member_access_applies")
+	storeMembers(t, pool, "maurice-test", `
+eric@example.com: {name: Eric, send_invite: true}
+jean@example.com: {name: Jean, send_invite: true}
+`)
+	store := memberadmin.NewPGStore(pool)
+	ctx := context.Background()
+	_, err := store.RecordAccess(ctx, "maurice-test", []string{"eric@example.com"}, time.Now())
+	require.NoError(t, err)
+	var sent []string
+	mail := func(_ context.Context, e notify.Email) error {
+		sent = append(sent, e.To[0])
+		return nil
+	}
+	settings := validSendInvitesSettings()
+	settings.recipes = "maurice-test=just cloudflared"
+	settings.resend = map[string]bool{}
+
+	var out bytes.Buffer
+	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com"}, sent)
+	assert.Contains(t, out.String(), "Not invited, Cloudflare Access does not admit them yet (run just cloudflared first): jean@example.com\n")
+
+	settings.resend = map[string]bool{"jean@example.com": true}
+	out.Reset()
+	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com"}, sent, "not resent either")
+	assert.Contains(t, out.String(), "(run just cloudflared first): jean@example.com")
+
+	_, err = store.RecordAccess(ctx, "maurice-test", []string{"eric@example.com", "jean@example.com"}, time.Now())
+	require.NoError(t, err)
+	settings.resend = map[string]bool{}
+	out.Reset()
+	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
+	assert.Equal(t, []string{"eric@example.com", "jean@example.com"}, sent, "sent once the apply is recorded")
+	assert.NotContains(t, out.String(), "Not invited")
+
+	settings.recipes = "other-instance=just cloudflared"
+	storeMembers(t, pool, "maurice-test", "new@example.com: {send_invite: true}\n")
+	out.Reset()
+	require.NoError(t, sendInstanceInvites(ctx, &out, pool, settings, mail))
+	assert.Equal(t, "new@example.com", sent[len(sent)-1], "an unlisted instance holds nothing back")
 }
 
 func TestPrintInviteOutcomes(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/config"
+	"github.com/sperano/puckdb/internal/memberadmin"
 	"github.com/sperano/puckdb/internal/memberinvite"
 	"github.com/sperano/puckdb/internal/notify"
 	"github.com/spf13/cobra"
@@ -26,6 +27,7 @@ var userSendInvitesFlagGroups = []*config.FlagGroup{
 	&config.UserTeamLinkFlags,
 	&config.SMTPFlags,
 	&config.UserSendInvitesFlags,
+	&config.MauriceAccessFlags,
 }
 
 func cmdUserSendInvites() *cobra.Command {
@@ -38,7 +40,10 @@ already sent to them for that instance (app_member_invites); --invite-resend
 names members to send it again. Each sent invitation is recorded (first and
 last send, count); one the SMTP server refuses is not, so the next run tries
 it again, and the command exits non-zero once every other invitee was tried.
---invite-dry-run lists who was invited and who would be, sending nothing.`,
+--invite-dry-run lists who was invited and who would be, sending nothing. On an
+instance --maurice-access-recipes lists, a member Cloudflare Access does not
+admit yet (not in the set record-access recorded) is not invited, even with
+--invite-resend: the command names them and the recipe to run first.`,
 		Args:    cobra.NoArgs,
 		PreRunE: bindFlagsPreRunE(userSendInvitesFlagGroups...),
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -58,6 +63,8 @@ type sendInvitesSettings struct {
 	// resend holds the lower-case login emails to invite again.
 	resend map[string]bool
 	smtp   notify.SMTPConfig
+	// recipes is --maurice-access-recipes as given, parsed by validate.
+	recipes string
 }
 
 func sendInvitesSettingsFromFlags() sendInvitesSettings {
@@ -68,6 +75,7 @@ func sendInvitesSettingsFromFlags() sendInvitesSettings {
 		dryRun:   viper.GetBool(config.FlagInviteDryRun),
 		resend:   parseResend(viper.GetString(config.FlagInviteResend)),
 		smtp:     smtpConfigFromFlags(),
+		recipes:  viper.GetString(config.FlagMauriceAccessRecipes),
 	}
 }
 
@@ -98,7 +106,19 @@ func (s sendInvitesSettings) validate() error {
 			errs = append(errs, err)
 		}
 	}
+	if _, err := s.accessRecipes(); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
+}
+
+// accessRecipes parses s.recipes (--maurice-access-recipes).
+func (s sendInvitesSettings) accessRecipes() (memberadmin.AccessRecipes, error) {
+	recipes, err := memberadmin.ParseAccessRecipes(s.recipes)
+	if err != nil {
+		return nil, fmt.Errorf("--%s: %w", config.FlagMauriceAccessRecipes, err)
+	}
+	return recipes, nil
 }
 
 func runUserSendInvites(ctx context.Context, out io.Writer) error {
@@ -120,15 +140,20 @@ func runUserSendInvites(ctx context.Context, out io.Writer) error {
 func sendInstanceInvites(ctx context.Context, out io.Writer, pool *pgxpool.Pool, settings sendInvitesSettings,
 	mail memberinvite.Mailer,
 ) error {
-	invitees, err := instanceInvitees(ctx, pool, settings.instance)
+	members, err := instanceMembers(ctx, pool, settings.instance)
 	if err != nil {
 		return err
 	}
+	invitees := members.Invitees()
 	if err := checkResend(settings.resend, invitees); err != nil {
 		return err
 	}
 	if len(invitees) == 0 {
 		_, err := fmt.Fprintf(out, "No member of instance %s is marked invite.\n", settings.instance)
+		return err
+	}
+	invitees, err = withoutPendingAccess(ctx, out, pool, settings, members, invitees)
+	if err != nil || len(invitees) == 0 {
 		return err
 	}
 	inviter := memberinvite.Inviter{
@@ -142,17 +167,50 @@ func sendInstanceInvites(ctx context.Context, out io.Writer, pool *pgxpool.Pool,
 	return sendInvites(ctx, out, inviter, invitees, settings.resend, settings.dryRun)
 }
 
-// instanceInvitees reads the members of instance marked invite.
-func instanceInvitees(ctx context.Context, pool *pgxpool.Pool, instance string) ([]appuser.Invitee, error) {
+// instanceMembers reads the members of instance.
+func instanceMembers(ctx context.Context, pool *pgxpool.Pool, instance string) (appuser.Members, error) {
 	store, err := appuser.NewPGStore(pool, instance, appuser.SessionIdleTimeout)
 	if err != nil {
-		return nil, err
+		return appuser.Members{}, err
 	}
-	members, err := store.Members(ctx)
+	return store.Members(ctx)
+}
+
+// withoutPendingAccess drops, on an instance --maurice-access-recipes
+// gates, the invitees Cloudflare Access does not admit yet, naming them and
+// the recipe to run on out; other instances' invitees are returned as is.
+func withoutPendingAccess(ctx context.Context, out io.Writer, pool *pgxpool.Pool, settings sendInvitesSettings,
+	members appuser.Members, invitees []appuser.Invitee,
+) ([]appuser.Invitee, error) {
+	recipes, err := settings.accessRecipes()
 	if err != nil {
 		return nil, err
 	}
-	return members.Invitees(), nil
+	recipe, gated := recipes.Recipe(settings.instance)
+	if !gated {
+		return invitees, nil
+	}
+	grants, err := memberadmin.NewPGStore(pool).AccessGrants(ctx, settings.instance)
+	if err != nil {
+		return nil, err
+	}
+	pending := memberadmin.PendingAccess(recipe, members, grants)
+	var kept []appuser.Invitee
+	var held []string
+	for _, invitee := range invitees {
+		if pending[invitee.Email] {
+			held = append(held, invitee.Email)
+			continue
+		}
+		kept = append(kept, invitee)
+	}
+	if len(held) > 0 {
+		if _, err := fmt.Fprintf(out, "Not invited, Cloudflare Access does not admit them yet (run %s first): %s\n",
+			recipe, strings.Join(held, ", ")); err != nil {
+			return nil, err
+		}
+	}
+	return kept, nil
 }
 
 // checkResend refuses a resend of anyone but an invitee, sorted for a stable
