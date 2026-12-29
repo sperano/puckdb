@@ -129,6 +129,22 @@ func TestParseMembers_Refuses(t *testing.T) {
 			yaml: "jean@example.com: {active: \"true\"}\n",
 			want: `active must be true or false, not "true"`,
 		},
+		"active with no value": {
+			yaml: "jean@example.com:\n  active:\n",
+			want: `line 2: active must be true or false, not ""`,
+		},
+		"active null": {
+			yaml: "jean@example.com: {active: ~}\n",
+			want: `line 1: active must be true or false, not "~"`,
+		},
+		"active null word": {
+			yaml: "jean@example.com: {active: null}\n",
+			want: `line 1: active must be true or false, not "null"`,
+		},
+		"send_invite with no value": {
+			yaml: "jean@example.com:\n  send_invite:\n",
+			want: `line 2: send_invite must be true or false, not ""`,
+		},
 		"unknown field": {
 			yaml: "jean@example.com: {yahoo_emails: [jean@yahoo.ca]}\n",
 			want: "field yahoo_emails not found",

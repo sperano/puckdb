@@ -101,6 +101,38 @@ func decodeStrictBool(node *yaml.Node, field string) (bool, error) {
 	return v, err
 }
 
+// strictBoolFields are the entry fields decodeStrictBool decodes.
+var strictBoolFields = []string{"send_invite", "active"}
+
+// refuseNullBools refuses a strict boolean field written with no value
+// (`active:`, `active: ~`, `active: null`): yaml.v3 never calls
+// UnmarshalYAML on a null node, so decodeStrictBool cannot see it, and the
+// field would read as false or, for active, unstated. data has decoded as
+// one mapping of entries already.
+func refuseNullBools(data []byte) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("parse: %w", err)
+	}
+	if len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	for i := 1; i < len(root.Content); i += 2 {
+		entry := root.Content[i]
+		if entry.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j+1 < len(entry.Content); j += 2 {
+			key, value := entry.Content[j], entry.Content[j+1]
+			if slices.Contains(strictBoolFields, key.Value) && value.ShortTag() == "!!null" {
+				return fmt.Errorf("line %d: %s must be true or false, not %q", key.Line, key.Value, value.Value)
+			}
+		}
+	}
+	return nil
+}
+
 // LoadMembers reads and parses the members file at path (ParseMembers).
 func LoadMembers(path string) (Members, error) {
 	data, err := os.ReadFile(path)
@@ -126,7 +158,8 @@ func LoadMembers(path string) (Members, error) {
 //	you@example.com:
 //	  active: true
 //
-// It refuses a key or yahoo_email that is not a bare email address, an
+// It refuses a key or yahoo_email that is not a bare email address, a
+// send_invite or active other than true or false (no value included), an
 // unknown field, two keys naming the same email in different case, a root
 // that is not a mapping (null included) and a second YAML document. An
 // empty or comment-only file has no entries.
@@ -147,6 +180,9 @@ func ParseMembers(data []byte) (Members, error) {
 		return Members{}, errors.New("parse: the file holds more than one YAML document")
 	case !errors.Is(err, io.EOF):
 		return Members{}, fmt.Errorf("parse: %w", err)
+	}
+	if err := refuseNullBools(data); err != nil {
+		return Members{}, err
 	}
 	members := Members{byEmail: make(map[string]Member, len(entries)), activeUnset: map[string]bool{}}
 	for email, entry := range entries {
