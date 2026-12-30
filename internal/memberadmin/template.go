@@ -83,13 +83,18 @@ func (s Service) PreviewInvite(ctx context.Context, instance string, email, subj
 	return Preview{To: invitee.Email, Subject: renderedSubject, Body: renderedBody, Sample: sample}, nil
 }
 
-// draft is the stored template with the given parts replaced, validated.
+// draft is the stored template with the given parts replaced, validated;
+// with both parts given, the stored template is not read, so a stored row
+// Validate refuses does not block a complete draft.
 func (s Service) draft(ctx context.Context, instance string, subject, body *string) (memberinvite.Template, error) {
-	stored, err := s.templates().Template(ctx, instance)
-	if err != nil {
-		return memberinvite.Template{}, err
+	var template memberinvite.Template
+	if subject == nil || body == nil {
+		stored, err := s.templates().Template(ctx, instance)
+		if err != nil {
+			return memberinvite.Template{}, err
+		}
+		template = stored.Template
 	}
-	template := stored.Template
 	if subject != nil {
 		template.Subject = *subject
 	}

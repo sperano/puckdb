@@ -107,10 +107,12 @@ var ErrInvalidTemplate = errors.New("invalid invitation template")
 // written, so {{ url }} names " url ", an unknown placeholder.
 var placeholderPattern = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
 
-// Validate refuses a template whose subject is empty, not one line or over
+// Validate refuses a template whose subject is empty (or only {{name}},
+// empty for a member without a name), not one line or over
 // MaxSubjectRunes, whose body is empty, over MaxBodyRunes or lacks {{url}},
 // that uses an unknown placeholder or leaves a "{{" or "}}" unpaired, or
-// that is not valid UTF-8. Each error wraps ErrInvalidTemplate and names
+// that is not valid UTF-8 or holds a NUL character (which PostgreSQL text
+// refuses). Each error wraps ErrInvalidTemplate and names
 // the problem.
 func (t Template) Validate() error {
 	if err := checkPart("subject", t.Subject, MaxSubjectRunes); err != nil {
@@ -118,6 +120,9 @@ func (t Template) Validate() error {
 	}
 	if strings.ContainsAny(t.Subject, "\r\n") {
 		return fmt.Errorf("%w: the subject must be one line", ErrInvalidTemplate)
+	}
+	if strings.TrimSpace(strings.ReplaceAll(t.Subject, "{{"+PlaceholderName+"}}", "")) == "" {
+		return fmt.Errorf("%w: the subject is empty for a member without a name", ErrInvalidTemplate)
 	}
 	if err := checkPart("body", t.Body, MaxBodyRunes); err != nil {
 		return err
@@ -128,14 +133,17 @@ func (t Template) Validate() error {
 	return nil
 }
 
-// checkPart refuses an empty, invalid UTF-8 or too long part, or one with
-// an unknown or unpaired placeholder.
+// checkPart refuses an empty, invalid UTF-8, NUL-holding or too long part,
+// or one with an unknown or unpaired placeholder.
 func checkPart(part, text string, maxRunes int) error {
 	if strings.TrimSpace(text) == "" {
 		return fmt.Errorf("%w: the %s is empty", ErrInvalidTemplate, part)
 	}
 	if !utf8.ValidString(text) {
 		return fmt.Errorf("%w: the %s is not valid UTF-8", ErrInvalidTemplate, part)
+	}
+	if strings.ContainsRune(text, 0) {
+		return fmt.Errorf("%w: the %s holds a NUL character", ErrInvalidTemplate, part)
 	}
 	if n := utf8.RuneCountInString(text); n > maxRunes {
 		return fmt.Errorf("%w: the %s has %d characters, at most %d", ErrInvalidTemplate, part, n, maxRunes)

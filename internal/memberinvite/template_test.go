@@ -97,6 +97,10 @@ func TestValidate_Refusals(t *testing.T) {
 		{"body too long", Template{Subject: ok.Subject, Body: "{{url}}" + strings.Repeat("é", MaxBodyRunes)},
 			"invalid invitation template: the body has 10007 characters, at most 10000"},
 		{"invalid UTF-8", Template{Subject: ok.Subject, Body: "{{url}} \xff"}, "invalid invitation template: the body is not valid UTF-8"},
+		{"subject only the name", Template{Subject: " {{name}}{{name}} ", Body: ok.Body},
+			"invalid invitation template: the subject is empty for a member without a name"},
+		{"NUL in the subject", Template{Subject: "a\x00b", Body: ok.Body}, "invalid invitation template: the subject holds a NUL character"},
+		{"NUL in the body", Template{Subject: ok.Subject, Body: "{{url}}\x00"}, "invalid invitation template: the body holds a NUL character"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,6 +109,11 @@ func TestValidate_Refusals(t *testing.T) {
 			assert.EqualError(t, err, tt.want)
 		})
 	}
+}
+
+func TestValidate_AcceptsTheNameWithOtherText(t *testing.T) {
+	assert.NoError(t, Template{Subject: "Hi {{name}}", Body: "{{url}}"}.Validate())
+	assert.NoError(t, Template{Subject: "{{greeting_en}}", Body: "{{url}}"}.Validate())
 }
 
 func TestValidate_AcceptsTheBounds(t *testing.T) {

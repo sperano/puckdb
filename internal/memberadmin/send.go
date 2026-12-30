@@ -206,21 +206,30 @@ type sendRun struct {
 	overBudget bool
 }
 
-// run sends plan's invitees one at a time until one stops with an error or
-// the budget has passed.
+// run reads the instance's template once, then sends plan's invitees with
+// it one at a time until one stops with an error or the budget has passed;
+// a template read error stops the run at the first invitee.
 func (s Sender) run(ctx context.Context, in memberinvite.Inviter, plan sendPlan) sendRun {
+	var run sendRun
+	if len(plan.invitees) == 0 {
+		return run
+	}
+	template, err := in.Template(ctx)
+	if err != nil {
+		run.stoppedAt, run.err = plan.invitees[0].Email, err
+		return run
+	}
 	budget := s.Budget
 	if budget == 0 {
 		budget = DefaultSendBudget
 	}
 	deadline := in.Now().Add(budget)
-	var run sendRun
 	for _, invitee := range plan.invitees {
 		if !in.Now().Before(deadline) {
 			run.overBudget = true
 			return run
 		}
-		outcomes, err := in.Send(ctx, []appuser.Invitee{invitee}, plan.resend)
+		outcomes, err := in.SendWith(ctx, template, []appuser.Invitee{invitee}, plan.resend)
 		run.outcomes = append(run.outcomes, outcomes...)
 		if err != nil {
 			run.stoppedAt, run.err = invitee.Email, err

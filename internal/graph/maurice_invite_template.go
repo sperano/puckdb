@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -23,7 +24,7 @@ func (r *Resolver) mauriceInviteTemplate(ctx context.Context, instance string) (
 	if err != nil {
 		return nil, clientMemberError("mauriceInviteTemplate", err)
 	}
-	return toInviteTemplate(instance, stored), nil
+	return toInviteTemplate(strings.TrimSpace(instance), stored), nil
 }
 
 func (r *Resolver) setMauriceInviteTemplate(ctx context.Context, instance, subject, body string) (*model.MauriceInviteTemplate, error) {
@@ -34,8 +35,8 @@ func (r *Resolver) setMauriceInviteTemplate(ctx context.Context, instance, subje
 	if err != nil {
 		return nil, clientMemberError("setMauriceInviteTemplate", err)
 	}
-	log.Info().Str("instance", instance).Msg("set maurice invitation template")
-	return toInviteTemplate(instance, stored), nil
+	log.Info().Str("instance", strings.TrimSpace(instance)).Msg("set maurice invitation template")
+	return toInviteTemplate(strings.TrimSpace(instance), stored), nil
 }
 
 func (r *Resolver) resetMauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error) {
@@ -46,8 +47,8 @@ func (r *Resolver) resetMauriceInviteTemplate(ctx context.Context, instance stri
 	if err != nil {
 		return nil, clientMemberError("resetMauriceInviteTemplate", err)
 	}
-	log.Info().Str("instance", instance).Msg("reset maurice invitation template")
-	return toInviteTemplate(instance, stored), nil
+	log.Info().Str("instance", strings.TrimSpace(instance)).Msg("reset maurice invitation template")
+	return toInviteTemplate(strings.TrimSpace(instance), stored), nil
 }
 
 func (r *Resolver) previewMauriceInvite(ctx context.Context, instance string, email, subject, body *string) (*model.MauriceInvitePreview, error) {

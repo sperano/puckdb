@@ -127,9 +127,35 @@ func TestPreviewInvite_Refusals(t *testing.T) {
 	_, err = service.PreviewInvite(ctx, testInstance, nil, new("two\nlines"), nil)
 	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
 
+	_, err = service.PreviewInvite(ctx, testInstance, nil, new(""), nil)
+	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
+	assert.EqualError(t, err, "invalid invitation template: the subject is empty", "an empty draft part is refused, not taken as left out")
+
+	_, err = service.PreviewInvite(ctx, testInstance, nil, nil, new(""))
+	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
+	assert.EqualError(t, err, "invalid invitation template: the body is empty")
+
 	_, err = service.PreviewInvite(ctx, otherInstance, nil, nil, nil)
 	require.ErrorIs(t, err, ErrInviteURLNotConfigured)
 	assert.EqualError(t, err, "no invite url for the instance: maurice-other (--invite-urls)")
+}
+
+// A stored row Validate refuses fails a preview that takes a part from it,
+// never one whose draft gives both parts.
+func TestPreviewInvite_OverAnInvalidStoredTemplate(t *testing.T) {
+	service := newTemplateService(t)
+	ctx := context.Background()
+	_, err := service.Sender.Pool.Exec(ctx,
+		`INSERT INTO app_member_invite_templates (instance, subject, body, updated_at) VALUES ($1, 's', 'no link', now())`, testInstance)
+	require.NoError(t, err)
+
+	_, err = service.PreviewInvite(ctx, testInstance, nil, new("draft"), nil)
+	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
+	assert.EqualError(t, err, "stored invitation template of maurice-test: invalid invitation template: the body must contain {{url}}")
+
+	preview, err := service.PreviewInvite(ctx, testInstance, nil, new("draft"), new("{{url}}"))
+	require.NoError(t, err)
+	assert.Equal(t, Preview{To: "jean@example.com", Subject: "draft", Body: testURL, Sample: true}, preview)
 }
 
 // emailRecorder keeps every email it is given.
@@ -160,4 +186,31 @@ func TestSendInvites_UsesTheStoredTemplate(t *testing.T) {
 	require.Len(t, recorder.sent, 1)
 	assert.Equal(t, "Pour Zoé", recorder.sent[0].Subject)
 	assert.Equal(t, "Hi Zoé, "+testURL+" (zoe@example.com)", recorder.sent[0].Body)
+}
+
+// The template is read once per call: one changed while the call sends
+// reaches only the next call.
+func TestSendInvites_ReadsTheTemplateOncePerCall(t *testing.T) {
+	sender, _ := newThreeInvitees(t)
+	service := NewService(sender.Pool, readyConfig(), nil)
+	ctx := context.Background()
+	_, err := service.SetInviteTemplate(ctx, testInstance, storedTemplate, t0)
+	require.NoError(t, err)
+	changed := memberinvite.Template{Subject: "Changed", Body: "{{url}}"}
+	var subjects []string
+	service.Sender.Mail = func(ctx context.Context, e notify.Email) error {
+		subjects = append(subjects, e.Subject)
+		if len(subjects) == 1 {
+			_, err := service.SetInviteTemplate(ctx, testInstance, changed, t0)
+			return err
+		}
+		return nil
+	}
+	_, err = service.SendInvites(ctx, testInstance, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Pour ", "Pour ", "Pour "}, subjects)
+
+	_, err = service.SendInvites(ctx, testInstance, []string{"a@example.com"}, true)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Pour ", "Pour ", "Pour ", "Changed"}, subjects)
 }

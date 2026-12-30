@@ -51,6 +51,21 @@ func TestMauriceInviteTemplateQuery(t *testing.T) {
 	assert.Equal(t, []string{"InviteTemplate m"}, admin.calls)
 }
 
+func TestMauriceInviteTemplate_RepliesWithTheTrimmedInstance(t *testing.T) {
+	t.Parallel()
+	admin := &fakeMembersAdmin{stored: memberinvite.StoredTemplate{Template: memberinvite.DefaultTemplate(), IsDefault: true}}
+	server := newMembersServer(t, enabledMembersAdmin, admin)
+	resp := postGraphQL(t, server, adminHeaders(), `{ mauriceInviteTemplate(instance: " m ") { instance } }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"mauriceInviteTemplate": {"instance": "m"}}`, string(resp.Data))
+	resp = postGraphQL(t, server, adminHeaders(), `mutation { setMauriceInviteTemplate(instance: " m ", subject: "S", body: "{{url}}") { instance } }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"setMauriceInviteTemplate": {"instance": "m"}}`, string(resp.Data))
+	resp = postGraphQL(t, server, adminHeaders(), `mutation { resetMauriceInviteTemplate(instance: " m ") { instance } }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"resetMauriceInviteTemplate": {"instance": "m"}}`, string(resp.Data))
+}
+
 func TestSetMauriceInviteTemplate(t *testing.T) {
 	t.Parallel()
 	admin := &fakeMembersAdmin{stored: memberinvite.StoredTemplate{
@@ -61,7 +76,9 @@ func TestSetMauriceInviteTemplate(t *testing.T) {
 	require.Empty(t, resp.Errors)
 	assert.JSONEq(t, `{"setMauriceInviteTemplate": {"subject": "S", "isDefault": false, "updatedAt": "2026-12-20T18:00:00Z"}}`, string(resp.Data))
 	assert.Equal(t, memberinvite.Template{Subject: "S", Body: "B {{url}}"}, admin.template)
+	after := time.Now()
 	assert.False(t, admin.setAt.Before(before), "stamped with the request's time")
+	assert.False(t, admin.setAt.After(after), "stamped with the request's time")
 	assert.Equal(t, []string{"SetInviteTemplate m"}, admin.calls)
 }
 
