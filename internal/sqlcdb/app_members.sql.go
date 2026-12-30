@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getAppMemberActive = `-- name: GetAppMemberActive :one
+SELECT active FROM app_members
+WHERE instance = $1 AND email = lower($2::text)
+`
+
+type GetAppMemberActiveParams struct {
+	Instance string `json:"instance"`
+	Email    string `json:"email"`
+}
+
+// Whether the instance's member with the login email (compared
+// case-insensitively; stored lower-cased) is active; no row when the email
+// is no member. One primary key lookup, run on every request of a
+// Cloudflare instance (appuser.RequireActiveMember).
+func (q *Queries) GetAppMemberActive(ctx context.Context, arg GetAppMemberActiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, getAppMemberActive, arg.Instance, arg.Email)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
 const listAppMembers = `-- name: ListAppMembers :many
 SELECT email, name, yahoo_email, invite, active FROM app_members
 WHERE instance = $1

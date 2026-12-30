@@ -16,3 +16,11 @@ WHERE (app_members.name, app_members.yahoo_email, app_members.invite, app_member
     IS DISTINCT FROM (excluded.name, excluded.yahoo_email, excluded.invite,
         coalesce(sqlc.narg(active)::boolean, app_members.active))
 RETURNING (xmax = 0)::boolean AS inserted;
+
+-- name: GetAppMemberActive :one
+-- Whether the instance's member with the login email (compared
+-- case-insensitively; stored lower-cased) is active; no row when the email
+-- is no member. One primary key lookup, run on every request of a
+-- Cloudflare instance (appuser.RequireActiveMember).
+SELECT active FROM app_members
+WHERE instance = @instance AND email = lower(@email::text);
