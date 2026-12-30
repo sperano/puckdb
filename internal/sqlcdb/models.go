@@ -772,6 +772,13 @@ type AppMemberInvite struct {
 	SendCount   int32              `json:"send_count"`
 }
 
+type AppMemberInviteTemplate struct {
+	Instance  string             `json:"instance"`
+	Subject   string             `json:"subject"`
+	Body      string             `json:"body"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type AppSession struct {
 	ID             pgtype.UUID        `json:"id"`
 	UserID         pgtype.UUID        `json:"user_id"`

@@ -1,0 +1,56 @@
+# Maurice invitation template — an instance's editable invitation subject
+# and body (app_member_invite_templates, internal/memberinvite), for
+# maurice-web's /admin. Every field carries @admin and @mauriceMembersAdmin,
+# gated like the members admin (maurice_members.graphqls). Topic page: wiki
+# puckdb/yahoo-account-links.md > "Members file" (invitation template).
+#
+# The text is plain (the mail is text/plain) with {{placeholder}}
+# substitutions only: {{name}}, {{greeting_fr}}, {{greeting_en}}, {{email}},
+# {{url}}. A template is refused with extensions.code INVALID_TEMPLATE,
+# the message naming the problem: an unknown placeholder, an unpaired {{ or
+# }}, a body without {{url}}, an empty part, a subject that is not one line,
+# a subject over 200 or a body over 10000 characters.
+
+"""One placeholder a template may use."""
+type MauriceInvitePlaceholder {
+	"""As written in a template, braces included (e.g. {{url}})."""
+	token: String!
+	description: String!
+}
+
+"""An instance's invitation template."""
+type MauriceInviteTemplate {
+	instance: String!
+	subject: String!
+	body: String!
+	"""Whether no template is stored and the built-in text applies."""
+	isDefault: Boolean!
+	"""When the stored template was set; null for the default."""
+	updatedAt: Time
+	"""Every placeholder a template may use."""
+	placeholders: [MauriceInvitePlaceholder!]!
+}
+
+"""An invitation rendered without being sent."""
+type MauriceInvitePreview {
+	"""The recipient: the member's login email, lower-cased, or the sample's."""
+	to: String!
+	subject: String!
+	body: String!
+	"""Whether it was rendered for the sample member (no email given)."""
+	sample: Boolean!
+}
+
+extend type Query {
+	"""Admin: instance's invitation template, the built-in one (isDefault) when none is stored."""
+	mauriceInviteTemplate(instance: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: renders an invitation of instance without sending or storing anything: subject and body where given (a draft, validated as setMauriceInviteTemplate validates it: INVALID_TEMPLATE), else the instance's template; for the member with email (any member, case-insensitive; MEMBER_NOT_FOUND otherwise), or a sample member when email is omitted. The link is the instance's --invite-urls entry (INVITE_URL_NOT_CONFIGURED without one)."""
+	previewMauriceInvite(instance: String!, email: String, subject: String, body: String): MauriceInvitePreview! @admin @mauriceMembersAdmin
+}
+
+extend type Mutation {
+	"""Admin: stores instance's invitation template, replacing the one stored; sendMauriceInvites and `puckdb user send-invites` render it. INVALID_TEMPLATE when refused."""
+	setMauriceInviteTemplate(instance: String!, subject: String!, body: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: deletes instance's stored template, so the built-in text applies again; returns it."""
+	resetMauriceInviteTemplate(instance: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+}

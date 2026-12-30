@@ -27,7 +27,8 @@ type seeder struct {
 
 func openStore(t *testing.T) (*PGStore, seeder) {
 	t.Helper()
-	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_users", "app_member_access_grants", "app_member_access_applies")
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_users", "app_member_access_grants", "app_member_access_applies",
+		"app_member_invite_templates")
 	return NewPGStore(pool), seeder{t: t, pool: pool}
 }
 

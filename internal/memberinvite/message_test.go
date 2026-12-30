@@ -9,13 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMessage(t *testing.T) {
+// The default template renders the text the invitation had before
+// templates were editable.
+func TestMessage_DefaultTemplate(t *testing.T) {
 	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
-	email := Message(appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, "https://maurice.example.com", "maurice@example.com", at)
+	email := Message(DefaultTemplate(), appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, "https://maurice.example.com", "maurice@example.com", at)
 
 	assert.Equal(t, "maurice@example.com", email.From)
 	assert.Equal(t, []string{"zoe@example.com"}, email.To)
-	assert.Equal(t, Subject, email.Subject)
+	assert.Equal(t, "Invitation à Maurice / Invitation to Maurice", email.Subject)
 	assert.Equal(t, at, email.Date)
 	assert.Equal(t, `Bonjour Zoé,
 
@@ -38,9 +40,16 @@ Sign in with this email address (zoe@example.com).
 }
 
 func TestMessage_WithoutName(t *testing.T) {
-	email := Message(appuser.Invitee{Email: "x@example.com"}, "https://m.example.com", "m@example.com", time.Time{})
+	email := Message(DefaultTemplate(), appuser.Invitee{Email: "x@example.com"}, "https://m.example.com", "m@example.com", time.Time{})
 	assert.Contains(t, email.Body, "Bonjour,\n")
 	assert.Contains(t, email.Body, "\nHi,\n")
+}
+
+func TestMessage_RendersTheGivenTemplate(t *testing.T) {
+	template := Template{Subject: "Salut {{name}}", Body: "{{greeting_en}} go to {{url}} as {{email}}."}
+	email := Message(template, appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, "https://m.example.com", "m@example.com", time.Time{})
+	assert.Equal(t, "Salut Zoé", email.Subject)
+	assert.Equal(t, "Hi Zoé, go to https://m.example.com as zoe@example.com.", email.Body)
 }
 
 func TestValidateURL(t *testing.T) {

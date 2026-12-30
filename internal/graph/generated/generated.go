@@ -793,6 +793,18 @@ type ComplexityRoot struct {
 		StoppedAt func(childComplexity int) int
 	}
 
+	MauriceInvitePlaceholder struct {
+		Description func(childComplexity int) int
+		Token       func(childComplexity int) int
+	}
+
+	MauriceInvitePreview struct {
+		Body    func(childComplexity int) int
+		Sample  func(childComplexity int) int
+		Subject func(childComplexity int) int
+		To      func(childComplexity int) int
+	}
+
 	MauriceInviteResult struct {
 		Email      func(childComplexity int) int
 		Error      func(childComplexity int) int
@@ -800,6 +812,15 @@ type ComplexityRoot struct {
 		SentAt     func(childComplexity int) int
 		SkipReason func(childComplexity int) int
 		Status     func(childComplexity int) int
+	}
+
+	MauriceInviteTemplate struct {
+		Body         func(childComplexity int) int
+		Instance     func(childComplexity int) int
+		IsDefault    func(childComplexity int) int
+		Placeholders func(childComplexity int) int
+		Subject      func(childComplexity int) int
+		UpdatedAt    func(childComplexity int) int
 	}
 
 	MauriceMe struct {
@@ -1192,11 +1213,13 @@ type ComplexityRoot struct {
 		RefreshNews                  func(childComplexity int, input *model.RefreshNewsInput) int
 		ResetDraftOverride           func(childComplexity int, id string, reason string) int
 		ResetInstanceTeamOffers      func(childComplexity int, instance string) int
+		ResetMauriceInviteTemplate   func(childComplexity int, instance string) int
 		ResetTeamOffer               func(childComplexity int, instance string, username string) int
 		ResolveMauriceDraftConflict  func(childComplexity int, input model.MauriceDraftResolveInput) int
 		ResumeSimExperimentBatch     func(childComplexity int, id int) int
 		SendMauriceInvites           func(childComplexity int, instance string, emails []string, resend *bool) int
 		SetMauriceDraftShortlist     func(childComplexity int, input model.MauriceDraftShortlistInput) int
+		SetMauriceInviteTemplate     func(childComplexity int, instance string, subject string, body string) int
 		SetMauriceMemberActive       func(childComplexity int, instance string, email string, active bool) int
 		StartMauriceDraftWatch       func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		StopMauriceDraftWatch        func(childComplexity int, input model.MauriceDraftSessionRefInput) int
@@ -1324,6 +1347,7 @@ type ComplexityRoot struct {
 		MauriceConversations           func(childComplexity int, limit *int) int
 		MauriceDraftBoard              func(childComplexity int, input model.MauriceDraftBoardInput) int
 		MauriceDraftEvents             func(childComplexity int, league string, season *int, afterStateVersion int64, limit *int) int
+		MauriceInviteTemplate          func(childComplexity int, instance string) int
 		MauriceMe                      func(childComplexity int) int
 		MauriceMembers                 func(childComplexity int, instance string) int
 		MauriceModel                   func(childComplexity int) int
@@ -1346,6 +1370,7 @@ type ComplexityRoot struct {
 		Player                         func(childComplexity int, id int64) int
 		PlayerSeasonTotals             func(childComplexity int, playerID int64) int
 		Players                        func(childComplexity int, filter *model.PlayerFilter) int
+		PreviewMauriceInvite           func(childComplexity int, instance string, email *string, subject *string, body *string) int
 		ProcessPlayersProgress         func(childComplexity int) int
 		ProcessPlayersResult           func(childComplexity int) int
 		ProcessPlayersResultData       func(childComplexity int) int
@@ -1921,6 +1946,8 @@ type MutationResolver interface {
 	UndoMauriceDraftPick(ctx context.Context, input model.MauriceDraftSlotInput) (*model.MauriceDraftSyncStatus, error)
 	ResolveMauriceDraftConflict(ctx context.Context, input model.MauriceDraftResolveInput) (*model.MauriceDraftSyncStatus, error)
 	SetMauriceDraftShortlist(ctx context.Context, input model.MauriceDraftShortlistInput) (*model.MauriceDraftSyncStatus, error)
+	SetMauriceInviteTemplate(ctx context.Context, instance string, subject string, body string) (*model.MauriceInviteTemplate, error)
+	ResetMauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error)
 	CreateMauriceMember(ctx context.Context, input model.CreateMauriceMemberInput) (*model.MauriceMember, error)
 	UpdateMauriceMember(ctx context.Context, instance string, email string, input model.UpdateMauriceMemberInput) (*model.MauriceMember, error)
 	DeleteMauriceMember(ctx context.Context, instance string, email string) (bool, error)
@@ -1998,6 +2025,8 @@ type QueryResolver interface {
 	MauriceDraftBoard(ctx context.Context, input model.MauriceDraftBoardInput) (*model.MauriceDraftBoard, error)
 	MauriceDraftEvents(ctx context.Context, league string, season *int, afterStateVersion int64, limit *int) ([]*model.MauriceDraftSessionEvent, error)
 	GameStory(ctx context.Context, gameID int64) (*winprob.Story, error)
+	MauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error)
+	PreviewMauriceInvite(ctx context.Context, instance string, email *string, subject *string, body *string) (*model.MauriceInvitePreview, error)
 	MauriceMe(ctx context.Context) (*model.MauriceMe, error)
 	MauriceMembers(ctx context.Context, instance string) (*model.MauriceMembers, error)
 	MauriceAccessList(ctx context.Context, instance string) ([]string, error)
@@ -5467,6 +5496,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MauriceDraftWatchStatus.StoppedAt(childComplexity), true
 
+	case "MauriceInvitePlaceholder.description":
+		if e.ComplexityRoot.MauriceInvitePlaceholder.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInvitePlaceholder.Description(childComplexity), true
+	case "MauriceInvitePlaceholder.token":
+		if e.ComplexityRoot.MauriceInvitePlaceholder.Token == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInvitePlaceholder.Token(childComplexity), true
+
+	case "MauriceInvitePreview.body":
+		if e.ComplexityRoot.MauriceInvitePreview.Body == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInvitePreview.Body(childComplexity), true
+	case "MauriceInvitePreview.sample":
+		if e.ComplexityRoot.MauriceInvitePreview.Sample == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInvitePreview.Sample(childComplexity), true
+	case "MauriceInvitePreview.subject":
+		if e.ComplexityRoot.MauriceInvitePreview.Subject == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInvitePreview.Subject(childComplexity), true
+	case "MauriceInvitePreview.to":
+		if e.ComplexityRoot.MauriceInvitePreview.To == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInvitePreview.To(childComplexity), true
+
 	case "MauriceInviteResult.email":
 		if e.ComplexityRoot.MauriceInviteResult.Email == nil {
 			break
@@ -5503,6 +5570,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MauriceInviteResult.Status(childComplexity), true
+
+	case "MauriceInviteTemplate.body":
+		if e.ComplexityRoot.MauriceInviteTemplate.Body == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.Body(childComplexity), true
+	case "MauriceInviteTemplate.instance":
+		if e.ComplexityRoot.MauriceInviteTemplate.Instance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.Instance(childComplexity), true
+	case "MauriceInviteTemplate.isDefault":
+		if e.ComplexityRoot.MauriceInviteTemplate.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.IsDefault(childComplexity), true
+	case "MauriceInviteTemplate.placeholders":
+		if e.ComplexityRoot.MauriceInviteTemplate.Placeholders == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.Placeholders(childComplexity), true
+	case "MauriceInviteTemplate.subject":
+		if e.ComplexityRoot.MauriceInviteTemplate.Subject == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.Subject(childComplexity), true
+	case "MauriceInviteTemplate.updatedAt":
+		if e.ComplexityRoot.MauriceInviteTemplate.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.UpdatedAt(childComplexity), true
 
 	case "MauriceMe.firstName":
 		if e.ComplexityRoot.MauriceMe.FirstName == nil {
@@ -7298,6 +7402,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ResetInstanceTeamOffers(childComplexity, args["instance"].(string)), true
+	case "Mutation.resetMauriceInviteTemplate":
+		if e.ComplexityRoot.Mutation.ResetMauriceInviteTemplate == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_resetMauriceInviteTemplate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ResetMauriceInviteTemplate(childComplexity, args["instance"].(string)), true
 	case "Mutation.resetTeamOffer":
 		if e.ComplexityRoot.Mutation.ResetTeamOffer == nil {
 			break
@@ -7353,6 +7468,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetMauriceDraftShortlist(childComplexity, args["input"].(model.MauriceDraftShortlistInput)), true
+	case "Mutation.setMauriceInviteTemplate":
+		if e.ComplexityRoot.Mutation.SetMauriceInviteTemplate == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setMauriceInviteTemplate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetMauriceInviteTemplate(childComplexity, args["instance"].(string), args["subject"].(string), args["body"].(string)), true
 	case "Mutation.setMauriceMemberActive":
 		if e.ComplexityRoot.Mutation.SetMauriceMemberActive == nil {
 			break
@@ -8112,6 +8238,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MauriceDraftEvents(childComplexity, args["league"].(string), args["season"].(*int), args["afterStateVersion"].(int64), args["limit"].(*int)), true
+	case "Query.mauriceInviteTemplate":
+		if e.ComplexityRoot.Query.MauriceInviteTemplate == nil {
+			break
+		}
+
+		args, err := ec.field_Query_mauriceInviteTemplate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MauriceInviteTemplate(childComplexity, args["instance"].(string)), true
 	case "Query.mauriceMe":
 		if e.ComplexityRoot.Query.MauriceMe == nil {
 			break
@@ -8339,6 +8476,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Players(childComplexity, args["filter"].(*model.PlayerFilter)), true
+	case "Query.previewMauriceInvite":
+		if e.ComplexityRoot.Query.PreviewMauriceInvite == nil {
+			break
+		}
+
+		args, err := ec.field_Query_previewMauriceInvite_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PreviewMauriceInvite(childComplexity, args["instance"].(string), args["email"].(*string), args["subject"].(*string), args["body"].(*string)), true
 	case "Query.processPlayersProgress":
 		if e.ComplexityRoot.Query.ProcessPlayersProgress == nil {
 			break
@@ -12133,6 +12281,63 @@ type GameStoryXGCoverage {
   truncated: Boolean!
 }
 `, BuiltIn: false},
+	{Name: "../maurice_invite_template.graphqls", Input: `# Maurice invitation template — an instance's editable invitation subject
+# and body (app_member_invite_templates, internal/memberinvite), for
+# maurice-web's /admin. Every field carries @admin and @mauriceMembersAdmin,
+# gated like the members admin (maurice_members.graphqls). Topic page: wiki
+# puckdb/yahoo-account-links.md > "Members file" (invitation template).
+#
+# The text is plain (the mail is text/plain) with {{placeholder}}
+# substitutions only: {{name}}, {{greeting_fr}}, {{greeting_en}}, {{email}},
+# {{url}}. A template is refused with extensions.code INVALID_TEMPLATE,
+# the message naming the problem: an unknown placeholder, an unpaired {{ or
+# }}, a body without {{url}}, an empty part, a subject that is not one line,
+# a subject over 200 or a body over 10000 characters.
+
+"""One placeholder a template may use."""
+type MauriceInvitePlaceholder {
+	"""As written in a template, braces included (e.g. {{url}})."""
+	token: String!
+	description: String!
+}
+
+"""An instance's invitation template."""
+type MauriceInviteTemplate {
+	instance: String!
+	subject: String!
+	body: String!
+	"""Whether no template is stored and the built-in text applies."""
+	isDefault: Boolean!
+	"""When the stored template was set; null for the default."""
+	updatedAt: Time
+	"""Every placeholder a template may use."""
+	placeholders: [MauriceInvitePlaceholder!]!
+}
+
+"""An invitation rendered without being sent."""
+type MauriceInvitePreview {
+	"""The recipient: the member's login email, lower-cased, or the sample's."""
+	to: String!
+	subject: String!
+	body: String!
+	"""Whether it was rendered for the sample member (no email given)."""
+	sample: Boolean!
+}
+
+extend type Query {
+	"""Admin: instance's invitation template, the built-in one (isDefault) when none is stored."""
+	mauriceInviteTemplate(instance: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: renders an invitation of instance without sending or storing anything: subject and body where given (a draft, validated as setMauriceInviteTemplate validates it: INVALID_TEMPLATE), else the instance's template; for the member with email (any member, case-insensitive; MEMBER_NOT_FOUND otherwise), or a sample member when email is omitted. The link is the instance's --invite-urls entry (INVITE_URL_NOT_CONFIGURED without one)."""
+	previewMauriceInvite(instance: String!, email: String, subject: String, body: String): MauriceInvitePreview! @admin @mauriceMembersAdmin
+}
+
+extend type Mutation {
+	"""Admin: stores instance's invitation template, replacing the one stored; sendMauriceInvites and ` + "`" + `puckdb user send-invites` + "`" + ` render it. INVALID_TEMPLATE when refused."""
+	setMauriceInviteTemplate(instance: String!, subject: String!, body: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: deletes instance's stored template, so the built-in text applies again; returns it."""
+	resetMauriceInviteTemplate(instance: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+}
+`, BuiltIn: false},
 	{Name: "../maurice_me.graphqls", Input: `# The caller as Maurice knows them, for the client's greeting. Needs the
 # instance's login identity, like every Maurice field.
 
@@ -15610,6 +15815,30 @@ func (ec *executionContext) childFields_MauriceDraftWatchStatus(ctx context.Cont
 	return nil, fmt.Errorf("no field named %q was found under type MauriceDraftWatchStatus", field.Name)
 }
 
+func (ec *executionContext) childFields_MauriceInvitePlaceholder(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "token":
+		return ec.fieldContext_MauriceInvitePlaceholder_token(ctx, field)
+	case "description":
+		return ec.fieldContext_MauriceInvitePlaceholder_description(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceInvitePlaceholder", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceInvitePreview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "to":
+		return ec.fieldContext_MauriceInvitePreview_to(ctx, field)
+	case "subject":
+		return ec.fieldContext_MauriceInvitePreview_subject(ctx, field)
+	case "body":
+		return ec.fieldContext_MauriceInvitePreview_body(ctx, field)
+	case "sample":
+		return ec.fieldContext_MauriceInvitePreview_sample(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceInvitePreview", field.Name)
+}
+
 func (ec *executionContext) childFields_MauriceInviteResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "email":
@@ -15626,6 +15855,24 @@ func (ec *executionContext) childFields_MauriceInviteResult(ctx context.Context,
 		return ec.fieldContext_MauriceInviteResult_sendCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MauriceInviteResult", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "instance":
+		return ec.fieldContext_MauriceInviteTemplate_instance(ctx, field)
+	case "subject":
+		return ec.fieldContext_MauriceInviteTemplate_subject(ctx, field)
+	case "body":
+		return ec.fieldContext_MauriceInviteTemplate_body(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_MauriceInviteTemplate_isDefault(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_MauriceInviteTemplate_updatedAt(ctx, field)
+	case "placeholders":
+		return ec.fieldContext_MauriceInviteTemplate_placeholders(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceInviteTemplate", field.Name)
 }
 
 func (ec *executionContext) childFields_MauriceMe(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -18012,6 +18259,20 @@ func (ec *executionContext) field_Mutation_resetInstanceTeamOffers_args(ctx cont
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_resetMauriceInviteTemplate_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_resetTeamOffer_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -18103,6 +18364,36 @@ func (ec *executionContext) field_Mutation_setMauriceDraftShortlist_args(ctx con
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setMauriceInviteTemplate_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "subject",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["subject"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "body",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["body"] = arg2
 	return args, nil
 }
 
@@ -18567,6 +18858,20 @@ func (ec *executionContext) field_Query_mauriceDraftEvents_args(ctx context.Cont
 		return nil, err
 	}
 	args["limit"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_mauriceInviteTemplate_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
 	return args, nil
 }
 
@@ -19065,6 +19370,44 @@ func (ec *executionContext) field_Query_players_args(ctx context.Context, rawArg
 		return nil, err
 	}
 	args["filter"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_previewMauriceInvite_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "email",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["email"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "subject",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["subject"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "body",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["body"] = arg3
 	return args, nil
 }
 
@@ -32933,6 +33276,144 @@ func (ec *executionContext) fieldContext_MauriceDraftWatchStatus_lastError(_ con
 	return graphql.NewScalarFieldContext("MauriceDraftWatchStatus", field, false, false, "String")
 }
 
+func (ec *executionContext) _MauriceInvitePlaceholder_token(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInvitePlaceholder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInvitePlaceholder_token(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Token, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInvitePlaceholder_token(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInvitePlaceholder", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInvitePlaceholder_description(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInvitePlaceholder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInvitePlaceholder_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInvitePlaceholder_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInvitePlaceholder", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInvitePreview_to(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInvitePreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInvitePreview_to(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.To, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInvitePreview_to(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInvitePreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInvitePreview_subject(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInvitePreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInvitePreview_subject(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Subject, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInvitePreview_subject(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInvitePreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInvitePreview_body(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInvitePreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInvitePreview_body(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Body, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInvitePreview_body(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInvitePreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInvitePreview_sample(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInvitePreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInvitePreview_sample(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sample, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInvitePreview_sample(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInvitePreview", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _MauriceInviteResult_email(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteResult) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33069,6 +33550,153 @@ func (ec *executionContext) _MauriceInviteResult_sendCount(ctx context.Context, 
 }
 func (ec *executionContext) fieldContext_MauriceInviteResult_sendCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MauriceInviteResult", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MauriceInviteTemplate_instance(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_instance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Instance, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_instance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInviteTemplate_subject(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_subject(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Subject, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_subject(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInviteTemplate_body(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_body(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Body, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_body(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceInviteTemplate_isDefault(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_isDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MauriceInviteTemplate_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MauriceInviteTemplate_placeholders(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_placeholders(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Placeholders, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceInvitePlaceholder) graphql.Marshaler {
+			return ec.marshalNMauriceInvitePlaceholder2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePlaceholderᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_placeholders(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceInviteTemplate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceInvitePlaceholder(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _MauriceMe_firstName(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMe) (ret graphql.Marshaler) {
@@ -40086,6 +40714,134 @@ func (ec *executionContext) fieldContext_Mutation_setMauriceDraftShortlist(ctx c
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setMauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setMauriceInviteTemplate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetMauriceInviteTemplate(ctx, fc.Args["instance"].(string), fc.Args["subject"].(string), fc.Args["body"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceInviteTemplate
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceInviteTemplate
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceInviteTemplate) graphql.Marshaler {
+			return ec.marshalNMauriceInviteTemplate2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteTemplate(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setMauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceInviteTemplate(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setMauriceInviteTemplate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_resetMauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_resetMauriceInviteTemplate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ResetMauriceInviteTemplate(ctx, fc.Args["instance"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceInviteTemplate
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceInviteTemplate
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceInviteTemplate) graphql.Marshaler {
+			return ec.marshalNMauriceInviteTemplate2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteTemplate(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_resetMauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceInviteTemplate(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_resetMauriceInviteTemplate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createMauriceMember(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -44461,6 +45217,134 @@ func (ec *executionContext) fieldContext_Query_gameStory(ctx context.Context, fi
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_gameStory_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_mauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_mauriceInviteTemplate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MauriceInviteTemplate(ctx, fc.Args["instance"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceInviteTemplate
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceInviteTemplate
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceInviteTemplate) graphql.Marshaler {
+			return ec.marshalNMauriceInviteTemplate2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteTemplate(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_mauriceInviteTemplate(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceInviteTemplate(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_mauriceInviteTemplate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_previewMauriceInvite(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_previewMauriceInvite(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PreviewMauriceInvite(ctx, fc.Args["instance"].(string), fc.Args["email"].(*string), fc.Args["subject"].(*string), fc.Args["body"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceInvitePreview
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceMembersAdmin == nil {
+					var zeroVal *model.MauriceInvitePreview
+					return zeroVal, errors.New("directive mauriceMembersAdmin is not implemented")
+				}
+				return ec.Directives.MauriceMembersAdmin(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceInvitePreview) graphql.Marshaler {
+			return ec.marshalNMauriceInvitePreview2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePreview(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_previewMauriceInvite(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceInvitePreview(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_previewMauriceInvite_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -62531,6 +63415,92 @@ func (ec *executionContext) _MauriceDraftWatchStatus(ctx context.Context, sel as
 	return out
 }
 
+var mauriceInvitePlaceholderImplementors = []string{"MauriceInvitePlaceholder"}
+
+func (ec *executionContext) _MauriceInvitePlaceholder(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceInvitePlaceholder) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceInvitePlaceholderImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceInvitePlaceholder")
+		case "token":
+			out.Values[i] = ec._MauriceInvitePlaceholder_token(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._MauriceInvitePlaceholder_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceInvitePreviewImplementors = []string{"MauriceInvitePreview"}
+
+func (ec *executionContext) _MauriceInvitePreview(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceInvitePreview) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceInvitePreviewImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceInvitePreview")
+		case "to":
+			out.Values[i] = ec._MauriceInvitePreview_to(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "subject":
+			out.Values[i] = ec._MauriceInvitePreview_subject(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "body":
+			out.Values[i] = ec._MauriceInvitePreview_body(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sample":
+			out.Values[i] = ec._MauriceInvitePreview_sample(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mauriceInviteResultImplementors = []string{"MauriceInviteResult"}
 
 func (ec *executionContext) _MauriceInviteResult(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceInviteResult) graphql.Marshaler {
@@ -62569,6 +63539,64 @@ func (ec *executionContext) _MauriceInviteResult(ctx context.Context, sel ast.Se
 			}
 		case "sendCount":
 			out.Values[i] = ec._MauriceInviteResult_sendCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceInviteTemplateImplementors = []string{"MauriceInviteTemplate"}
+
+func (ec *executionContext) _MauriceInviteTemplate(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceInviteTemplate) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceInviteTemplateImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceInviteTemplate")
+		case "instance":
+			out.Values[i] = ec._MauriceInviteTemplate_instance(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "subject":
+			out.Values[i] = ec._MauriceInviteTemplate_subject(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "body":
+			out.Values[i] = ec._MauriceInviteTemplate_body(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isDefault":
+			out.Values[i] = ec._MauriceInviteTemplate_isDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._MauriceInviteTemplate_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "placeholders":
+			out.Values[i] = ec._MauriceInviteTemplate_placeholders(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -65136,6 +66164,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setMauriceInviteTemplate":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setMauriceInviteTemplate(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resetMauriceInviteTemplate":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_resetMauriceInviteTemplate(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createMauriceMember":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createMauriceMember(ctx, field)
@@ -66099,6 +67141,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_gameStory(ctx, field)
+				})
+		case "mauriceInviteTemplate":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_mauriceInviteTemplate(ctx, field)
+				})
+		case "previewMauriceInvite":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_previewMauriceInvite(ctx, field)
 				})
 		case "mauriceMe":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -71144,6 +72198,38 @@ func (ec *executionContext) marshalNMauriceDraftWatchStatus2ᚖgithubᚗcomᚋsp
 	return ec._MauriceDraftWatchStatus(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMauriceInvitePlaceholder2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePlaceholderᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceInvitePlaceholder) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceInvitePlaceholder2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePlaceholder(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceInvitePlaceholder2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePlaceholder(ctx context.Context, sel ast.SelectionSet, v *model.MauriceInvitePlaceholder) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceInvitePlaceholder!")
+		return graphql.Null
+	}
+	return ec._MauriceInvitePlaceholder(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceInvitePreview2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePreview(ctx context.Context, sel ast.SelectionSet, v *model.MauriceInvitePreview) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceInvitePreview!")
+		return graphql.Null
+	}
+	return ec._MauriceInvitePreview(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNMauriceInviteResult2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteResultᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceInviteResult) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -71176,6 +72262,14 @@ func (ec *executionContext) unmarshalNMauriceInviteStatus2githubᚗcomᚋsperano
 
 func (ec *executionContext) marshalNMauriceInviteStatus2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteStatus(ctx context.Context, sel ast.SelectionSet, v model.MauriceInviteStatus) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNMauriceInviteTemplate2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteTemplate(ctx context.Context, sel ast.SelectionSet, v *model.MauriceInviteTemplate) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceInviteTemplate!")
+		return graphql.Null
+	}
+	return ec._MauriceInviteTemplate(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMauriceMe2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMe(ctx context.Context, sel ast.SelectionSet, v *model.MauriceMe) graphql.Marshaler {

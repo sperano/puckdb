@@ -68,6 +68,14 @@ type fakeMembersAdmin struct {
 	// wasActive answers SetActive, active is the value it was given.
 	wasActive bool
 	active    bool
+	// stored answers the template calls, preview PreviewInvite; template
+	// and setAt are what SetInviteTemplate was given, previewArgs the
+	// email, subject and body PreviewInvite was given.
+	stored      memberinvite.StoredTemplate
+	preview     memberadmin.Preview
+	template    memberinvite.Template
+	setAt       time.Time
+	previewArgs [3]*string
 }
 
 func (f *fakeMembersAdmin) record(call string) error {
@@ -117,11 +125,15 @@ func (f *fakeMembersAdmin) SetActive(_ context.Context, instance, email string, 
 
 // membersFieldOps is one operation per members admin field.
 var membersFieldOps = map[string]string{
-	"mauriceMembers":      `{ mauriceMembers(instance: "m") { instance } }`,
-	"createMauriceMember": `mutation { createMauriceMember(input: {instance: "m", email: "a@example.com"}) { email } }`,
-	"updateMauriceMember": `mutation { updateMauriceMember(instance: "m", email: "a@example.com", input: {invite: true}) { email } }`,
-	"deleteMauriceMember": `mutation { deleteMauriceMember(instance: "m", email: "a@example.com") }`,
-	"sendMauriceInvites":  `mutation { sendMauriceInvites(instance: "m") { email } }`,
+	"mauriceMembers":             `{ mauriceMembers(instance: "m") { instance } }`,
+	"createMauriceMember":        `mutation { createMauriceMember(input: {instance: "m", email: "a@example.com"}) { email } }`,
+	"updateMauriceMember":        `mutation { updateMauriceMember(instance: "m", email: "a@example.com", input: {invite: true}) { email } }`,
+	"deleteMauriceMember":        `mutation { deleteMauriceMember(instance: "m", email: "a@example.com") }`,
+	"sendMauriceInvites":         `mutation { sendMauriceInvites(instance: "m") { email } }`,
+	"mauriceInviteTemplate":      `{ mauriceInviteTemplate(instance: "m") { subject } }`,
+	"previewMauriceInvite":       `{ previewMauriceInvite(instance: "m") { subject } }`,
+	"setMauriceInviteTemplate":   `mutation { setMauriceInviteTemplate(instance: "m", subject: "s", body: "{{url}}") { subject } }`,
+	"resetMauriceInviteTemplate": `mutation { resetMauriceInviteTemplate(instance: "m") { subject } }`,
 }
 
 func TestMauriceMembersAdminDirective(t *testing.T) {
@@ -238,6 +250,7 @@ func TestMembersAdminErrorCodes(t *testing.T) {
 		memberadmin.ErrMemberNotFound:         ErrorCodeMemberNotFound,
 		memberadmin.ErrSMTPNotConfigured:      ErrorCodeSMTPNotConfigured,
 		memberadmin.ErrInviteURLNotConfigured: ErrorCodeInviteURLNotConfigured,
+		memberinvite.ErrInvalidTemplate:       ErrorCodeInvalidTemplate,
 	}
 	for sentinel, code := range errs {
 		for field, op := range membersFieldOps {

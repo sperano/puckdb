@@ -12,6 +12,7 @@ import (
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/graph/model"
 	"github.com/sperano/puckdb/internal/memberadmin"
+	"github.com/sperano/puckdb/internal/memberinvite"
 )
 
 // Error codes (extensions.code) of the @mauriceMembersAdmin fields.
@@ -36,6 +37,7 @@ var memberErrorCodes = []struct {
 	{memberadmin.ErrMemberNotFound, ErrorCodeMemberNotFound},
 	{memberadmin.ErrSMTPNotConfigured, ErrorCodeSMTPNotConfigured},
 	{memberadmin.ErrInviteURLNotConfigured, ErrorCodeInviteURLNotConfigured},
+	{memberinvite.ErrInvalidTemplate, ErrorCodeInvalidTemplate},
 }
 
 // MauriceMembersAdmin serves the @mauriceMembersAdmin fields
@@ -49,6 +51,10 @@ type MauriceMembersAdmin interface {
 	AccessList(ctx context.Context, instance string) ([]string, error)
 	RecordAccess(ctx context.Context, instance string, emails []string, at time.Time) (time.Time, error)
 	SetActive(ctx context.Context, instance, email string, active bool) (bool, error)
+	InviteTemplate(ctx context.Context, instance string) (memberinvite.StoredTemplate, error)
+	SetInviteTemplate(ctx context.Context, instance string, template memberinvite.Template, at time.Time) (memberinvite.StoredTemplate, error)
+	ResetInviteTemplate(ctx context.Context, instance string) (memberinvite.StoredTemplate, error)
+	PreviewInvite(ctx context.Context, instance string, email, subject, body *string) (memberadmin.Preview, error)
 }
 
 // errMembersAdminNotConfigured is returned when the resolver has no members
