@@ -97,3 +97,18 @@ func TestRequireActiveMember_LookupFailureIs503(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, code)
 	assert.False(t, ran)
 }
+
+// emaillessProvider authenticates every request as an identity with no email.
+type emaillessProvider struct{ AuthentikProvider }
+
+func (emaillessProvider) Authenticate(context.Context, http.Header) (Identity, error) {
+	return Identity{Subject: "subject-without-email"}, nil
+}
+
+// An identity without an email is refused without asking the gate.
+func TestRequireActiveMember_RefusesAnIdentityWithoutEmail(t *testing.T) {
+	gate := &fakeGate{active: map[string]bool{"": true}}
+	_, err := RequireActiveMember(emaillessProvider{}, gate).Authenticate(context.Background(), http.Header{})
+	require.ErrorIs(t, err, ErrNotActiveMember)
+	assert.Empty(t, gate.asked)
+}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -44,6 +45,32 @@ func TestMemberAPIServesOnlyActiveMembers(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, serveMember(router, http.MethodGet, buildPath, "").Code,
 		"a missing token is still 401")
+}
+
+// The sessions the api builds for a member instance (buildAppSessions: the
+// members wrapper around the gate, then the session wiring) refuse a valid
+// token of an inactive member with 403 and serve it once the member is
+// active.
+func TestBuildAppSessionsGatesInactiveMembers(t *testing.T) {
+	pool := pgtest.Open(t, "app_members")
+	t.Cleanup(viper.Reset)
+	viper.Reset()
+	ctx := context.Background()
+	fixture := cfaccessfixtures.New(t)
+	_, err := pool.Exec(ctx, `INSERT INTO app_members (instance, email, active) VALUES ($1, $2, false)`, gateTestInstance, cfaccessfixtures.Email)
+	require.NoError(t, err)
+	sessions, err := buildAppSessions(ctx, pool, storedMembers, appLogin{instance: gateTestInstance, provider: fixture.Provider})
+	require.NoError(t, err)
+	router := setupAPIRouter(nil, &graph.Resolver{}, sessions, apiAuth{})
+	token := fixture.Token(t)
+
+	refused := serveMember(router, http.MethodGet, buildPath, token)
+	assert.Equal(t, http.StatusForbidden, refused.Code, "inactive member")
+	assert.Equal(t, "access denied\n", refused.Body.String())
+
+	_, err = pool.Exec(ctx, `UPDATE app_members SET active = true WHERE instance = $1`, gateTestInstance)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, serveMember(router, http.MethodGet, buildPath, token).Code, "active member")
 }
 
 // The Authentik instance is not gated: an identity with no member row is
