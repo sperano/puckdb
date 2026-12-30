@@ -91,7 +91,7 @@ func storeMembers(t *testing.T, pool *pgxpool.Pool, instance, yaml string) {
 }
 
 func TestSendInstanceInvites_ReadsTheInstancesInvitees(t *testing.T) {
-	pool := pgtest.Open(t, "app_members", "app_member_invites")
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_invite_templates")
 	storeMembers(t, pool, "maurice-test", `
 Eric@Example.com: {name: Eric, send_invite: true, active: true}
 jean@example.com: {name: Jean}
@@ -128,10 +128,31 @@ jean@example.com: {name: Jean}
 	assert.Equal(t, "No member of instance maurice-empty is marked invite.\n", out.String())
 }
 
+// `puckdb user send-invites` sends the instance's stored template.
+func TestSendInstanceInvites_UsesTheStoredTemplate(t *testing.T) {
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_invite_templates")
+	storeMembers(t, pool, "maurice-test", "eric@example.com: {name: Eric, send_invite: true, active: true}\n")
+	template := memberinvite.Template{Subject: "Allô {{name}}", Body: "{{greeting_fr}} {{url}}"}
+	_, err := memberinvite.NewPGStore(pool).SetTemplate(context.Background(), "maurice-test", template, time.Now())
+	require.NoError(t, err)
+	var sent []notify.Email
+	mail := func(_ context.Context, e notify.Email) error {
+		sent = append(sent, e)
+		return nil
+	}
+	settings := validSendInvitesSettings()
+	settings.resend = map[string]bool{}
+
+	require.NoError(t, sendInstanceInvites(context.Background(), &bytes.Buffer{}, pool, settings, mail))
+	require.Len(t, sent, 1)
+	assert.Equal(t, "Allô Eric", sent[0].Subject)
+	assert.Equal(t, "Bonjour Eric, https://maurice.example.com", sent[0].Body)
+}
+
 // On a gated instance, a member Cloudflare Access does not admit yet is
 // named and not invited, even resent; once the apply is recorded, they are.
 func TestSendInstanceInvites_HoldsBackPendingAccess(t *testing.T) {
-	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_access_grants", "app_member_access_applies")
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_access_grants", "app_member_access_applies", "app_member_invite_templates")
 	storeMembers(t, pool, "maurice-test", `
 eric@example.com: {name: Eric, send_invite: true, active: true}
 jean@example.com: {name: Jean, send_invite: true, active: true}
@@ -178,7 +199,7 @@ jean@example.com: {name: Jean, send_invite: true, active: true}
 // An inactive member marked invite is named and not invited, even resent,
 // on an instance no recipe gates.
 func TestSendInstanceInvites_HoldsBackInactive(t *testing.T) {
-	pool := pgtest.Open(t, "app_members", "app_member_invites")
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_invite_templates")
 	storeMembers(t, pool, "maurice-test", `
 eric@example.com: {name: Eric, send_invite: true, active: true}
 jean@example.com: {name: Jean, send_invite: true}
@@ -220,7 +241,7 @@ zoe@example.com         failed        -                     0      554 refused
 }
 
 func TestSendInvites_FailsWhenAnInvitationFailed(t *testing.T) {
-	pool := pgtest.Open(t, "app_member_invites")
+	pool := pgtest.Open(t, "app_member_invites", "app_member_invite_templates")
 	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
 	var sent []string
 	inviter := memberinvite.Inviter{
@@ -251,7 +272,7 @@ func TestSendInvites_FailsWhenAnInvitationFailed(t *testing.T) {
 }
 
 func TestSendInvites_PrintsOutcomesBeforeARunError(t *testing.T) {
-	pool := pgtest.Open(t, "app_member_invites")
+	pool := pgtest.Open(t, "app_member_invites", "app_member_invite_templates")
 	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

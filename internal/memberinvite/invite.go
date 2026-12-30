@@ -93,7 +93,8 @@ func (in Inviter) Preview(ctx context.Context, invitees []appuser.Invitee, resen
 }
 
 // Send invites every invitee not invited yet, and again those whose
-// lower-case email is in resend, in order. A failed email is that invitee's
+// lower-case email is in resend, in order, with the instance's invitation
+// template read once at the start (PGStore.Template). A failed email is that invitee's
 // StatusFailed outcome and the others are still tried; any other error
 // (validation, the database) stops the run and is returned with the
 // outcomes so far.
@@ -101,9 +102,13 @@ func (in Inviter) Send(ctx context.Context, invitees []appuser.Invitee, resend m
 	if err := in.Validate(); err != nil {
 		return nil, err
 	}
+	stored, err := in.Store.Template(ctx, in.Instance)
+	if err != nil {
+		return nil, err
+	}
 	outcomes := make([]Outcome, 0, len(invitees))
 	for _, invitee := range invitees {
-		outcome, err := in.invite(ctx, invitee, resend[invitee.Email])
+		outcome, err := in.invite(ctx, stored.Template, invitee, resend[invitee.Email])
 		if err != nil {
 			return outcomes, fmt.Errorf("invite %s: %w", invitee.Email, err)
 		}
@@ -112,9 +117,9 @@ func (in Inviter) Send(ctx context.Context, invitees []appuser.Invitee, resend m
 	return outcomes, nil
 }
 
-func (in Inviter) invite(ctx context.Context, invitee appuser.Invitee, resend bool) (Outcome, error) {
+func (in Inviter) invite(ctx context.Context, template Template, invitee appuser.Invitee, resend bool) (Outcome, error) {
 	at := in.Now().UTC().Truncate(time.Microsecond) // PostgreSQL's precision
-	email := Message(invitee, in.URL, in.From, at)
+	email := Message(template, invitee, in.URL, in.From, at)
 	record, delivered, err := in.Store.Deliver(ctx, in.Instance, invitee.Email, at, resend,
 		func(ctx context.Context) error { return in.Mail(ctx, email) })
 	if sendErr, ok := errors.AsType[*SendError](err); ok {

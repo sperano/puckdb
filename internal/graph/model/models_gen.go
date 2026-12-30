@@ -1017,6 +1017,23 @@ type MauriceDraftWatchStatus struct {
 	LastError *string                `json:"lastError,omitempty"`
 }
 
+// One placeholder a template may use.
+type MauriceInvitePlaceholder struct {
+	// As written in a template, braces included (e.g. {{url}}).
+	Token       string `json:"token"`
+	Description string `json:"description"`
+}
+
+// An invitation rendered without being sent.
+type MauriceInvitePreview struct {
+	// The recipient: the member's login email, lower-cased, or the sample's.
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+	// Whether it was rendered for the sample member (no email given).
+	Sample bool `json:"sample"`
+}
+
 type MauriceInviteResult struct {
 	// Lower-cased.
 	Email  string              `json:"email"`
@@ -1029,6 +1046,19 @@ type MauriceInviteResult struct {
 	SentAt *time.Time `json:"sentAt,omitempty"`
 	// Invitations sent to the member so far, set only for SENT and ALREADY_SENT results (0 for the others; mauriceMembers has every member's record).
 	SendCount int `json:"sendCount"`
+}
+
+// An instance's invitation template.
+type MauriceInviteTemplate struct {
+	Instance string `json:"instance"`
+	Subject  string `json:"subject"`
+	Body     string `json:"body"`
+	// Whether no template is stored and the built-in text applies.
+	IsDefault bool `json:"isDefault"`
+	// When the stored template was set; null for the default.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+	// Every placeholder a template may use.
+	Placeholders []*MauriceInvitePlaceholder `json:"placeholders"`
 }
 
 // The caller's profile.
