@@ -32,8 +32,9 @@ type Member struct {
 	// the members file's send_invite.
 	Invite bool
 	// Active puts the person in the email list Cloudflare Access is applied
-	// with (`puckdb user access-list`); an inactive member is never invited.
-	// It does not gate the login itself: Access does.
+	// with (`puckdb user access-list`); an inactive member is never invited,
+	// and a Cloudflare instance refuses their requests
+	// (RequireActiveMember, reading app_members).
 	Active bool
 }
 

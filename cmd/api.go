@@ -384,7 +384,7 @@ func buildAppSessions(ctx context.Context, pool *pgxpool.Pool, members membersOf
 	if err != nil {
 		return appSessions{}, err
 	}
-	provider = appuser.WithMembers(provider, directory)
+	provider = appuser.WithMembers(gateMembers(provider, store), directory)
 	key := []byte(viper.GetString(config.FlagSessionHashKey))
 	if len(key) == 0 {
 		log.Warn().Str("flag", config.FlagSessionHashKey).
@@ -399,6 +399,19 @@ func buildAppSessions(ctx context.Context, pool *pgxpool.Pool, members membersOf
 	}
 	log.Info().Str("instance", instance).Str("provider", provider.Name()).Int("members", directory.Current(ctx).Len()).Msg("login provider")
 	return sessionsFor(provider, store, hasher), nil
+}
+
+// gateMembers makes a member instance (the cloudflare login provider) refuse
+// every request of an identity that is no active member of the instance in
+// app_members, read on each request, behind Cloudflare Access's own email
+// list. The gate reads app_members even while the deprecated members file
+// is given, since Access's list (`puckdb user access-list`) comes from it
+// too. Other providers are returned unchanged.
+func gateMembers(provider appuser.Provider, store *appuser.PGStore) appuser.Provider {
+	if provider.Name() != appuser.ProviderCloudflare {
+		return provider
+	}
+	return appuser.RequireActiveMember(provider, store)
 }
 
 // apiAuth is how the API server authenticates to Yahoo and authorizes

@@ -15,12 +15,17 @@ type identityKey struct{}
 // in the log, not in the response.
 const unauthenticatedBody = "authentication required"
 
+// forbiddenBody is the whole 403 answer to a verified identity that is no
+// active member of the instance.
+const forbiddenBody = "access denied"
+
 // RequireIdentity returns middleware that authenticates every request with p
 // before any handler runs, so no route of an instance using it answers a
 // request without a valid identity, whatever its handler does. A request
 // for one of the exact paths open (health probes) passes without one. A
 // request without a valid identity (none, a token failing verification,
-// both providers' headers) gets 401; one p could not verify for another
+// both providers' headers) gets 401; a verified identity p refuses as no
+// active member (ErrNotActiveMember, RequireActiveMember) gets 403; one p could not verify for another
 // reason (its signing keys unavailable, the request ended) gets 503. The
 // verified identity is kept for Middleware, which then does not authenticate
 // the request again.
@@ -47,6 +52,11 @@ func RequireIdentity(p Provider, open ...string) func(http.Handler) http.Handler
 
 // refuse answers a request RequireIdentity could not authenticate.
 func refuse(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrNotActiveMember) {
+		log.Info().Err(err).Str("path", r.URL.Path).Msg("request refused: not an active member")
+		http.Error(w, forbiddenBody, http.StatusForbidden)
+		return
+	}
 	if errors.Is(err, ErrUnauthenticated) || errors.Is(err, ErrInvalidToken) || errors.Is(err, ErrConflictingIdentities) {
 		log.Debug().Err(err).Str("path", r.URL.Path).Msg("request refused without a valid identity")
 		http.Error(w, unauthenticatedBody, http.StatusUnauthorized)
