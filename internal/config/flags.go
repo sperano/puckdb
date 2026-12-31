@@ -431,6 +431,9 @@ const (
 	// FlagInviteResend lists the members (login emails, comma-separated)
 	// `user send-invites` sends their invitation again.
 	FlagInviteResend = "invite-resend"
+	// FlagInviteLanguage is the language `user send-invites` sends the
+	// invitation in: fr, en or both.
+	FlagInviteLanguage = "language"
 	// FlagAccessEmailsFile is the JSON array of emails `user record-access`
 	// records as applied to Cloudflare Access; empty reads stdin.
 	FlagAccessEmailsFile = "access-emails-file"
@@ -677,6 +680,7 @@ var UserSendInvitesFlags = FlagGroup{
 		{FlagInviteURL, "", DefaultInviteURL, "Address of the instance the invitation links to (required)", false},
 		{FlagInviteDryRun, "", DefaultInviteDryRun, "List who is invited already and who would be, sending nothing", false},
 		{FlagInviteResend, "", DefaultInviteResend, "Comma-separated login emails of members marked invite to send their invitation again, even if one was sent (default: none)", false},
+		{FlagInviteLanguage, "", DefaultInviteLanguage, "Language of the invitation: fr, en, or both (the French then the English template)", false},
 	},
 }
 

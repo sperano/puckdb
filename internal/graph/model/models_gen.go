@@ -1048,12 +1048,13 @@ type MauriceInviteResult struct {
 	SendCount int `json:"sendCount"`
 }
 
-// An instance's invitation template.
+// An instance's invitation template in one language.
 type MauriceInviteTemplate struct {
-	Instance string `json:"instance"`
-	Subject  string `json:"subject"`
-	Body     string `json:"body"`
-	// Whether no template is stored and the built-in text applies.
+	Instance string                `json:"instance"`
+	Language MauriceInviteLanguage `json:"language"`
+	Subject  string                `json:"subject"`
+	Body     string                `json:"body"`
+	// Whether no template is stored in this language and its built-in text applies.
 	IsDefault bool `json:"isDefault"`
 	// When the stored template was set; null for the default.
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
@@ -3112,6 +3113,125 @@ func (e *MauriceDraftWatchState) UnmarshalJSON(b []byte) error {
 }
 
 func (e MauriceDraftWatchState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The language of one stored invitation template.
+type MauriceInviteLanguage string
+
+const (
+	// Québec French.
+	MauriceInviteLanguageFr MauriceInviteLanguage = "FR"
+	// English.
+	MauriceInviteLanguageEn MauriceInviteLanguage = "EN"
+)
+
+var AllMauriceInviteLanguage = []MauriceInviteLanguage{
+	MauriceInviteLanguageFr,
+	MauriceInviteLanguageEn,
+}
+
+func (e MauriceInviteLanguage) IsValid() bool {
+	switch e {
+	case MauriceInviteLanguageFr, MauriceInviteLanguageEn:
+		return true
+	}
+	return false
+}
+
+func (e MauriceInviteLanguage) String() string {
+	return string(e)
+}
+
+func (e *MauriceInviteLanguage) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MauriceInviteLanguage(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MauriceInviteLanguage", str)
+	}
+	return nil
+}
+
+func (e MauriceInviteLanguage) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MauriceInviteLanguage) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MauriceInviteLanguage) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The language an invitation is sent or previewed in.
+type MauriceInviteLanguageChoice string
+
+const (
+	// The French template alone.
+	MauriceInviteLanguageChoiceFr MauriceInviteLanguageChoice = "FR"
+	// The English template alone.
+	MauriceInviteLanguageChoiceEn MauriceInviteLanguageChoice = "EN"
+	// Both templates composed by PuckDB, French then English.
+	MauriceInviteLanguageChoiceBoth MauriceInviteLanguageChoice = "BOTH"
+)
+
+var AllMauriceInviteLanguageChoice = []MauriceInviteLanguageChoice{
+	MauriceInviteLanguageChoiceFr,
+	MauriceInviteLanguageChoiceEn,
+	MauriceInviteLanguageChoiceBoth,
+}
+
+func (e MauriceInviteLanguageChoice) IsValid() bool {
+	switch e {
+	case MauriceInviteLanguageChoiceFr, MauriceInviteLanguageChoiceEn, MauriceInviteLanguageChoiceBoth:
+		return true
+	}
+	return false
+}
+
+func (e MauriceInviteLanguageChoice) String() string {
+	return string(e)
+}
+
+func (e *MauriceInviteLanguageChoice) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MauriceInviteLanguageChoice(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MauriceInviteLanguageChoice", str)
+	}
+	return nil
+}
+
+func (e MauriceInviteLanguageChoice) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MauriceInviteLanguageChoice) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MauriceInviteLanguageChoice) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -777,6 +777,7 @@ type AppMemberInviteTemplate struct {
 	Subject   string             `json:"subject"`
 	Body      string             `json:"body"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	Language  string             `json:"language"`
 }
 
 type AppSession struct {

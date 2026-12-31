@@ -40,6 +40,8 @@ func TestSendInvitesSettings_Validate(t *testing.T) {
 		"no smtp":     {func(s *sendInvitesSettings) { s.smtp.Host = "" }, "smtp host is empty"},
 		"bad recipes": {func(s *sendInvitesSettings) { s.recipes = "maurice-test" },
 			`--maurice-access-recipes: "maurice-test" is not instance=recipe`},
+		"bad language": {func(s *sendInvitesSettings) { s.language = "de" },
+			`--language: language "de": want fr, en or both`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -128,13 +130,53 @@ jean@example.com: {name: Jean}
 	assert.Equal(t, "No member of instance maurice-empty is marked invite.\n", out.String())
 }
 
-// `puckdb user send-invites` sends the instance's stored template.
-func TestSendInstanceInvites_UsesTheStoredTemplate(t *testing.T) {
+// `puckdb user send-invites` sends the instance's stored templates in
+// --language: French, English, or both composed (the default, also when
+// --language is empty).
+func TestSendInstanceInvites_UsesTheStoredTemplateInTheLanguage(t *testing.T) {
 	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_invite_templates")
 	storeMembers(t, pool, "maurice-test", "eric@example.com: {name: Eric, send_invite: true, active: true}\n")
-	template := memberinvite.Template{Subject: "Allô {{name}}", Body: "{{greeting_fr}} {{url}}"}
-	_, err := memberinvite.NewPGStore(pool).SetTemplate(context.Background(), "maurice-test", template, time.Now())
+	store := memberinvite.NewPGStore(pool)
+	french := memberinvite.Template{Subject: "Allô {{name}}", Body: "{{greeting_fr}} {{url}}"}
+	english := memberinvite.Template{Subject: "Hello {{name}}", Body: "{{greeting_en}} {{url}}"}
+	_, err := store.SetTemplate(context.Background(), "maurice-test", memberinvite.LanguageFrench, french, time.Now())
 	require.NoError(t, err)
+	_, err = store.SetTemplate(context.Background(), "maurice-test", memberinvite.LanguageEnglish, english, time.Now())
+	require.NoError(t, err)
+	tests := []struct {
+		language string
+		subject  string
+		body     string
+	}{
+		{"fr", "Allô Eric", "Bonjour Eric, https://maurice.example.com"},
+		{"EN", "Hello Eric", "Hi Eric, https://maurice.example.com"},
+		{config.DefaultInviteLanguage, "Allô Eric / Hello Eric",
+			"Bonjour Eric, https://maurice.example.com\n\n--\n\nHi Eric, https://maurice.example.com"},
+		{"", "Allô Eric / Hello Eric",
+			"Bonjour Eric, https://maurice.example.com\n\n--\n\nHi Eric, https://maurice.example.com"},
+	}
+	for _, tt := range tests {
+		var sent []notify.Email
+		mail := func(_ context.Context, e notify.Email) error {
+			sent = append(sent, e)
+			return nil
+		}
+		settings := validSendInvitesSettings()
+		settings.resend = map[string]bool{"eric@example.com": true}
+		settings.language = tt.language
+
+		require.NoError(t, sendInstanceInvites(context.Background(), &bytes.Buffer{}, pool, settings, mail), tt.language)
+		require.Len(t, sent, 1, tt.language)
+		assert.Equal(t, tt.subject, sent[0].Subject, tt.language)
+		assert.Equal(t, tt.body, sent[0].Body, tt.language)
+	}
+}
+
+// With no stored template and the default --language, the invitation is
+// the bilingual text sent before templates had a language.
+func TestSendInstanceInvites_DefaultLanguageSendsTheBilingualDefault(t *testing.T) {
+	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_invite_templates")
+	storeMembers(t, pool, "maurice-test", "eric@example.com: {name: Eric, send_invite: true, active: true}\n")
 	var sent []notify.Email
 	mail := func(_ context.Context, e notify.Email) error {
 		sent = append(sent, e)
@@ -142,11 +184,26 @@ func TestSendInstanceInvites_UsesTheStoredTemplate(t *testing.T) {
 	}
 	settings := validSendInvitesSettings()
 	settings.resend = map[string]bool{}
-
+	settings.language = config.DefaultInviteLanguage
 	require.NoError(t, sendInstanceInvites(context.Background(), &bytes.Buffer{}, pool, settings, mail))
 	require.Len(t, sent, 1)
-	assert.Equal(t, "Allô Eric", sent[0].Subject)
-	assert.Equal(t, "Bonjour Eric, https://maurice.example.com", sent[0].Body)
+	assert.Equal(t, "Invitation à Maurice / Invitation to Maurice", sent[0].Subject)
+	assert.Equal(t, `Bonjour Eric,
+
+Tu es invité·e à essayer Maurice, l'assistant hockey du pool :
+https://maurice.example.com
+
+Connecte-toi avec cette adresse courriel (eric@example.com).
+
+--
+
+Hi Eric,
+
+You are invited to try Maurice, the pool's hockey assistant:
+https://maurice.example.com
+
+Sign in with this email address (eric@example.com).
+`, sent[0].Body)
 }
 
 // On a gated instance, a member Cloudflare Access does not admit yet is

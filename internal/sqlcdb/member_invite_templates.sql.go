@@ -12,11 +12,16 @@ import (
 )
 
 const deleteMemberInviteTemplate = `-- name: DeleteMemberInviteTemplate :execrows
-DELETE FROM app_member_invite_templates WHERE instance = $1
+DELETE FROM app_member_invite_templates WHERE instance = $1 AND language = $2
 `
 
-func (q *Queries) DeleteMemberInviteTemplate(ctx context.Context, instance string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteMemberInviteTemplate, instance)
+type DeleteMemberInviteTemplateParams struct {
+	Instance string `json:"instance"`
+	Language string `json:"language"`
+}
+
+func (q *Queries) DeleteMemberInviteTemplate(ctx context.Context, arg DeleteMemberInviteTemplateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMemberInviteTemplate, arg.Instance, arg.Language)
 	if err != nil {
 		return 0, err
 	}
@@ -25,8 +30,13 @@ func (q *Queries) DeleteMemberInviteTemplate(ctx context.Context, instance strin
 
 const getMemberInviteTemplate = `-- name: GetMemberInviteTemplate :one
 SELECT subject, body, updated_at FROM app_member_invite_templates
-WHERE instance = $1
+WHERE instance = $1 AND language = $2
 `
+
+type GetMemberInviteTemplateParams struct {
+	Instance string `json:"instance"`
+	Language string `json:"language"`
+}
 
 type GetMemberInviteTemplateRow struct {
 	Subject   string             `json:"subject"`
@@ -34,23 +44,24 @@ type GetMemberInviteTemplateRow struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
-func (q *Queries) GetMemberInviteTemplate(ctx context.Context, instance string) (GetMemberInviteTemplateRow, error) {
-	row := q.db.QueryRow(ctx, getMemberInviteTemplate, instance)
+func (q *Queries) GetMemberInviteTemplate(ctx context.Context, arg GetMemberInviteTemplateParams) (GetMemberInviteTemplateRow, error) {
+	row := q.db.QueryRow(ctx, getMemberInviteTemplate, arg.Instance, arg.Language)
 	var i GetMemberInviteTemplateRow
 	err := row.Scan(&i.Subject, &i.Body, &i.UpdatedAt)
 	return i, err
 }
 
 const upsertMemberInviteTemplate = `-- name: UpsertMemberInviteTemplate :one
-INSERT INTO app_member_invite_templates (instance, subject, body, updated_at)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (instance) DO UPDATE
+INSERT INTO app_member_invite_templates (instance, language, subject, body, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (instance, language) DO UPDATE
 SET subject = excluded.subject, body = excluded.body, updated_at = excluded.updated_at
 RETURNING updated_at
 `
 
 type UpsertMemberInviteTemplateParams struct {
 	Instance  string             `json:"instance"`
+	Language  string             `json:"language"`
 	Subject   string             `json:"subject"`
 	Body      string             `json:"body"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
@@ -59,6 +70,7 @@ type UpsertMemberInviteTemplateParams struct {
 func (q *Queries) UpsertMemberInviteTemplate(ctx context.Context, arg UpsertMemberInviteTemplateParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, upsertMemberInviteTemplate,
 		arg.Instance,
+		arg.Language,
 		arg.Subject,
 		arg.Body,
 		arg.UpdatedAt,

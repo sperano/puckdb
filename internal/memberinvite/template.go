@@ -66,27 +66,30 @@ func placeholderNames() string {
 	return strings.Join(names, ", ")
 }
 
-// DefaultSubject is the subject of an instance without a stored template.
-const DefaultSubject = "Invitation à Maurice / Invitation to Maurice"
-
-// DefaultBody is the body of an instance without a stored template, in
-// Québec French then English.
-const DefaultBody = `{{greeting_fr}}
+// The built-in templates of an instance without a stored one, per
+// language; composed (Compose), they give the bilingual invitation.
+const (
+	// DefaultSubjectFrench is the built-in French subject.
+	DefaultSubjectFrench = "Invitation à Maurice"
+	// DefaultBodyFrench is the built-in Québec French body.
+	DefaultBodyFrench = `{{greeting_fr}}
 
 Tu es invité·e à essayer Maurice, l'assistant hockey du pool :
 {{url}}
 
 Connecte-toi avec cette adresse courriel ({{email}}).
-
---
-
-{{greeting_en}}
+`
+	// DefaultSubjectEnglish is the built-in English subject.
+	DefaultSubjectEnglish = "Invitation to Maurice"
+	// DefaultBodyEnglish is the built-in English body.
+	DefaultBodyEnglish = `{{greeting_en}}
 
 You are invited to try Maurice, the pool's hockey assistant:
 {{url}}
 
 Sign in with this email address ({{email}}).
 `
+)
 
 // Template is an invitation's subject and body, plain text with
 // placeholders. Rendering only substitutes them: nothing in a template runs.
@@ -95,9 +98,17 @@ type Template struct {
 	Body    string
 }
 
-// DefaultTemplate is the text of an instance without a stored template.
-func DefaultTemplate() Template {
-	return Template{Subject: DefaultSubject, Body: DefaultBody}
+// DefaultTemplate is the built-in template of language, used while an
+// instance stores none for it; the zero Template for a language that is
+// not one.
+func DefaultTemplate(language Language) Template {
+	switch language {
+	case LanguageFrench:
+		return Template{Subject: DefaultSubjectFrench, Body: DefaultBodyFrench}
+	case LanguageEnglish:
+		return Template{Subject: DefaultSubjectEnglish, Body: DefaultBodyEnglish}
+	}
+	return Template{}
 }
 
 // ErrInvalidTemplate is the error kind of every template Validate refuses.

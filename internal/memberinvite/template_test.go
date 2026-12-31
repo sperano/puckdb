@@ -12,7 +12,13 @@ import (
 const renderURL = "https://maurice.example.com"
 
 func TestDefaultTemplateIsValid(t *testing.T) {
-	require.NoError(t, DefaultTemplate().Validate())
+	for _, language := range Languages() {
+		require.NoError(t, DefaultTemplate(language).Validate(), language)
+	}
+}
+
+func TestDefaultTemplate_UnknownLanguageIsZero(t *testing.T) {
+	assert.Equal(t, Template{}, DefaultTemplate("de"))
 }
 
 func TestRender_EachPlaceholder(t *testing.T) {
@@ -68,7 +74,7 @@ func TestRender_SubjectStaysOneLine(t *testing.T) {
 }
 
 func TestValidate_Refusals(t *testing.T) {
-	ok := DefaultTemplate()
+	ok := DefaultTemplate(LanguageFrench)
 	tests := []struct {
 		name     string
 		template Template

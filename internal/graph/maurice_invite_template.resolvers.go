@@ -12,21 +12,21 @@ import (
 )
 
 // SetMauriceInviteTemplate is the resolver for the setMauriceInviteTemplate field.
-func (r *mutationResolver) SetMauriceInviteTemplate(ctx context.Context, instance string, subject string, body string) (*model.MauriceInviteTemplate, error) {
-	return r.setMauriceInviteTemplate(ctx, instance, subject, body)
+func (r *mutationResolver) SetMauriceInviteTemplate(ctx context.Context, instance string, subject string, body string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error) {
+	return r.setMauriceInviteTemplate(ctx, instance, subject, body, language)
 }
 
 // ResetMauriceInviteTemplate is the resolver for the resetMauriceInviteTemplate field.
-func (r *mutationResolver) ResetMauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error) {
-	return r.resetMauriceInviteTemplate(ctx, instance)
+func (r *mutationResolver) ResetMauriceInviteTemplate(ctx context.Context, instance string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error) {
+	return r.resetMauriceInviteTemplate(ctx, instance, language)
 }
 
 // MauriceInviteTemplate is the resolver for the mauriceInviteTemplate field.
-func (r *queryResolver) MauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error) {
-	return r.mauriceInviteTemplate(ctx, instance)
+func (r *queryResolver) MauriceInviteTemplate(ctx context.Context, instance string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error) {
+	return r.mauriceInviteTemplate(ctx, instance, language)
 }
 
 // PreviewMauriceInvite is the resolver for the previewMauriceInvite field.
-func (r *queryResolver) PreviewMauriceInvite(ctx context.Context, instance string, email *string, subject *string, body *string) (*model.MauriceInvitePreview, error) {
-	return r.previewMauriceInvite(ctx, instance, email, subject, body)
+func (r *queryResolver) PreviewMauriceInvite(ctx context.Context, instance string, email *string, subject *string, body *string, language *model.MauriceInviteLanguageChoice) (*model.MauriceInvitePreview, error) {
+	return r.previewMauriceInvite(ctx, instance, email, subject, body, language)
 }

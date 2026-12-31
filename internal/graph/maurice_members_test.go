@@ -69,13 +69,16 @@ type fakeMembersAdmin struct {
 	wasActive bool
 	active    bool
 	// stored answers the template calls, preview PreviewInvite; template
-	// and setAt are what SetInviteTemplate was given, previewArgs the
-	// email, subject and body PreviewInvite was given.
-	stored      memberinvite.StoredTemplate
-	preview     memberadmin.Preview
-	template    memberinvite.Template
-	setAt       time.Time
-	previewArgs [3]*string
+	// and setAt are what SetInviteTemplate was given, language the
+	// language a template call was given, choice the language
+	// SendInvites was given, previewReq what PreviewInvite was given.
+	stored     memberinvite.StoredTemplate
+	preview    memberadmin.Preview
+	template   memberinvite.Template
+	setAt      time.Time
+	language   memberinvite.Language
+	choice     memberinvite.Choice
+	previewReq memberadmin.PreviewRequest
 }
 
 func (f *fakeMembersAdmin) record(call string) error {
@@ -104,8 +107,10 @@ func (f *fakeMembersAdmin) Delete(_ context.Context, instance, email string) err
 	return f.record("Delete " + instance + " " + email)
 }
 
-func (f *fakeMembersAdmin) SendInvites(_ context.Context, instance string, emails []string, resend bool) ([]memberadmin.SendResult, error) {
-	f.emails, f.resend = emails, resend
+func (f *fakeMembersAdmin) SendInvites(_ context.Context, instance string, emails []string, resend bool,
+	language memberinvite.Choice,
+) ([]memberadmin.SendResult, error) {
+	f.emails, f.resend, f.choice = emails, resend, language
 	return f.results, f.record("SendInvites " + instance)
 }
 
@@ -130,10 +135,10 @@ var membersFieldOps = map[string]string{
 	"updateMauriceMember":        `mutation { updateMauriceMember(instance: "m", email: "a@example.com", input: {invite: true}) { email } }`,
 	"deleteMauriceMember":        `mutation { deleteMauriceMember(instance: "m", email: "a@example.com") }`,
 	"sendMauriceInvites":         `mutation { sendMauriceInvites(instance: "m") { email } }`,
-	"mauriceInviteTemplate":      `{ mauriceInviteTemplate(instance: "m") { subject } }`,
+	"mauriceInviteTemplate":      `{ mauriceInviteTemplate(instance: "m", language: FR) { subject } }`,
 	"previewMauriceInvite":       `{ previewMauriceInvite(instance: "m") { subject } }`,
-	"setMauriceInviteTemplate":   `mutation { setMauriceInviteTemplate(instance: "m", subject: "s", body: "{{url}}") { subject } }`,
-	"resetMauriceInviteTemplate": `mutation { resetMauriceInviteTemplate(instance: "m") { subject } }`,
+	"setMauriceInviteTemplate":   `mutation { setMauriceInviteTemplate(instance: "m", subject: "s", body: "{{url}}", language: FR) { subject } }`,
+	"resetMauriceInviteTemplate": `mutation { resetMauriceInviteTemplate(instance: "m", language: FR) { subject } }`,
 }
 
 func TestMauriceMembersAdminDirective(t *testing.T) {
@@ -251,6 +256,7 @@ func TestMembersAdminErrorCodes(t *testing.T) {
 		memberadmin.ErrSMTPNotConfigured:      ErrorCodeSMTPNotConfigured,
 		memberadmin.ErrInviteURLNotConfigured: ErrorCodeInviteURLNotConfigured,
 		memberinvite.ErrInvalidTemplate:       ErrorCodeInvalidTemplate,
+		memberinvite.ErrUnknownLanguage:       ErrorCodeInvalidArgument,
 	}
 	for sentinel, code := range errs {
 		for field, op := range membersFieldOps {
@@ -427,7 +433,31 @@ func TestSendMauriceInvites(t *testing.T) {
 	require.Empty(t, resp.Errors)
 	assert.Nil(t, admin.emails, "no emails: every pending member")
 	assert.False(t, admin.resend, "resend defaults to false")
+	assert.Equal(t, memberinvite.ChoiceBoth, admin.choice, "language defaults to both")
 	assert.Equal(t, []string{"SendInvites m", "SendInvites m"}, admin.calls)
+}
+
+func TestSendMauriceInvites_Language(t *testing.T) {
+	t.Parallel()
+	for language, want := range map[string]memberinvite.Choice{
+		"FR": memberinvite.ChoiceFrench, "EN": memberinvite.ChoiceEnglish, "BOTH": memberinvite.ChoiceBoth,
+	} {
+		admin := &fakeMembersAdmin{}
+		resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, admin), adminHeaders(),
+			`mutation { sendMauriceInvites(instance: "m", language: `+language+`) { email } }`, nil)
+		require.Empty(t, resp.Errors, language)
+		assert.Equal(t, want, admin.choice, language)
+	}
+}
+
+func TestSendMauriceInvites_RefusesAnUnknownLanguage(t *testing.T) {
+	t.Parallel()
+	admin := &fakeMembersAdmin{}
+	resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, admin), adminHeaders(),
+		`mutation { sendMauriceInvites(instance: "m", language: DE) { email } }`, nil)
+	require.Len(t, resp.Errors, 1)
+	assert.Contains(t, resp.Errors[0].Message, `Value "DE" does not exist in "MauriceInviteLanguageChoice" enum`)
+	assert.Empty(t, admin.calls, "refused before the admin is called")
 }
 
 func TestSendMauriceInvites_StoppedCallKeepsResults(t *testing.T) {
