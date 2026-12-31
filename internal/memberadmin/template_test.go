@@ -2,6 +2,7 @@ package memberadmin
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,7 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var storedTemplate = memberinvite.Template{Subject: "Pour {{name}}", Body: "{{greeting_en}} {{url}} ({{email}})"}
+var (
+	storedTemplate = memberinvite.Template{Subject: "Pour {{name}}", Body: "{{greeting_en}} {{url}} ({{email}})"}
+	storedEnglish  = memberinvite.Template{Subject: "For {{name}}", Body: "{{greeting_en}} {{url}} in English"}
+)
 
 // newTemplateService seeds testInstance's members: zoe (named, active,
 // marked invite) and max (no name, not marked invite).
@@ -25,25 +29,46 @@ func newTemplateService(t *testing.T) Service {
 	return NewService(store.pool, readyConfig(), nil)
 }
 
-func TestInviteTemplate_SetReadReset(t *testing.T) {
+func TestInviteTemplate_SetReadResetEachLanguage(t *testing.T) {
 	service := newTemplateService(t)
 	ctx := context.Background()
-	got, err := service.InviteTemplate(ctx, testInstance)
-	require.NoError(t, err)
-	assert.Equal(t, memberinvite.StoredTemplate{Template: memberinvite.DefaultTemplate(), IsDefault: true}, got)
-
 	at := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
-	set, err := service.SetInviteTemplate(ctx, " "+testInstance+" ", storedTemplate, at)
-	require.NoError(t, err)
-	assert.Equal(t, memberinvite.StoredTemplate{Template: storedTemplate, UpdatedAt: &at}, set)
-	got, err = service.InviteTemplate(ctx, testInstance)
-	require.NoError(t, err)
-	assert.Equal(t, set, got, "the instance name is trimmed")
+	for _, tt := range []struct {
+		language memberinvite.Language
+		template memberinvite.Template
+	}{
+		{memberinvite.LanguageFrench, storedTemplate},
+		{memberinvite.LanguageEnglish, storedEnglish},
+	} {
+		got, err := service.InviteTemplate(ctx, testInstance, tt.language)
+		require.NoError(t, err)
+		assert.Equal(t, memberinvite.StoredTemplate{
+			Template: memberinvite.DefaultTemplate(tt.language), Language: tt.language, IsDefault: true,
+		}, got)
 
-	reset, err := service.ResetInviteTemplate(ctx, testInstance)
+		set, err := service.SetInviteTemplate(ctx, " "+testInstance+" ", tt.language, tt.template, at)
+		require.NoError(t, err)
+		assert.Equal(t, memberinvite.StoredTemplate{Template: tt.template, Language: tt.language, UpdatedAt: &at}, set)
+		got, err = service.InviteTemplate(ctx, testInstance, tt.language)
+		require.NoError(t, err)
+		assert.Equal(t, set, got, "the instance name is trimmed")
+	}
+
+	reset, err := service.ResetInviteTemplate(ctx, testInstance, memberinvite.LanguageEnglish)
 	require.NoError(t, err)
-	assert.Equal(t, memberinvite.StoredTemplate{Template: memberinvite.DefaultTemplate(), IsDefault: true}, reset)
-	got, err = service.InviteTemplate(ctx, testInstance)
+	assert.Equal(t, memberinvite.StoredTemplate{
+		Template: memberinvite.DefaultTemplate(memberinvite.LanguageEnglish), Language: memberinvite.LanguageEnglish, IsDefault: true,
+	}, reset)
+	got, err := service.InviteTemplate(ctx, testInstance, memberinvite.LanguageFrench)
+	require.NoError(t, err)
+	assert.Equal(t, storedTemplate, got.Template, "resetting English keeps French")
+
+	reset, err = service.ResetInviteTemplate(ctx, testInstance, memberinvite.LanguageFrench)
+	require.NoError(t, err)
+	assert.Equal(t, memberinvite.StoredTemplate{
+		Template: memberinvite.DefaultTemplate(memberinvite.LanguageFrench), Language: memberinvite.LanguageFrench, IsDefault: true,
+	}, reset)
+	got, err = service.InviteTemplate(ctx, testInstance, memberinvite.LanguageFrench)
 	require.NoError(t, err)
 	assert.True(t, got.IsDefault)
 }
@@ -51,91 +76,169 @@ func TestInviteTemplate_SetReadReset(t *testing.T) {
 func TestInviteTemplate_RefusesAnEmptyInstance(t *testing.T) {
 	service := newTemplateService(t)
 	ctx := context.Background()
-	_, err := service.InviteTemplate(ctx, " ")
+	_, err := service.InviteTemplate(ctx, " ", memberinvite.LanguageFrench)
 	require.ErrorIs(t, err, ErrInvalidArgument)
-	_, err = service.SetInviteTemplate(ctx, "", storedTemplate, time.Now())
+	_, err = service.SetInviteTemplate(ctx, "", memberinvite.LanguageFrench, storedTemplate, time.Now())
 	require.ErrorIs(t, err, ErrInvalidArgument)
-	_, err = service.ResetInviteTemplate(ctx, "")
+	_, err = service.ResetInviteTemplate(ctx, "", memberinvite.LanguageFrench)
 	require.ErrorIs(t, err, ErrInvalidArgument)
-	_, err = service.PreviewInvite(ctx, "", nil, nil, nil)
+	_, err = service.PreviewInvite(ctx, "", PreviewRequest{})
 	require.ErrorIs(t, err, ErrInvalidArgument)
 }
 
-func TestSetInviteTemplate_RefusesInvalid(t *testing.T) {
-	service := newTemplateService(t)
-	_, err := service.SetInviteTemplate(context.Background(), testInstance,
-		memberinvite.Template{Subject: "s", Body: "{{nom}} {{url}}"}, time.Now())
-	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
-	assert.Contains(t, err.Error(), "unknown placeholder {{nom}} in the body")
-}
-
-func TestPreviewInvite_DraftForAMember(t *testing.T) {
+func TestInviteTemplate_RefusesAnUnknownLanguage(t *testing.T) {
 	service := newTemplateService(t)
 	ctx := context.Background()
-	_, err := service.SetInviteTemplate(ctx, testInstance, storedTemplate, time.Now())
-	require.NoError(t, err)
-
-	preview, err := service.PreviewInvite(ctx, testInstance, new("ZOE@example.com"), new("Draft {{greeting_fr}}"), new("{{name}}: {{url}}"))
-	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "zoe@example.com", Subject: "Draft Bonjour Zoé,", Body: "Zoé: " + testURL}, preview)
-
-	got, err := service.InviteTemplate(ctx, testInstance)
-	require.NoError(t, err)
-	assert.Equal(t, storedTemplate, got.Template, "a preview stores nothing")
+	_, err := service.InviteTemplate(ctx, testInstance, "de")
+	require.ErrorIs(t, err, memberinvite.ErrUnknownLanguage)
+	_, err = service.SetInviteTemplate(ctx, testInstance, "both", storedTemplate, time.Now())
+	require.ErrorIs(t, err, memberinvite.ErrUnknownLanguage)
+	_, err = service.ResetInviteTemplate(ctx, testInstance, "de")
+	require.ErrorIs(t, err, memberinvite.ErrUnknownLanguage)
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: "de"})
+	require.ErrorIs(t, err, memberinvite.ErrUnknownLanguage)
+	_, err = service.SendInvites(ctx, testInstance, nil, false, "de")
+	require.ErrorIs(t, err, memberinvite.ErrUnknownLanguage)
 }
 
-// A part left out comes from the stored template; any member is previewed,
-// marked invite or not.
-func TestPreviewInvite_PartsFromTheStoredTemplate(t *testing.T) {
+// Each language is validated on its own by the same rules.
+func TestSetInviteTemplate_RefusesInvalidInEachLanguage(t *testing.T) {
+	service := newTemplateService(t)
+	for _, language := range memberinvite.Languages() {
+		_, err := service.SetInviteTemplate(context.Background(), testInstance, language,
+			memberinvite.Template{Subject: "s", Body: "{{nom}} {{url}}"}, time.Now())
+		require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate, language)
+		assert.Contains(t, err.Error(), "unknown placeholder {{nom}} in the body", language)
+	}
+}
+
+func TestPreviewInvite_DraftForAMemberInEachLanguage(t *testing.T) {
 	service := newTemplateService(t)
 	ctx := context.Background()
-	_, err := service.SetInviteTemplate(ctx, testInstance, storedTemplate, time.Now())
+	for _, language := range memberinvite.Languages() {
+		_, err := service.SetInviteTemplate(ctx, testInstance, language, storedTemplate, time.Now())
+		require.NoError(t, err)
+	}
+	for _, choice := range []memberinvite.Choice{memberinvite.ChoiceFrench, memberinvite.ChoiceEnglish} {
+		preview, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{
+			Language: choice, Email: new("ZOE@example.com"), Subject: new("Draft {{greeting_fr}}"), Body: new("{{name}}: {{url}}"),
+		})
+		require.NoError(t, err, choice)
+		assert.Equal(t, Preview{To: "zoe@example.com", Subject: "Draft Bonjour Zoé,", Body: "Zoé: " + testURL}, preview, choice)
+	}
+	for _, language := range memberinvite.Languages() {
+		got, err := service.InviteTemplate(ctx, testInstance, language)
+		require.NoError(t, err)
+		assert.Equal(t, storedTemplate, got.Template, "a preview stores nothing")
+	}
+}
+
+// A part left out comes from the stored template of the draft's language;
+// any member is previewed, marked invite or not.
+func TestPreviewInvite_PartsFromTheStoredTemplateOfTheLanguage(t *testing.T) {
+	service := newTemplateService(t)
+	ctx := context.Background()
+	_, err := service.SetInviteTemplate(ctx, testInstance, memberinvite.LanguageFrench, storedTemplate, time.Now())
+	require.NoError(t, err)
+	_, err = service.SetInviteTemplate(ctx, testInstance, memberinvite.LanguageEnglish, storedEnglish, time.Now())
 	require.NoError(t, err)
 
-	preview, err := service.PreviewInvite(ctx, testInstance, new("max@example.com"), nil, new("new {{url}}"))
+	preview, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{
+		Language: memberinvite.ChoiceFrench, Email: new("max@example.com"), Body: new("new {{url}}"),
+	})
 	require.NoError(t, err)
 	assert.Equal(t, Preview{To: "max@example.com", Subject: "Pour ", Body: "new " + testURL}, preview)
 
-	preview, err = service.PreviewInvite(ctx, testInstance, new("max@example.com"), new("new subject"), nil)
+	preview, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{
+		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Body: new("new {{url}}"),
+	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "new subject", Body: "Hi, " + testURL + " (max@example.com)"}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "For ", Body: "new " + testURL}, preview)
+
+	preview, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{
+		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Subject: new("new subject"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "new subject", Body: "Hi, " + testURL + " in English"}, preview)
 }
 
-func TestPreviewInvite_SampleWithTheDefault(t *testing.T) {
+// Without a draft, a preview renders what sendMauriceInvites sends in the
+// same language: each template alone, or both composed (the default).
+func TestPreviewInvite_StoredTextInEachChoice(t *testing.T) {
 	service := newTemplateService(t)
-	preview, err := service.PreviewInvite(context.Background(), testInstance, nil, nil, nil)
+	ctx := context.Background()
+	_, err := service.SetInviteTemplate(ctx, testInstance, memberinvite.LanguageEnglish, storedEnglish, time.Now())
 	require.NoError(t, err)
-	subject, body := memberinvite.DefaultTemplate().Render(SampleInvitee, testURL)
-	assert.Equal(t, Preview{To: "jean@example.com", Subject: subject, Body: body, Sample: true}, preview)
-	assert.Contains(t, preview.Body, "Bonjour Jean,\n")
+	frSubject, frBody := memberinvite.DefaultTemplate(memberinvite.LanguageFrench).Render(SampleInvitee, testURL)
+	for choice, want := range map[memberinvite.Choice]Preview{
+		memberinvite.ChoiceFrench:  {To: "jean@example.com", Subject: frSubject, Body: frBody, Sample: true},
+		memberinvite.ChoiceEnglish: {To: "jean@example.com", Subject: "For Jean", Body: "Hi Jean, " + testURL + " in English", Sample: true},
+		memberinvite.ChoiceBoth: {To: "jean@example.com", Subject: frSubject + " / For Jean",
+			Body: strings.TrimRight(frBody, "\n") + "\n\n--\n\nHi Jean, " + testURL + " in English", Sample: true},
+	} {
+		preview, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: choice})
+		require.NoError(t, err, choice)
+		assert.Equal(t, want, preview, choice)
+	}
+}
+
+// With no language and no stored template, the preview is the bilingual
+// invitation sent before templates had a language.
+func TestPreviewInvite_SampleWithTheDefaultIsTheBilingualText(t *testing.T) {
+	service := newTemplateService(t)
+	preview, err := service.PreviewInvite(context.Background(), testInstance, PreviewRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, Preview{To: "jean@example.com", Subject: "Invitation à Maurice / Invitation to Maurice", Body: `Bonjour Jean,
+
+Tu es invité·e à essayer Maurice, l'assistant hockey du pool :
+` + testURL + `
+
+Connecte-toi avec cette adresse courriel (jean@example.com).
+
+--
+
+Hi Jean,
+
+You are invited to try Maurice, the pool's hockey assistant:
+` + testURL + `
+
+Sign in with this email address (jean@example.com).
+`, Sample: true}, preview)
 }
 
 func TestPreviewInvite_Refusals(t *testing.T) {
 	service := newTemplateService(t)
 	ctx := context.Background()
-	_, err := service.PreviewInvite(ctx, testInstance, new("nobody@example.com"), nil, nil)
+	_, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{Email: new("nobody@example.com")})
 	require.ErrorIs(t, err, ErrMemberNotFound)
 	assert.EqualError(t, err, "member not found: nobody@example.com on maurice-test")
 
-	_, err = service.PreviewInvite(ctx, testInstance, new("  "), nil, nil)
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Email: new("  ")})
 	require.ErrorIs(t, err, ErrInvalidEmail)
 
-	_, err = service.PreviewInvite(ctx, testInstance, nil, nil, new("no link"))
+	fr := memberinvite.ChoiceFrench
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: fr, Body: new("no link")})
 	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
 	assert.EqualError(t, err, "invalid invitation template: the body must contain {{url}}")
 
-	_, err = service.PreviewInvite(ctx, testInstance, nil, new("two\nlines"), nil)
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: memberinvite.ChoiceEnglish, Subject: new("two\nlines")})
 	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
 
-	_, err = service.PreviewInvite(ctx, testInstance, nil, new(""), nil)
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: fr, Subject: new("")})
 	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
 	assert.EqualError(t, err, "invalid invitation template: the subject is empty", "an empty draft part is refused, not taken as left out")
 
-	_, err = service.PreviewInvite(ctx, testInstance, nil, nil, new(""))
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: fr, Body: new("")})
 	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
 	assert.EqualError(t, err, "invalid invitation template: the body is empty")
 
-	_, err = service.PreviewInvite(ctx, otherInstance, nil, nil, nil)
+	for _, both := range []memberinvite.Choice{memberinvite.ChoiceBoth, ""} {
+		_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: both, Body: new("{{url}}")})
+		require.ErrorIs(t, err, ErrInvalidArgument, "a draft is one language's")
+		assert.EqualError(t, err, "invalid argument: a draft subject or body is one language's: preview it in FR or EN")
+	}
+
+	_, err = service.PreviewInvite(ctx, otherInstance, PreviewRequest{})
 	require.ErrorIs(t, err, ErrInviteURLNotConfigured)
 	assert.EqualError(t, err, "no invite url for the instance: maurice-other (--invite-urls)")
 }
@@ -146,14 +249,15 @@ func TestPreviewInvite_OverAnInvalidStoredTemplate(t *testing.T) {
 	service := newTemplateService(t)
 	ctx := context.Background()
 	_, err := service.Sender.Pool.Exec(ctx,
-		`INSERT INTO app_member_invite_templates (instance, subject, body, updated_at) VALUES ($1, 's', 'no link', now())`, testInstance)
+		`INSERT INTO app_member_invite_templates (instance, language, subject, body, updated_at) VALUES ($1, 'fr', 's', 'no link', now())`, testInstance)
 	require.NoError(t, err)
 
-	_, err = service.PreviewInvite(ctx, testInstance, nil, new("draft"), nil)
+	fr := memberinvite.ChoiceFrench
+	_, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: fr, Subject: new("draft")})
 	require.ErrorIs(t, err, memberinvite.ErrInvalidTemplate)
-	assert.EqualError(t, err, "stored invitation template of maurice-test: invalid invitation template: the body must contain {{url}}")
+	assert.EqualError(t, err, "stored fr invitation template of maurice-test: invalid invitation template: the body must contain {{url}}")
 
-	preview, err := service.PreviewInvite(ctx, testInstance, nil, new("draft"), new("{{url}}"))
+	preview, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{Language: fr, Subject: new("draft"), Body: new("{{url}}")})
 	require.NoError(t, err)
 	assert.Equal(t, Preview{To: "jean@example.com", Subject: "draft", Body: testURL, Sample: true}, preview)
 }
@@ -171,21 +275,52 @@ func (r *emailRecorder) send(_ context.Context, e notify.Email) error {
 	return nil
 }
 
-func TestSendInvites_UsesTheStoredTemplate(t *testing.T) {
-	service := newTemplateService(t)
+func TestSendInvites_UsesTheStoredTemplateOfEachChoice(t *testing.T) {
 	ctx := context.Background()
-	_, err := service.SetInviteTemplate(ctx, testInstance, storedTemplate, time.Now())
-	require.NoError(t, err)
+	for _, tt := range []struct {
+		choice  memberinvite.Choice
+		subject string
+		body    string
+	}{
+		{memberinvite.ChoiceFrench, "Pour Zoé", "Hi Zoé, " + testURL + " (zoe@example.com)"},
+		{memberinvite.ChoiceEnglish, "For Zoé", "Hi Zoé, " + testURL + " in English"},
+		{memberinvite.ChoiceBoth, "Pour Zoé / For Zoé",
+			"Hi Zoé, " + testURL + " (zoe@example.com)\n\n--\n\nHi Zoé, " + testURL + " in English"},
+	} {
+		service := newTemplateService(t)
+		_, err := service.SetInviteTemplate(ctx, testInstance, memberinvite.LanguageFrench, storedTemplate, time.Now())
+		require.NoError(t, err)
+		_, err = service.SetInviteTemplate(ctx, testInstance, memberinvite.LanguageEnglish, storedEnglish, time.Now())
+		require.NoError(t, err)
+		recorder := &emailRecorder{}
+		service.Sender.Mail = recorder.send
+
+		results, err := service.SendInvites(ctx, testInstance, nil, false, tt.choice)
+		require.NoError(t, err, tt.choice)
+		require.Len(t, results, 1, tt.choice)
+		assert.Equal(t, SendSent, results[0].Status, tt.choice)
+		require.Len(t, recorder.sent, 1, tt.choice)
+		assert.Equal(t, tt.subject, recorder.sent[0].Subject, tt.choice)
+		assert.Equal(t, tt.body, recorder.sent[0].Body, tt.choice)
+	}
+}
+
+// With no language named and no stored template, the invitation is the
+// bilingual text sent before templates had a language.
+func TestSendInvites_NoLanguageSendsTheBilingualDefault(t *testing.T) {
+	service := newTemplateService(t)
 	recorder := &emailRecorder{}
 	service.Sender.Mail = recorder.send
-
-	results, err := service.SendInvites(ctx, testInstance, nil, false)
+	_, err := service.SendInvites(context.Background(), testInstance, nil, false, "")
 	require.NoError(t, err)
-	require.Len(t, results, 1)
-	assert.Equal(t, SendSent, results[0].Status)
 	require.Len(t, recorder.sent, 1)
-	assert.Equal(t, "Pour Zoé", recorder.sent[0].Subject)
-	assert.Equal(t, "Hi Zoé, "+testURL+" (zoe@example.com)", recorder.sent[0].Body)
+	want := memberinvite.Message(
+		memberinvite.Compose(memberinvite.DefaultTemplate(memberinvite.LanguageFrench), memberinvite.DefaultTemplate(memberinvite.LanguageEnglish)),
+		appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, testURL, recorder.sent[0].From, recorder.sent[0].Date)
+	assert.Equal(t, want, recorder.sent[0])
+	assert.Equal(t, "Invitation à Maurice / Invitation to Maurice", recorder.sent[0].Subject)
+	assert.True(t, strings.HasPrefix(recorder.sent[0].Body, "Bonjour Zoé,\n"))
+	assert.Contains(t, recorder.sent[0].Body, "\n\n--\n\nHi Zoé,\n")
 }
 
 // The template is read once per call: one changed while the call sends
@@ -194,23 +329,24 @@ func TestSendInvites_ReadsTheTemplateOncePerCall(t *testing.T) {
 	sender, _ := newThreeInvitees(t)
 	service := NewService(sender.Pool, readyConfig(), nil)
 	ctx := context.Background()
-	_, err := service.SetInviteTemplate(ctx, testInstance, storedTemplate, t0)
+	fr := memberinvite.LanguageFrench
+	_, err := service.SetInviteTemplate(ctx, testInstance, fr, storedTemplate, t0)
 	require.NoError(t, err)
 	changed := memberinvite.Template{Subject: "Changed", Body: "{{url}}"}
 	var subjects []string
 	service.Sender.Mail = func(ctx context.Context, e notify.Email) error {
 		subjects = append(subjects, e.Subject)
 		if len(subjects) == 1 {
-			_, err := service.SetInviteTemplate(ctx, testInstance, changed, t0)
+			_, err := service.SetInviteTemplate(ctx, testInstance, fr, changed, t0)
 			return err
 		}
 		return nil
 	}
-	_, err = service.SendInvites(ctx, testInstance, nil, false)
+	_, err = service.SendInvites(ctx, testInstance, nil, false, memberinvite.ChoiceFrench)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Pour ", "Pour ", "Pour "}, subjects)
 
-	_, err = service.SendInvites(ctx, testInstance, []string{"a@example.com"}, true)
+	_, err = service.SendInvites(ctx, testInstance, []string{"a@example.com"}, true, memberinvite.ChoiceFrench)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Pour ", "Pour ", "Pour ", "Changed"}, subjects)
 }

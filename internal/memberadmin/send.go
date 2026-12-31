@@ -152,11 +152,18 @@ type Sender struct {
 // cancelled, so an email sent is recorded, but no send starts once Budget
 // has passed. A refused email is that email's failure; a database error
 // stops the call and is returned with every email's result, the invitee it
-// stopped at and those after it failed.
-func (s Sender) SendInvites(ctx context.Context, instance string, emails []string, resend bool) ([]SendResult, error) {
+// stopped at and those after it failed. language is the invitation's
+// language (French, English, or both composed; the zero Choice is both,
+// and an unknown one memberinvite.ErrUnknownLanguage).
+func (s Sender) SendInvites(ctx context.Context, instance string, emails []string, resend bool,
+	language memberinvite.Choice,
+) ([]SendResult, error) {
 	instance, err := instanceName(instance)
 	if err != nil {
 		return nil, err
+	}
+	if language.Languages() == nil {
+		return nil, fmt.Errorf("%w: %q", memberinvite.ErrUnknownLanguage, language)
 	}
 	if err := checkEmails(emails, resend); err != nil {
 		return nil, err
@@ -175,7 +182,7 @@ func (s Sender) SendInvites(ctx context.Context, instance string, emails []strin
 		return nil, err
 	}
 	plan := planSend(members, emails, resend, pending)
-	run := s.run(ctx, s.inviter(instance, url), plan)
+	run := s.run(ctx, s.inviter(instance, url, language), plan)
 	return plan.results(run), run.err
 }
 
@@ -206,7 +213,7 @@ type sendRun struct {
 	overBudget bool
 }
 
-// run reads the instance's template once, then sends plan's invitees with
+// run reads the instance's invitation text once, then sends plan's invitees with
 // it one at a time until one stops with an error or the budget has passed;
 // a template read error stops the run at the first invitee.
 func (s Sender) run(ctx context.Context, in memberinvite.Inviter, plan sendPlan) sendRun {
@@ -279,7 +286,7 @@ func PendingAccess(recipe string, members appuser.Members, grants Grants) map[st
 	return pending
 }
 
-func (s Sender) inviter(instance, url string) memberinvite.Inviter {
+func (s Sender) inviter(instance, url string, language memberinvite.Choice) memberinvite.Inviter {
 	mailer := s.Mail
 	if mailer == nil {
 		smtp := s.Config.SMTP
@@ -295,6 +302,7 @@ func (s Sender) inviter(instance, url string) memberinvite.Inviter {
 		Instance: instance,
 		URL:      url,
 		From:     s.Config.From,
+		Language: language,
 		Now:      now,
 	}
 }

@@ -38,6 +38,7 @@ var memberErrorCodes = []struct {
 	{memberadmin.ErrSMTPNotConfigured, ErrorCodeSMTPNotConfigured},
 	{memberadmin.ErrInviteURLNotConfigured, ErrorCodeInviteURLNotConfigured},
 	{memberinvite.ErrInvalidTemplate, ErrorCodeInvalidTemplate},
+	{memberinvite.ErrUnknownLanguage, ErrorCodeInvalidArgument},
 }
 
 // MauriceMembersAdmin serves the @mauriceMembersAdmin fields
@@ -47,14 +48,14 @@ type MauriceMembersAdmin interface {
 	Create(ctx context.Context, instance string, entry appuser.MemberEntry) (memberadmin.Member, error)
 	Update(ctx context.Context, instance, email string, patch memberadmin.Patch) (memberadmin.Member, error)
 	Delete(ctx context.Context, instance, email string) error
-	SendInvites(ctx context.Context, instance string, emails []string, resend bool) ([]memberadmin.SendResult, error)
+	SendInvites(ctx context.Context, instance string, emails []string, resend bool, language memberinvite.Choice) ([]memberadmin.SendResult, error)
 	AccessList(ctx context.Context, instance string) ([]string, error)
 	RecordAccess(ctx context.Context, instance string, emails []string, at time.Time) (time.Time, error)
 	SetActive(ctx context.Context, instance, email string, active bool) (bool, error)
-	InviteTemplate(ctx context.Context, instance string) (memberinvite.StoredTemplate, error)
-	SetInviteTemplate(ctx context.Context, instance string, template memberinvite.Template, at time.Time) (memberinvite.StoredTemplate, error)
-	ResetInviteTemplate(ctx context.Context, instance string) (memberinvite.StoredTemplate, error)
-	PreviewInvite(ctx context.Context, instance string, email, subject, body *string) (memberadmin.Preview, error)
+	InviteTemplate(ctx context.Context, instance string, language memberinvite.Language) (memberinvite.StoredTemplate, error)
+	SetInviteTemplate(ctx context.Context, instance string, language memberinvite.Language, template memberinvite.Template, at time.Time) (memberinvite.StoredTemplate, error)
+	ResetInviteTemplate(ctx context.Context, instance string, language memberinvite.Language) (memberinvite.StoredTemplate, error)
+	PreviewInvite(ctx context.Context, instance string, req memberadmin.PreviewRequest) (memberadmin.Preview, error)
 }
 
 // errMembersAdminNotConfigured is returned when the resolver has no members
@@ -162,11 +163,13 @@ func (r *Resolver) deleteMauriceMember(ctx context.Context, instance, email stri
 	return true, nil
 }
 
-func (r *Resolver) sendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool) ([]*model.MauriceInviteResult, error) {
+func (r *Resolver) sendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool,
+	language *model.MauriceInviteLanguageChoice,
+) ([]*model.MauriceInviteResult, error) {
 	if r.MauriceMembers == nil {
 		return nil, errMembersAdminNotConfigured
 	}
-	results, err := r.MauriceMembers.SendInvites(ctx, instance, emails, resend != nil && *resend)
+	results, err := r.MauriceMembers.SendInvites(ctx, instance, emails, resend != nil && *resend, inviteChoice(language))
 	if err != nil && results == nil {
 		return nil, clientMemberError("sendMauriceInvites", err)
 	}

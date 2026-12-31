@@ -9,11 +9,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The default template renders the text the invitation had before
-// templates were editable.
+// bilingualDefault is the invitation of an instance with no stored
+// template and no language chosen: both defaults composed.
+func bilingualDefault() Template {
+	return Compose(DefaultTemplate(LanguageFrench), DefaultTemplate(LanguageEnglish))
+}
+
+// The two default templates composed render, byte for byte, the bilingual
+// text the invitation had before templates had a language.
 func TestMessage_DefaultTemplate(t *testing.T) {
 	at := time.Date(2026, 12, 27, 18, 0, 0, 0, time.UTC)
-	email := Message(DefaultTemplate(), appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, "https://maurice.example.com", "maurice@example.com", at)
+	email := Message(bilingualDefault(), appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, "https://maurice.example.com", "maurice@example.com", at)
 
 	assert.Equal(t, "maurice@example.com", email.From)
 	assert.Equal(t, []string{"zoe@example.com"}, email.To)
@@ -39,8 +45,34 @@ Sign in with this email address (zoe@example.com).
 	require.NoError(t, err, "the invitation renders")
 }
 
+func TestMessage_DefaultFrenchAlone(t *testing.T) {
+	email := Message(DefaultTemplate(LanguageFrench), appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"},
+		"https://maurice.example.com", "maurice@example.com", time.Time{})
+	assert.Equal(t, "Invitation à Maurice", email.Subject)
+	assert.Equal(t, `Bonjour Zoé,
+
+Tu es invité·e à essayer Maurice, l'assistant hockey du pool :
+https://maurice.example.com
+
+Connecte-toi avec cette adresse courriel (zoe@example.com).
+`, email.Body)
+}
+
+func TestMessage_DefaultEnglishAlone(t *testing.T) {
+	email := Message(DefaultTemplate(LanguageEnglish), appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"},
+		"https://maurice.example.com", "maurice@example.com", time.Time{})
+	assert.Equal(t, "Invitation to Maurice", email.Subject)
+	assert.Equal(t, `Hi Zoé,
+
+You are invited to try Maurice, the pool's hockey assistant:
+https://maurice.example.com
+
+Sign in with this email address (zoe@example.com).
+`, email.Body)
+}
+
 func TestMessage_WithoutName(t *testing.T) {
-	email := Message(DefaultTemplate(), appuser.Invitee{Email: "x@example.com"}, "https://m.example.com", "m@example.com", time.Time{})
+	email := Message(bilingualDefault(), appuser.Invitee{Email: "x@example.com"}, "https://m.example.com", "m@example.com", time.Time{})
 	assert.Contains(t, email.Body, "Bonjour,\n")
 	assert.Contains(t, email.Body, "\nHi,\n")
 }

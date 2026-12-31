@@ -40,6 +40,8 @@ already sent to them for that instance (app_member_invites); --invite-resend
 names members to send it again. Each sent invitation is recorded (first and
 last send, count); one the SMTP server refuses is not, so the next run tries
 it again, and the command exits non-zero once every other invitee was tried.
+--language picks the invitation's language: fr or en (that template alone) or
+both (the default: the French then the English template, as one mail).
 --invite-dry-run lists who was invited and who would be, sending nothing. An
 inactive member (see set-active) is not invited, even with --invite-resend. On an
 instance --maurice-access-recipes lists, a member Cloudflare Access does not
@@ -64,6 +66,8 @@ type sendInvitesSettings struct {
 	// resend holds the lower-case login emails to invite again.
 	resend map[string]bool
 	smtp   notify.SMTPConfig
+	// language is --language as given, parsed by validate.
+	language string
 	// recipes is --maurice-access-recipes as given, parsed by validate.
 	recipes string
 }
@@ -77,6 +81,7 @@ func sendInvitesSettingsFromFlags() sendInvitesSettings {
 		resend:   parseResend(viper.GetString(config.FlagInviteResend)),
 		smtp:     smtpConfigFromFlags(),
 		recipes:  viper.GetString(config.FlagMauriceAccessRecipes),
+		language: viper.GetString(config.FlagInviteLanguage),
 	}
 }
 
@@ -110,7 +115,19 @@ func (s sendInvitesSettings) validate() error {
 	if _, err := s.accessRecipes(); err != nil {
 		errs = append(errs, err)
 	}
+	if _, err := s.choice(); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
+}
+
+// choice parses s.language (--language).
+func (s sendInvitesSettings) choice() (memberinvite.Choice, error) {
+	choice, err := memberinvite.ParseChoice(s.language)
+	if err != nil {
+		return "", fmt.Errorf("--%s: %w", config.FlagInviteLanguage, err)
+	}
+	return choice, nil
 }
 
 // accessRecipes parses s.recipes (--maurice-access-recipes).
@@ -161,6 +178,10 @@ func sendInstanceInvites(ctx context.Context, out io.Writer, pool *pgxpool.Pool,
 	if err != nil || len(invitees) == 0 {
 		return err
 	}
+	language, err := settings.choice()
+	if err != nil {
+		return err
+	}
 	inviter := memberinvite.Inviter{
 		Store:    memberinvite.NewPGStore(pool),
 		Mail:     mail,
@@ -168,6 +189,7 @@ func sendInstanceInvites(ctx context.Context, out io.Writer, pool *pgxpool.Pool,
 		URL:      settings.url,
 		From:     settings.from,
 		Now:      time.Now,
+		Language: language,
 	}
 	return sendInvites(ctx, out, inviter, invitees, settings.resend, settings.dryRun)
 }

@@ -51,13 +51,19 @@ type Inviter struct {
 	From string
 	// Now gives each invitation's date and recorded time.
 	Now func() time.Time
+	// Language is the invitation's language: French, English or, the
+	// zero value, both (Compose).
+	Language Choice
 }
 
-// Validate refuses an inviter that cannot send: no instance, an invalid URL
-// or sender.
+// Validate refuses an inviter that cannot send: no instance, an unknown
+// language, an invalid URL or sender.
 func (in Inviter) Validate() error {
 	if in.Instance == "" {
 		return errors.New("instance name is empty")
+	}
+	if in.Language.Languages() == nil {
+		return fmt.Errorf("%w: %q", ErrUnknownLanguage, in.Language)
 	}
 	if err := ValidateURL(in.URL); err != nil {
 		return err
@@ -94,7 +100,7 @@ func (in Inviter) Preview(ctx context.Context, invitees []appuser.Invitee, resen
 
 // Send invites every invitee not invited yet, and again those whose
 // lower-case email is in resend, in order, with the instance's invitation
-// template read once at the start (Template). A failed email is that invitee's
+// text in in.Language read once at the start (Template). A failed email is that invitee's
 // StatusFailed outcome and the others are still tried; any other error
 // (validation, the database) stops the run and is returned with the
 // outcomes so far.
@@ -106,17 +112,13 @@ func (in Inviter) Send(ctx context.Context, invitees []appuser.Invitee, resend m
 	return in.SendWith(ctx, template, invitees, resend)
 }
 
-// Template validates the inviter and reads the instance's invitation
-// template (PGStore.Template), for a caller sending through SendWith.
+// Template validates the inviter and reads the instance's invitation text
+// in in.Language (PGStore.Templates), for a caller sending through SendWith.
 func (in Inviter) Template(ctx context.Context) (Template, error) {
 	if err := in.Validate(); err != nil {
 		return Template{}, err
 	}
-	stored, err := in.Store.Template(ctx, in.Instance)
-	if err != nil {
-		return Template{}, err
-	}
-	return stored.Template, nil
+	return in.Store.Templates(ctx, in.Instance, in.Language)
 }
 
 // SendWith is Send with template, already read, as the invitation text.

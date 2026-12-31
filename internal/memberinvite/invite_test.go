@@ -77,7 +77,7 @@ func TestInviter_SendsOnceAndRecords(t *testing.T) {
 	wantAt := first.Truncate(time.Microsecond)
 	assert.Equal(t, []Outcome{{Invitee: eric, Status: StatusSent, SentAt: wantAt, Sends: 1}}, outcomes)
 	require.Len(t, mailer.sent, 1)
-	assert.Equal(t, Message(DefaultTemplate(), eric, testURL, testFrom, wantAt), mailer.sent[0])
+	assert.Equal(t, Message(bilingualDefault(), eric, testURL, testFrom, wantAt), mailer.sent[0])
 
 	second := wantAt.Add(time.Hour)
 	inviter.Now = fixedClock(second)
@@ -293,7 +293,7 @@ func TestInviter_ResendSendsAgainAndCounts(t *testing.T) {
 		{Invitee: zoe, Status: StatusSent, SentAt: second, Sends: 1},
 	}, outcomes, "a resend of a member never invited is their first invite")
 	assert.Equal(t, []string{"eric@example.com", "eric@example.com", "zoe@example.com"}, mailer.recipients())
-	assert.Equal(t, Message(DefaultTemplate(), eric, testURL, testFrom, second), mailer.sent[1], "the resent invitation carries its own date")
+	assert.Equal(t, Message(bilingualDefault(), eric, testURL, testFrom, second), mailer.sent[1], "the resent invitation carries its own date")
 
 	sent, err := store.Sent(context.Background(), testInstance)
 	require.NoError(t, err)

@@ -818,6 +818,7 @@ type ComplexityRoot struct {
 		Body         func(childComplexity int) int
 		Instance     func(childComplexity int) int
 		IsDefault    func(childComplexity int) int
+		Language     func(childComplexity int) int
 		Placeholders func(childComplexity int) int
 		Subject      func(childComplexity int) int
 		UpdatedAt    func(childComplexity int) int
@@ -1213,13 +1214,13 @@ type ComplexityRoot struct {
 		RefreshNews                  func(childComplexity int, input *model.RefreshNewsInput) int
 		ResetDraftOverride           func(childComplexity int, id string, reason string) int
 		ResetInstanceTeamOffers      func(childComplexity int, instance string) int
-		ResetMauriceInviteTemplate   func(childComplexity int, instance string) int
+		ResetMauriceInviteTemplate   func(childComplexity int, instance string, language model.MauriceInviteLanguage) int
 		ResetTeamOffer               func(childComplexity int, instance string, username string) int
 		ResolveMauriceDraftConflict  func(childComplexity int, input model.MauriceDraftResolveInput) int
 		ResumeSimExperimentBatch     func(childComplexity int, id int) int
-		SendMauriceInvites           func(childComplexity int, instance string, emails []string, resend *bool) int
+		SendMauriceInvites           func(childComplexity int, instance string, emails []string, resend *bool, language *model.MauriceInviteLanguageChoice) int
 		SetMauriceDraftShortlist     func(childComplexity int, input model.MauriceDraftShortlistInput) int
-		SetMauriceInviteTemplate     func(childComplexity int, instance string, subject string, body string) int
+		SetMauriceInviteTemplate     func(childComplexity int, instance string, subject string, body string, language model.MauriceInviteLanguage) int
 		SetMauriceMemberActive       func(childComplexity int, instance string, email string, active bool) int
 		StartMauriceDraftWatch       func(childComplexity int, input model.MauriceDraftSessionRefInput) int
 		StopMauriceDraftWatch        func(childComplexity int, input model.MauriceDraftSessionRefInput) int
@@ -1347,7 +1348,7 @@ type ComplexityRoot struct {
 		MauriceConversations           func(childComplexity int, limit *int) int
 		MauriceDraftBoard              func(childComplexity int, input model.MauriceDraftBoardInput) int
 		MauriceDraftEvents             func(childComplexity int, league string, season *int, afterStateVersion int64, limit *int) int
-		MauriceInviteTemplate          func(childComplexity int, instance string) int
+		MauriceInviteTemplate          func(childComplexity int, instance string, language model.MauriceInviteLanguage) int
 		MauriceMe                      func(childComplexity int) int
 		MauriceMembers                 func(childComplexity int, instance string) int
 		MauriceModel                   func(childComplexity int) int
@@ -1370,7 +1371,7 @@ type ComplexityRoot struct {
 		Player                         func(childComplexity int, id int64) int
 		PlayerSeasonTotals             func(childComplexity int, playerID int64) int
 		Players                        func(childComplexity int, filter *model.PlayerFilter) int
-		PreviewMauriceInvite           func(childComplexity int, instance string, email *string, subject *string, body *string) int
+		PreviewMauriceInvite           func(childComplexity int, instance string, email *string, subject *string, body *string, language *model.MauriceInviteLanguageChoice) int
 		ProcessPlayersProgress         func(childComplexity int) int
 		ProcessPlayersResult           func(childComplexity int) int
 		ProcessPlayersResultData       func(childComplexity int) int
@@ -1946,12 +1947,12 @@ type MutationResolver interface {
 	UndoMauriceDraftPick(ctx context.Context, input model.MauriceDraftSlotInput) (*model.MauriceDraftSyncStatus, error)
 	ResolveMauriceDraftConflict(ctx context.Context, input model.MauriceDraftResolveInput) (*model.MauriceDraftSyncStatus, error)
 	SetMauriceDraftShortlist(ctx context.Context, input model.MauriceDraftShortlistInput) (*model.MauriceDraftSyncStatus, error)
-	SetMauriceInviteTemplate(ctx context.Context, instance string, subject string, body string) (*model.MauriceInviteTemplate, error)
-	ResetMauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error)
+	SetMauriceInviteTemplate(ctx context.Context, instance string, subject string, body string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error)
+	ResetMauriceInviteTemplate(ctx context.Context, instance string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error)
 	CreateMauriceMember(ctx context.Context, input model.CreateMauriceMemberInput) (*model.MauriceMember, error)
 	UpdateMauriceMember(ctx context.Context, instance string, email string, input model.UpdateMauriceMemberInput) (*model.MauriceMember, error)
 	DeleteMauriceMember(ctx context.Context, instance string, email string) (bool, error)
-	SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool) ([]*model.MauriceInviteResult, error)
+	SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool, language *model.MauriceInviteLanguageChoice) ([]*model.MauriceInviteResult, error)
 	RecordMauriceAccess(ctx context.Context, instance string, emails []string) (*time.Time, error)
 	SetMauriceMemberActive(ctx context.Context, instance string, email string, active bool) (bool, error)
 	MauriceSetTeams(ctx context.Context, teams []*model.TeamRef) (*model.MauriceTeamChoices, error)
@@ -2025,8 +2026,8 @@ type QueryResolver interface {
 	MauriceDraftBoard(ctx context.Context, input model.MauriceDraftBoardInput) (*model.MauriceDraftBoard, error)
 	MauriceDraftEvents(ctx context.Context, league string, season *int, afterStateVersion int64, limit *int) ([]*model.MauriceDraftSessionEvent, error)
 	GameStory(ctx context.Context, gameID int64) (*winprob.Story, error)
-	MauriceInviteTemplate(ctx context.Context, instance string) (*model.MauriceInviteTemplate, error)
-	PreviewMauriceInvite(ctx context.Context, instance string, email *string, subject *string, body *string) (*model.MauriceInvitePreview, error)
+	MauriceInviteTemplate(ctx context.Context, instance string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error)
+	PreviewMauriceInvite(ctx context.Context, instance string, email *string, subject *string, body *string, language *model.MauriceInviteLanguageChoice) (*model.MauriceInvitePreview, error)
 	MauriceMe(ctx context.Context) (*model.MauriceMe, error)
 	MauriceMembers(ctx context.Context, instance string) (*model.MauriceMembers, error)
 	MauriceAccessList(ctx context.Context, instance string) ([]string, error)
@@ -5589,6 +5590,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MauriceInviteTemplate.IsDefault(childComplexity), true
+	case "MauriceInviteTemplate.language":
+		if e.ComplexityRoot.MauriceInviteTemplate.Language == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceInviteTemplate.Language(childComplexity), true
 	case "MauriceInviteTemplate.placeholders":
 		if e.ComplexityRoot.MauriceInviteTemplate.Placeholders == nil {
 			break
@@ -7412,7 +7419,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ResetMauriceInviteTemplate(childComplexity, args["instance"].(string)), true
+		return e.ComplexityRoot.Mutation.ResetMauriceInviteTemplate(childComplexity, args["instance"].(string), args["language"].(model.MauriceInviteLanguage)), true
 	case "Mutation.resetTeamOffer":
 		if e.ComplexityRoot.Mutation.ResetTeamOffer == nil {
 			break
@@ -7456,7 +7463,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SendMauriceInvites(childComplexity, args["instance"].(string), args["emails"].([]string), args["resend"].(*bool)), true
+		return e.ComplexityRoot.Mutation.SendMauriceInvites(childComplexity, args["instance"].(string), args["emails"].([]string), args["resend"].(*bool), args["language"].(*model.MauriceInviteLanguageChoice)), true
 	case "Mutation.setMauriceDraftShortlist":
 		if e.ComplexityRoot.Mutation.SetMauriceDraftShortlist == nil {
 			break
@@ -7478,7 +7485,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetMauriceInviteTemplate(childComplexity, args["instance"].(string), args["subject"].(string), args["body"].(string)), true
+		return e.ComplexityRoot.Mutation.SetMauriceInviteTemplate(childComplexity, args["instance"].(string), args["subject"].(string), args["body"].(string), args["language"].(model.MauriceInviteLanguage)), true
 	case "Mutation.setMauriceMemberActive":
 		if e.ComplexityRoot.Mutation.SetMauriceMemberActive == nil {
 			break
@@ -8248,7 +8255,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.MauriceInviteTemplate(childComplexity, args["instance"].(string)), true
+		return e.ComplexityRoot.Query.MauriceInviteTemplate(childComplexity, args["instance"].(string), args["language"].(model.MauriceInviteLanguage)), true
 	case "Query.mauriceMe":
 		if e.ComplexityRoot.Query.MauriceMe == nil {
 			break
@@ -8486,7 +8493,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.PreviewMauriceInvite(childComplexity, args["instance"].(string), args["email"].(*string), args["subject"].(*string), args["body"].(*string)), true
+		return e.ComplexityRoot.Query.PreviewMauriceInvite(childComplexity, args["instance"].(string), args["email"].(*string), args["subject"].(*string), args["body"].(*string), args["language"].(*model.MauriceInviteLanguageChoice)), true
 	case "Query.processPlayersProgress":
 		if e.ComplexityRoot.Query.ProcessPlayersProgress == nil {
 			break
@@ -12293,6 +12300,32 @@ type GameStoryXGCoverage {
 # the message naming the problem: an unknown placeholder, an unpaired {{ or
 # }}, a body without {{url}}, an empty part, a subject that is not one line,
 # a subject over 200 or a body over 10000 characters.
+#
+# Each instance has a French and an English template, each with its own
+# built-in text and validated on its own. A bilingual invitation (BOTH, the
+# default of sendMauriceInvites and previewMauriceInvite) is composed by
+# PuckDB, never by the client: the French subject, " / ", the English
+# subject; the French body (trailing line breaks removed), a blank line,
+# "--", a blank line, then the English body. With both templates at their
+# built-in text it is the bilingual invitation sent before languages existed.
+
+"""The language of one stored invitation template."""
+enum MauriceInviteLanguage {
+	"""Québec French."""
+	FR
+	"""English."""
+	EN
+}
+
+"""The language an invitation is sent or previewed in."""
+enum MauriceInviteLanguageChoice {
+	"""The French template alone."""
+	FR
+	"""The English template alone."""
+	EN
+	"""Both templates composed by PuckDB, French then English."""
+	BOTH
+}
 
 """One placeholder a template may use."""
 type MauriceInvitePlaceholder {
@@ -12301,12 +12334,13 @@ type MauriceInvitePlaceholder {
 	description: String!
 }
 
-"""An instance's invitation template."""
+"""An instance's invitation template in one language."""
 type MauriceInviteTemplate {
 	instance: String!
+	language: MauriceInviteLanguage!
 	subject: String!
 	body: String!
-	"""Whether no template is stored and the built-in text applies."""
+	"""Whether no template is stored in this language and its built-in text applies."""
 	isDefault: Boolean!
 	"""When the stored template was set; null for the default."""
 	updatedAt: Time
@@ -12325,17 +12359,17 @@ type MauriceInvitePreview {
 }
 
 extend type Query {
-	"""Admin: instance's invitation template, the built-in one (isDefault) when none is stored."""
-	mauriceInviteTemplate(instance: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
-	"""Admin: renders an invitation of instance without sending or storing anything: subject and body where given (a draft, validated as setMauriceInviteTemplate validates it: INVALID_TEMPLATE), else the instance's template; for the member with email (any member, case-insensitive; MEMBER_NOT_FOUND otherwise), or a sample member when email is omitted. The link is the instance's --invite-urls entry (INVITE_URL_NOT_CONFIGURED without one)."""
-	previewMauriceInvite(instance: String!, email: String, subject: String, body: String): MauriceInvitePreview! @admin @mauriceMembersAdmin
+	"""Admin: instance's invitation template in language, the built-in one (isDefault) when none is stored in it."""
+	mauriceInviteTemplate(instance: String!, language: MauriceInviteLanguage!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: renders an invitation of instance in language (default BOTH, as sendMauriceInvites sends it) without sending or storing anything: the instance's templates, or, with subject or body (a draft, validated as setMauriceInviteTemplate validates it: INVALID_TEMPLATE), that language's template with the given parts replaced, which needs language FR or EN (INVALID_ARGUMENT with BOTH); for the member with email (any member, case-insensitive; MEMBER_NOT_FOUND otherwise), or a sample member when email is omitted. The link is the instance's --invite-urls entry (INVITE_URL_NOT_CONFIGURED without one)."""
+	previewMauriceInvite(instance: String!, email: String, subject: String, body: String, language: MauriceInviteLanguageChoice = BOTH): MauriceInvitePreview! @admin @mauriceMembersAdmin
 }
 
 extend type Mutation {
-	"""Admin: stores instance's invitation template, replacing the one stored; sendMauriceInvites and ` + "`" + `puckdb user send-invites` + "`" + ` render it. INVALID_TEMPLATE when refused."""
-	setMauriceInviteTemplate(instance: String!, subject: String!, body: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
-	"""Admin: deletes instance's stored template, so the built-in text applies again; returns it."""
-	resetMauriceInviteTemplate(instance: String!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: stores instance's invitation template in language, replacing the one stored in it; sendMauriceInvites and ` + "`" + `puckdb user send-invites` + "`" + ` render it. INVALID_TEMPLATE when refused."""
+	setMauriceInviteTemplate(instance: String!, subject: String!, body: String!, language: MauriceInviteLanguage!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
+	"""Admin: deletes instance's stored template in language, so its built-in text applies again; returns it."""
+	resetMauriceInviteTemplate(instance: String!, language: MauriceInviteLanguage!): MauriceInviteTemplate! @admin @mauriceMembersAdmin
 }
 `, BuiltIn: false},
 	{Name: "../maurice_me.graphqls", Input: `# The caller as Maurice knows them, for the client's greeting. Needs the
@@ -12541,8 +12575,8 @@ extend type Mutation {
 	updateMauriceMember(instance: String!, email: String!, input: UpdateMauriceMemberInput!): MauriceMember! @admin @mauriceMembersAdmin
 	"""Admin: deletes a member row (its users, sessions, conversations and invitation record stay); MEMBER_NOT_FOUND when there is none. Returns true."""
 	deleteMauriceMember(instance: String!, email: String!): Boolean! @admin @mauriceMembersAdmin
-	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. An inactive member is SKIPPED as INACTIVE, even with resend. On an instance --maurice-access-recipes lists, a member Cloudflare Access does not admit yet is SKIPPED as ACCESS_PENDING, even with resend. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects."""
-	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
+	"""Admin: emails invitations to instance's members marked invite and records each in the same transaction as its send. Without emails, every one not invited yet (the others SKIPPED as ALREADY_SENT); with emails (at most 200), only those, one result per distinct email in order; an invited member again only with resend: true, which requires emails. A blank email is INVALID_EMAIL. An inactive member is SKIPPED as INACTIVE, even with resend. On an instance --maurice-access-recipes lists, a member Cloudflare Access does not admit yet is SKIPPED as ACCESS_PENDING, even with resend. A refused email is FAILED and the others are still tried. A database error stops the call: the response carries both the error and every email's result, the email it stopped at and those after it FAILED. No send starts once the call has run 5 minutes; the emails left are FAILED. SMTP_NOT_CONFIGURED or INVITE_URL_NOT_CONFIGURED refuse the call before anything is sent. The sends finish even if the client disconnects. language picks the invitation's language: FR or EN alone, or BOTH (the default), composed by PuckDB French then English (see maurice_invite_template.graphqls)."""
+	sendMauriceInvites(instance: String!, emails: [String!], resend: Boolean = false, language: MauriceInviteLanguageChoice = BOTH): [MauriceInviteResult!]! @admin @mauriceMembersAdmin
 	"""Admin: records emails as the set Cloudflare Access was just applied with on instance, replacing the instance's whole set (an empty list included) in one transaction, and returns the apply time. Emails are validated (INVALID_EMAIL), lower-cased and kept once; at most 10000 (INVALID_ARGUMENT). The set need not match the members: a member added during the apply stays PENDING_GRANT (` + "`" + `puckdb user record-access` + "`" + `)."""
 	recordMauriceAccess(instance: String!, emails: [String!]!): Time! @admin
 	"""Admin: sets whether instance's member email (case-insensitive) is active and returns whether they were before; a member already at that value is left unchanged. MEMBER_NOT_FOUND when there is none (` + "`" + `puckdb user set-active` + "`" + `)."""
@@ -15861,6 +15895,8 @@ func (ec *executionContext) childFields_MauriceInviteTemplate(ctx context.Contex
 	switch field.Name {
 	case "instance":
 		return ec.fieldContext_MauriceInviteTemplate_instance(ctx, field)
+	case "language":
+		return ec.fieldContext_MauriceInviteTemplate_language(ctx, field)
 	case "subject":
 		return ec.fieldContext_MauriceInviteTemplate_subject(ctx, field)
 	case "body":
@@ -18270,6 +18306,14 @@ func (ec *executionContext) field_Mutation_resetMauriceInviteTemplate_args(ctx c
 		return nil, err
 	}
 	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "language",
+		func(ctx context.Context, v any) (model.MauriceInviteLanguage, error) {
+			return ec.unmarshalNMauriceInviteLanguage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguage(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["language"] = arg1
 	return args, nil
 }
 
@@ -18350,6 +18394,14 @@ func (ec *executionContext) field_Mutation_sendMauriceInvites_args(ctx context.C
 		return nil, err
 	}
 	args["resend"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "language",
+		func(ctx context.Context, v any) (*model.MauriceInviteLanguageChoice, error) {
+			return ec.unmarshalOMauriceInviteLanguageChoice2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguageChoice(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["language"] = arg3
 	return args, nil
 }
 
@@ -18394,6 +18446,14 @@ func (ec *executionContext) field_Mutation_setMauriceInviteTemplate_args(ctx con
 		return nil, err
 	}
 	args["body"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "language",
+		func(ctx context.Context, v any) (model.MauriceInviteLanguage, error) {
+			return ec.unmarshalNMauriceInviteLanguage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguage(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["language"] = arg3
 	return args, nil
 }
 
@@ -18872,6 +18932,14 @@ func (ec *executionContext) field_Query_mauriceInviteTemplate_args(ctx context.C
 		return nil, err
 	}
 	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "language",
+		func(ctx context.Context, v any) (model.MauriceInviteLanguage, error) {
+			return ec.unmarshalNMauriceInviteLanguage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguage(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["language"] = arg1
 	return args, nil
 }
 
@@ -19408,6 +19476,14 @@ func (ec *executionContext) field_Query_previewMauriceInvite_args(ctx context.Co
 		return nil, err
 	}
 	args["body"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "language",
+		func(ctx context.Context, v any) (*model.MauriceInviteLanguageChoice, error) {
+			return ec.unmarshalOMauriceInviteLanguageChoice2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguageChoice(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["language"] = arg4
 	return args, nil
 }
 
@@ -33575,6 +33651,29 @@ func (ec *executionContext) fieldContext_MauriceInviteTemplate_instance(_ contex
 	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "String")
 }
 
+func (ec *executionContext) _MauriceInviteTemplate_language(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceInviteTemplate_language(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Language, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.MauriceInviteLanguage) graphql.Marshaler {
+			return ec.marshalNMauriceInviteLanguage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceInviteTemplate_language(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceInviteTemplate", field, false, false, "MauriceInviteLanguage")
+}
+
 func (ec *executionContext) _MauriceInviteTemplate_subject(ctx context.Context, field graphql.CollectedField, obj *model.MauriceInviteTemplate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40724,7 +40823,7 @@ func (ec *executionContext) _Mutation_setMauriceInviteTemplate(ctx context.Conte
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetMauriceInviteTemplate(ctx, fc.Args["instance"].(string), fc.Args["subject"].(string), fc.Args["body"].(string))
+			return ec.Resolvers.Mutation().SetMauriceInviteTemplate(ctx, fc.Args["instance"].(string), fc.Args["subject"].(string), fc.Args["body"].(string), fc.Args["language"].(model.MauriceInviteLanguage))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -40788,7 +40887,7 @@ func (ec *executionContext) _Mutation_resetMauriceInviteTemplate(ctx context.Con
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ResetMauriceInviteTemplate(ctx, fc.Args["instance"].(string))
+			return ec.Resolvers.Mutation().ResetMauriceInviteTemplate(ctx, fc.Args["instance"].(string), fc.Args["language"].(model.MauriceInviteLanguage))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -41044,7 +41143,7 @@ func (ec *executionContext) _Mutation_sendMauriceInvites(ctx context.Context, fi
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SendMauriceInvites(ctx, fc.Args["instance"].(string), fc.Args["emails"].([]string), fc.Args["resend"].(*bool))
+			return ec.Resolvers.Mutation().SendMauriceInvites(ctx, fc.Args["instance"].(string), fc.Args["emails"].([]string), fc.Args["resend"].(*bool), fc.Args["language"].(*model.MauriceInviteLanguageChoice))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -45233,7 +45332,7 @@ func (ec *executionContext) _Query_mauriceInviteTemplate(ctx context.Context, fi
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().MauriceInviteTemplate(ctx, fc.Args["instance"].(string))
+			return ec.Resolvers.Query().MauriceInviteTemplate(ctx, fc.Args["instance"].(string), fc.Args["language"].(model.MauriceInviteLanguage))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -45297,7 +45396,7 @@ func (ec *executionContext) _Query_previewMauriceInvite(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().PreviewMauriceInvite(ctx, fc.Args["instance"].(string), fc.Args["email"].(*string), fc.Args["subject"].(*string), fc.Args["body"].(*string))
+			return ec.Resolvers.Query().PreviewMauriceInvite(ctx, fc.Args["instance"].(string), fc.Args["email"].(*string), fc.Args["subject"].(*string), fc.Args["body"].(*string), fc.Args["language"].(*model.MauriceInviteLanguageChoice))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -63575,6 +63674,11 @@ func (ec *executionContext) _MauriceInviteTemplate(ctx context.Context, sel ast.
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "language":
+			out.Values[i] = ec._MauriceInviteTemplate_language(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "subject":
 			out.Values[i] = ec._MauriceInviteTemplate_subject(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -72198,6 +72302,16 @@ func (ec *executionContext) marshalNMauriceDraftWatchStatus2ᚖgithubᚗcomᚋsp
 	return ec._MauriceDraftWatchStatus(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNMauriceInviteLanguage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguage(ctx context.Context, v any) (model.MauriceInviteLanguage, error) {
+	var res model.MauriceInviteLanguage
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMauriceInviteLanguage2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguage(ctx context.Context, sel ast.SelectionSet, v model.MauriceInviteLanguage) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNMauriceInvitePlaceholder2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInvitePlaceholderᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceInvitePlaceholder) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -74315,6 +74429,22 @@ func (ec *executionContext) marshalOMauriceDraftPlayer2ᚖgithubᚗcomᚋsperano
 		return graphql.Null
 	}
 	return ec._MauriceDraftPlayer(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMauriceInviteLanguageChoice2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguageChoice(ctx context.Context, v any) (*model.MauriceInviteLanguageChoice, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.MauriceInviteLanguageChoice)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMauriceInviteLanguageChoice2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteLanguageChoice(ctx context.Context, sel ast.SelectionSet, v *model.MauriceInviteLanguageChoice) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOMauriceInviteSkipReason2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceInviteSkipReason(ctx context.Context, v any) (*model.MauriceInviteSkipReason, error) {

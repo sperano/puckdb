@@ -28,8 +28,8 @@ func (r *mutationResolver) DeleteMauriceMember(ctx context.Context, instance str
 }
 
 // SendMauriceInvites is the resolver for the sendMauriceInvites field.
-func (r *mutationResolver) SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool) ([]*model.MauriceInviteResult, error) {
-	return r.sendMauriceInvites(ctx, instance, emails, resend)
+func (r *mutationResolver) SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool, language *model.MauriceInviteLanguageChoice) ([]*model.MauriceInviteResult, error) {
+	return r.sendMauriceInvites(ctx, instance, emails, resend, language)
 }
 
 // RecordMauriceAccess is the resolver for the recordMauriceAccess field.

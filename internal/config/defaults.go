@@ -410,6 +410,9 @@ const (
 	DefaultInviteDryRun = false
 	// DefaultInviteResend resends no invitation.
 	DefaultInviteResend = ""
+	// DefaultInviteLanguage sends the bilingual invitation, French then
+	// English (memberinvite.ChoiceBoth).
+	DefaultInviteLanguage = "both"
 )
 
 // Draft helper report defaults
