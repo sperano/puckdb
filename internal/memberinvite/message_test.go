@@ -74,8 +74,8 @@ Sign in with this email address (zoe@example.com).
 
 func TestMessage_WithoutName(t *testing.T) {
 	email := Message(bilingualDefault(), appuser.Invitee{Email: "x@example.com"}, "https://m.example.com", "m@example.com", time.Time{})
-	assert.True(t, strings.HasPrefix(email.Body, "Bonjour ,\n"), email.Body)
-	assert.Contains(t, email.Body, "\n--\n\nHi ,\n")
+	assert.True(t, strings.HasPrefix(email.Body, "Bonjour,\n"), email.Body)
+	assert.Contains(t, email.Body, "\n--\n\nHi,\n")
 }
 
 func TestMessage_RendersTheGivenTemplate(t *testing.T) {

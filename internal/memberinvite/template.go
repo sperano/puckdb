@@ -38,7 +38,7 @@ type Placeholder struct {
 
 // placeholders lists every placeholder, in the order Placeholders gives.
 var placeholders = []Placeholder{
-	{PlaceholderName, "the member's name, empty when none"},
+	{PlaceholderName, "the member's name; empty when none, the space before it removed"},
 	{PlaceholderEmail, "the member's login email"},
 	{PlaceholderURL, "the instance's address (--invite-urls); required in the body"},
 }
@@ -178,15 +178,30 @@ func usedPlaceholders(text string) []string {
 // Render gives the subject and body for invitee at the instance's
 // instanceURL. Each placeholder is replaced once, in one pass, so a value
 // holding "{{url}}" stays as it is; a line break in a value becomes a space
-// in the subject, which must stay one line. A placeholder Validate would
-// refuse is left as written.
+// in the subject, which must stay one line. For a member without a name,
+// {{name}} also takes the space before it, so "Bonjour {{name}}," reads
+// "Bonjour,". A placeholder Validate would refuse is left as written.
 func (t Template) Render(invitee appuser.Invitee, instanceURL string) (subject, body string) {
 	values := placeholderValues(invitee, instanceURL)
 	subjectValues := make(map[string]string, len(values))
 	for name, value := range values {
 		subjectValues[name] = oneLine(value)
 	}
-	return substitute(t.Subject, subjectValues), substitute(t.Body, values)
+	subjectText, bodyText := t.Subject, t.Body
+	if invitee.Name == "" {
+		subjectText, bodyText = dropSpaceBeforeName(subjectText), dropSpaceBeforeName(bodyText)
+	}
+	return substitute(subjectText, subjectValues), substitute(bodyText, values)
+}
+
+// spacedName is {{name}} with the space that separates it from the word
+// before it.
+const spacedName = " {{" + PlaceholderName + "}}"
+
+// dropSpaceBeforeName removes the space before each {{name}}, for a member
+// whose name renders empty.
+func dropSpaceBeforeName(text string) string {
+	return strings.ReplaceAll(text, spacedName, spacedName[1:])
 }
 
 func placeholderValues(invitee appuser.Invitee, instanceURL string) map[string]string {

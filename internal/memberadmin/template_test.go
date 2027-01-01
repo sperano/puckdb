@@ -147,19 +147,19 @@ func TestPreviewInvite_PartsFromTheStoredTemplateOfTheLanguage(t *testing.T) {
 		Language: memberinvite.ChoiceFrench, Email: new("max@example.com"), Body: new("new {{url}}"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "Pour ", Body: "new " + testURL}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "Pour", Body: "new " + testURL}, preview)
 
 	preview, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{
 		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Body: new("new {{url}}"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "For ", Body: "new " + testURL}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "For", Body: "new " + testURL}, preview)
 
 	preview, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{
 		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Subject: new("new subject"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "new subject", Body: "Hi , " + testURL + " in English"}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "new subject", Body: "Hi, " + testURL + " in English"}, preview)
 }
 
 // Without a draft, a preview renders what sendMauriceInvites sends in the
@@ -344,9 +344,9 @@ func TestSendInvites_ReadsTheTemplateOncePerCall(t *testing.T) {
 	}
 	_, err = service.SendInvites(ctx, testInstance, nil, false, memberinvite.ChoiceFrench)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Pour ", "Pour ", "Pour "}, subjects)
+	assert.Equal(t, []string{"Pour", "Pour", "Pour"}, subjects)
 
 	_, err = service.SendInvites(ctx, testInstance, []string{"a@example.com"}, true, memberinvite.ChoiceFrench)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Pour ", "Pour ", "Pour ", "Changed"}, subjects)
+	assert.Equal(t, []string{"Pour", "Pour", "Pour", "Changed"}, subjects)
 }
