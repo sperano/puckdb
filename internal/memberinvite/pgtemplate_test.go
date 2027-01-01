@@ -17,9 +17,9 @@ func openTemplateStore(t *testing.T) *PGStore {
 	return NewPGStore(pgtest.Open(t, "app_member_invites", "app_member_invite_templates"))
 }
 
-var customTemplate = Template{Subject: "Maurice t'attend, {{name}}", Body: "{{greeting_fr}}\n\n{{url}}\n({{email}})\n"}
+var customTemplate = Template{Subject: "Maurice t'attend, {{name}}", Body: "Bonjour {{name}},\n\n{{url}}\n({{email}})\n"}
 
-var englishTemplate = Template{Subject: "Maurice awaits, {{name}}", Body: "{{greeting_en}}\n\n{{url}}\n"}
+var englishTemplate = Template{Subject: "Maurice awaits, {{name}}", Body: "Hi {{name}},\n\n{{url}}\n"}
 
 func TestTemplate_DefaultWithoutRow(t *testing.T) {
 	store := openTemplateStore(t)

@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	storedTemplate = memberinvite.Template{Subject: "Pour {{name}}", Body: "{{greeting_en}} {{url}} ({{email}})"}
-	storedEnglish  = memberinvite.Template{Subject: "For {{name}}", Body: "{{greeting_en}} {{url}} in English"}
+	storedTemplate = memberinvite.Template{Subject: "Pour {{name}}", Body: "Hi {{name}}, {{url}} ({{email}})"}
+	storedEnglish  = memberinvite.Template{Subject: "For {{name}}", Body: "Hi {{name}}, {{url}} in English"}
 )
 
 // newTemplateService seeds testInstance's members: zoe (named, active,
@@ -121,7 +121,7 @@ func TestPreviewInvite_DraftForAMemberInEachLanguage(t *testing.T) {
 	}
 	for _, choice := range []memberinvite.Choice{memberinvite.ChoiceFrench, memberinvite.ChoiceEnglish} {
 		preview, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{
-			Language: choice, Email: new("ZOE@example.com"), Subject: new("Draft {{greeting_fr}}"), Body: new("{{name}}: {{url}}"),
+			Language: choice, Email: new("ZOE@example.com"), Subject: new("Draft Bonjour {{name}},"), Body: new("{{name}}: {{url}}"),
 		})
 		require.NoError(t, err, choice)
 		assert.Equal(t, Preview{To: "zoe@example.com", Subject: "Draft Bonjour Zoé,", Body: "Zoé: " + testURL}, preview, choice)
@@ -147,13 +147,13 @@ func TestPreviewInvite_PartsFromTheStoredTemplateOfTheLanguage(t *testing.T) {
 		Language: memberinvite.ChoiceFrench, Email: new("max@example.com"), Body: new("new {{url}}"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "Pour ", Body: "new " + testURL}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "Pour", Body: "new " + testURL}, preview)
 
 	preview, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{
 		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Body: new("new {{url}}"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "For ", Body: "new " + testURL}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "For", Body: "new " + testURL}, preview)
 
 	preview, err = service.PreviewInvite(ctx, testInstance, PreviewRequest{
 		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Subject: new("new subject"),
@@ -344,9 +344,9 @@ func TestSendInvites_ReadsTheTemplateOncePerCall(t *testing.T) {
 	}
 	_, err = service.SendInvites(ctx, testInstance, nil, false, memberinvite.ChoiceFrench)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Pour ", "Pour ", "Pour "}, subjects)
+	assert.Equal(t, []string{"Pour", "Pour", "Pour"}, subjects)
 
 	_, err = service.SendInvites(ctx, testInstance, []string{"a@example.com"}, true, memberinvite.ChoiceFrench)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Pour ", "Pour ", "Pour ", "Changed"}, subjects)
+	assert.Equal(t, []string{"Pour", "Pour", "Pour", "Changed"}, subjects)
 }

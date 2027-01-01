@@ -22,10 +22,6 @@ const (
 const (
 	// PlaceholderName is the member's name, empty when none.
 	PlaceholderName = "name"
-	// PlaceholderGreetingFr is "Bonjour <name>," or "Bonjour,".
-	PlaceholderGreetingFr = "greeting_fr"
-	// PlaceholderGreetingEn is "Hi <name>," or "Hi,".
-	PlaceholderGreetingEn = "greeting_en"
 	// PlaceholderEmail is the member's login email.
 	PlaceholderEmail = "email"
 	// PlaceholderURL is the instance's address (--invite-urls); every body
@@ -42,9 +38,7 @@ type Placeholder struct {
 
 // placeholders lists every placeholder, in the order Placeholders gives.
 var placeholders = []Placeholder{
-	{PlaceholderName, "the member's name, empty when none"},
-	{PlaceholderGreetingFr, `"Bonjour <name>," or "Bonjour," without a name`},
-	{PlaceholderGreetingEn, `"Hi <name>," or "Hi," without a name`},
+	{PlaceholderName, "the member's name; empty when none, the spaces and tabs before it removed"},
 	{PlaceholderEmail, "the member's login email"},
 	{PlaceholderURL, "the instance's address (--invite-urls); required in the body"},
 }
@@ -72,7 +66,7 @@ const (
 	// DefaultSubjectFrench is the built-in French subject.
 	DefaultSubjectFrench = "Invitation à Maurice"
 	// DefaultBodyFrench is the built-in Québec French body.
-	DefaultBodyFrench = `{{greeting_fr}}
+	DefaultBodyFrench = `Bonjour {{name}},
 
 Tu es invité·e à essayer Maurice, l'assistant hockey du pool :
 {{url}}
@@ -82,7 +76,7 @@ Connecte-toi avec cette adresse courriel ({{email}}).
 	// DefaultSubjectEnglish is the built-in English subject.
 	DefaultSubjectEnglish = "Invitation to Maurice"
 	// DefaultBodyEnglish is the built-in English body.
-	DefaultBodyEnglish = `{{greeting_en}}
+	DefaultBodyEnglish = `Hi {{name}},
 
 You are invited to try Maurice, the pool's hockey assistant:
 {{url}}
@@ -184,28 +178,40 @@ func usedPlaceholders(text string) []string {
 // Render gives the subject and body for invitee at the instance's
 // instanceURL. Each placeholder is replaced once, in one pass, so a value
 // holding "{{url}}" stays as it is; a line break in a value becomes a space
-// in the subject, which must stay one line. A placeholder Validate would
-// refuse is left as written.
+// in the subject, which must stay one line. For a member without a name,
+// {{name}} also takes the spaces and tabs before it, so "Bonjour {{name}}," reads
+// "Bonjour,". A placeholder Validate would refuse is left as written.
 func (t Template) Render(invitee appuser.Invitee, instanceURL string) (subject, body string) {
 	values := placeholderValues(invitee, instanceURL)
 	subjectValues := make(map[string]string, len(values))
 	for name, value := range values {
 		subjectValues[name] = oneLine(value)
 	}
-	return substitute(t.Subject, subjectValues), substitute(t.Body, values)
+	subjectText, bodyText := t.Subject, t.Body
+	if invitee.Name == "" {
+		subjectText, bodyText = dropSpaceBeforeName(subjectText), dropSpaceBeforeName(bodyText)
+	}
+	return substitute(subjectText, subjectValues), substitute(bodyText, values)
+}
+
+// nameToken is the {{name}} placeholder as written in a template.
+const nameToken = "{{" + PlaceholderName + "}}"
+
+// spacedName is {{name}} with the run of spaces and tabs that separates it
+// from the word before it (never a line break, so a line keeps its place).
+var spacedName = regexp.MustCompile(`[ \t]+` + regexp.QuoteMeta(nameToken))
+
+// dropSpaceBeforeName removes the spaces and tabs before each {{name}}, for
+// a member whose name renders empty.
+func dropSpaceBeforeName(text string) string {
+	return spacedName.ReplaceAllLiteralString(text, nameToken)
 }
 
 func placeholderValues(invitee appuser.Invitee, instanceURL string) map[string]string {
-	greetingFr, greetingEn := "Bonjour,", "Hi,"
-	if invitee.Name != "" {
-		greetingFr, greetingEn = "Bonjour "+invitee.Name+",", "Hi "+invitee.Name+","
-	}
 	return map[string]string{
-		PlaceholderName:       invitee.Name,
-		PlaceholderGreetingFr: greetingFr,
-		PlaceholderGreetingEn: greetingEn,
-		PlaceholderEmail:      invitee.Email,
-		PlaceholderURL:        instanceURL,
+		PlaceholderName:  invitee.Name,
+		PlaceholderEmail: invitee.Email,
+		PlaceholderURL:   instanceURL,
 	}
 }
 

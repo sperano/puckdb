@@ -43,9 +43,7 @@ func (f *fakeMembersAdmin) storedIn(language memberinvite.Language) memberinvite
 const inviteTemplateFields = `instance language subject body isDefault updatedAt placeholders { token description }`
 
 const placeholdersJSON = `[
-	{"token": "{{name}}", "description": "the member's name, empty when none"},
-	{"token": "{{greeting_fr}}", "description": "\"Bonjour <name>,\" or \"Bonjour,\" without a name"},
-	{"token": "{{greeting_en}}", "description": "\"Hi <name>,\" or \"Hi,\" without a name"},
+	{"token": "{{name}}", "description": "the member's name; empty when none, the spaces and tabs before it removed"},
 	{"token": "{{email}}", "description": "the member's login email"},
 	{"token": "{{url}}", "description": "the instance's address (--invite-urls); required in the body"}
 ]`
