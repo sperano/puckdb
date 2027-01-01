@@ -38,7 +38,7 @@ type Placeholder struct {
 
 // placeholders lists every placeholder, in the order Placeholders gives.
 var placeholders = []Placeholder{
-	{PlaceholderName, "the member's name; empty when none, the spaces before it removed"},
+	{PlaceholderName, "the member's name; empty when none, the spaces and tabs before it removed"},
 	{PlaceholderEmail, "the member's login email"},
 	{PlaceholderURL, "the instance's address (--invite-urls); required in the body"},
 }
@@ -179,7 +179,7 @@ func usedPlaceholders(text string) []string {
 // instanceURL. Each placeholder is replaced once, in one pass, so a value
 // holding "{{url}}" stays as it is; a line break in a value becomes a space
 // in the subject, which must stay one line. For a member without a name,
-// {{name}} also takes the spaces before it, so "Bonjour {{name}}," reads
+// {{name}} also takes the spaces and tabs before it, so "Bonjour {{name}}," reads
 // "Bonjour,". A placeholder Validate would refuse is left as written.
 func (t Template) Render(invitee appuser.Invitee, instanceURL string) (subject, body string) {
 	values := placeholderValues(invitee, instanceURL)
