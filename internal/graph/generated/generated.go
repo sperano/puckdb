@@ -12295,11 +12295,12 @@ type GameStoryXGCoverage {
 # puckdb/yahoo-account-links.md > "Members file" (invitation template).
 #
 # The text is plain (the mail is text/plain) with {{placeholder}}
-# substitutions only: {{name}}, {{greeting_fr}}, {{greeting_en}}, {{email}},
-# {{url}}. A template is refused with extensions.code INVALID_TEMPLATE,
-# the message naming the problem: an unknown placeholder, an unpaired {{ or
-# }}, a body without {{url}}, an empty part, a subject that is not one line,
-# a subject over 200 or a body over 10000 characters.
+# substitutions only: {{name}}, {{email}}, {{url}}; a greeting is written
+# around {{name}} ("Bonjour {{name}},"). A template is refused with
+# extensions.code INVALID_TEMPLATE, the message naming the problem: an
+# unknown placeholder, an unpaired {{ or }}, a body without {{url}}, an
+# empty part, a subject that is not one line, a subject over 200 or a body
+# over 10000 characters.
 #
 # Each instance has a French and an English template, each with its own
 # built-in text and validated on its own. A bilingual invitation (BOTH, the

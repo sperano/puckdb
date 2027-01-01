@@ -1,6 +1,7 @@
 package memberinvite
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -73,12 +74,12 @@ Sign in with this email address (zoe@example.com).
 
 func TestMessage_WithoutName(t *testing.T) {
 	email := Message(bilingualDefault(), appuser.Invitee{Email: "x@example.com"}, "https://m.example.com", "m@example.com", time.Time{})
-	assert.Contains(t, email.Body, "Bonjour,\n")
-	assert.Contains(t, email.Body, "\nHi,\n")
+	assert.True(t, strings.HasPrefix(email.Body, "Bonjour ,\n"), email.Body)
+	assert.Contains(t, email.Body, "\n--\n\nHi ,\n")
 }
 
 func TestMessage_RendersTheGivenTemplate(t *testing.T) {
-	template := Template{Subject: "Salut {{name}}", Body: "{{greeting_en}} go to {{url}} as {{email}}."}
+	template := Template{Subject: "Salut {{name}}", Body: "Hi {{name}}, go to {{url}} as {{email}}."}
 	email := Message(template, appuser.Invitee{Email: "zoe@example.com", Name: "Zoé"}, "https://m.example.com", "m@example.com", time.Time{})
 	assert.Equal(t, "Salut Zoé", email.Subject)
 	assert.Equal(t, "Hi Zoé, go to https://m.example.com as zoe@example.com.", email.Body)

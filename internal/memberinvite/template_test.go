@@ -31,10 +31,6 @@ func TestRender_EachPlaceholder(t *testing.T) {
 	}{
 		{"{{name}}", jean, "Jean"},
 		{"{{name}}", anonymous, ""},
-		{"{{greeting_fr}}", jean, "Bonjour Jean,"},
-		{"{{greeting_fr}}", anonymous, "Bonjour,"},
-		{"{{greeting_en}}", jean, "Hi Jean,"},
-		{"{{greeting_en}}", anonymous, "Hi,"},
 		{"{{email}}", jean, "jean@example.com"},
 		{"{{url}}", jean, renderURL},
 	}
@@ -55,7 +51,7 @@ func TestPlaceholders_ListsEveryPlaceholder(t *testing.T) {
 		names = append(names, p.Name)
 		assert.NotEmpty(t, p.Description, p.Name)
 	}
-	assert.Equal(t, []string{"name", "greeting_fr", "greeting_en", "email", "url"}, names)
+	assert.Equal(t, []string{"name", "email", "url"}, names)
 }
 
 // A value is substituted once: a name holding a placeholder stays literal.
@@ -81,12 +77,16 @@ func TestValidate_Refusals(t *testing.T) {
 		want     string
 	}{
 		{"unknown placeholder in the body", Template{Subject: ok.Subject, Body: "{{url}} {{nom}}"},
-			"invalid invitation template: unknown placeholder {{nom}} in the body (known: {{name}}, {{greeting_fr}}, {{greeting_en}}, {{email}}, {{url}})"},
+			"invalid invitation template: unknown placeholder {{nom}} in the body (known: {{name}}, {{email}}, {{url}})"},
 		{"unknown placeholder in the subject", Template{Subject: "Hi {{first_name}}", Body: ok.Body},
-			"invalid invitation template: unknown placeholder {{first_name}} in the subject (known: {{name}}, {{greeting_fr}}, {{greeting_en}}, {{email}}, {{url}})"},
+			"invalid invitation template: unknown placeholder {{first_name}} in the subject (known: {{name}}, {{email}}, {{url}})"},
+		{"removed French greeting", Template{Subject: ok.Subject, Body: "{{greeting_fr}} {{url}}"},
+			"invalid invitation template: unknown placeholder {{greeting_fr}} in the body (known: {{name}}, {{email}}, {{url}})"},
+		{"removed English greeting", Template{Subject: "{{greeting_en}}", Body: ok.Body},
+			"invalid invitation template: unknown placeholder {{greeting_en}} in the subject (known: {{name}}, {{email}}, {{url}})"},
 		{"placeholder with spaces", Template{Subject: ok.Subject, Body: "{{ url }}"},
-			"invalid invitation template: unknown placeholder {{ url }} in the body (known: {{name}}, {{greeting_fr}}, {{greeting_en}}, {{email}}, {{url}})"},
-		{"body without url", Template{Subject: ok.Subject, Body: "{{greeting_en}} come"},
+			"invalid invitation template: unknown placeholder {{ url }} in the body (known: {{name}}, {{email}}, {{url}})"},
+		{"body without url", Template{Subject: ok.Subject, Body: "Hi {{name}}, come"},
 			"invalid invitation template: the body must contain {{url}}"},
 		{"url only in the subject", Template{Subject: "{{url}}", Body: "come"},
 			"invalid invitation template: the body must contain {{url}}"},
@@ -119,7 +119,7 @@ func TestValidate_Refusals(t *testing.T) {
 
 func TestValidate_AcceptsTheNameWithOtherText(t *testing.T) {
 	assert.NoError(t, Template{Subject: "Hi {{name}}", Body: "{{url}}"}.Validate())
-	assert.NoError(t, Template{Subject: "{{greeting_en}}", Body: "{{url}}"}.Validate())
+	assert.NoError(t, Template{Subject: "Hi {{name}},", Body: "{{url}}"}.Validate())
 }
 
 func TestValidate_AcceptsTheBounds(t *testing.T) {

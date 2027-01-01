@@ -43,15 +43,15 @@ func TestLanguage_Valid(t *testing.T) {
 // Compose puts French first, joins the subjects with " / " and the bodies
 // with a "--" line, however many line breaks end the French body.
 func TestCompose(t *testing.T) {
-	french := Template{Subject: "Salut {{name}}", Body: "{{greeting_fr}} {{url}}\n\n\n"}
-	english := Template{Subject: "Hi {{name}}", Body: "{{greeting_en}} {{url}}"}
+	french := Template{Subject: "Salut {{name}}", Body: "Bonjour {{name}}, {{url}}\n\n\n"}
+	english := Template{Subject: "Hi {{name}}", Body: "Hi {{name}}, {{url}}"}
 	assert.Equal(t, Template{
 		Subject: "Salut {{name}} / Hi {{name}}",
-		Body:    "{{greeting_fr}} {{url}}\n\n--\n\n{{greeting_en}} {{url}}",
+		Body:    "Bonjour {{name}}, {{url}}\n\n--\n\nHi {{name}}, {{url}}",
 	}, Compose(french, english))
 
 	noBreak := Template{Subject: "Salut", Body: "{{url}}"}
-	assert.Equal(t, "{{url}}\n\n--\n\n{{greeting_en}} {{url}}", Compose(noBreak, english).Body)
+	assert.Equal(t, "{{url}}\n\n--\n\nHi {{name}}, {{url}}", Compose(noBreak, english).Body)
 }
 
 func TestFor(t *testing.T) {

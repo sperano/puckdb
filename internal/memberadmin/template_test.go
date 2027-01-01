@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	storedTemplate = memberinvite.Template{Subject: "Pour {{name}}", Body: "{{greeting_en}} {{url}} ({{email}})"}
-	storedEnglish  = memberinvite.Template{Subject: "For {{name}}", Body: "{{greeting_en}} {{url}} in English"}
+	storedTemplate = memberinvite.Template{Subject: "Pour {{name}}", Body: "Hi {{name}}, {{url}} ({{email}})"}
+	storedEnglish  = memberinvite.Template{Subject: "For {{name}}", Body: "Hi {{name}}, {{url}} in English"}
 )
 
 // newTemplateService seeds testInstance's members: zoe (named, active,
@@ -121,7 +121,7 @@ func TestPreviewInvite_DraftForAMemberInEachLanguage(t *testing.T) {
 	}
 	for _, choice := range []memberinvite.Choice{memberinvite.ChoiceFrench, memberinvite.ChoiceEnglish} {
 		preview, err := service.PreviewInvite(ctx, testInstance, PreviewRequest{
-			Language: choice, Email: new("ZOE@example.com"), Subject: new("Draft {{greeting_fr}}"), Body: new("{{name}}: {{url}}"),
+			Language: choice, Email: new("ZOE@example.com"), Subject: new("Draft Bonjour {{name}},"), Body: new("{{name}}: {{url}}"),
 		})
 		require.NoError(t, err, choice)
 		assert.Equal(t, Preview{To: "zoe@example.com", Subject: "Draft Bonjour Zoé,", Body: "Zoé: " + testURL}, preview, choice)
@@ -159,7 +159,7 @@ func TestPreviewInvite_PartsFromTheStoredTemplateOfTheLanguage(t *testing.T) {
 		Language: memberinvite.ChoiceEnglish, Email: new("max@example.com"), Subject: new("new subject"),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, Preview{To: "max@example.com", Subject: "new subject", Body: "Hi, " + testURL + " in English"}, preview)
+	assert.Equal(t, Preview{To: "max@example.com", Subject: "new subject", Body: "Hi , " + testURL + " in English"}, preview)
 }
 
 // Without a draft, a preview renders what sendMauriceInvites sends in the

@@ -137,8 +137,8 @@ func TestSendInstanceInvites_UsesTheStoredTemplateInTheLanguage(t *testing.T) {
 	pool := pgtest.Open(t, "app_members", "app_member_invites", "app_member_invite_templates")
 	storeMembers(t, pool, "maurice-test", "eric@example.com: {name: Eric, send_invite: true, active: true}\n")
 	store := memberinvite.NewPGStore(pool)
-	french := memberinvite.Template{Subject: "Allô {{name}}", Body: "{{greeting_fr}} {{url}}"}
-	english := memberinvite.Template{Subject: "Hello {{name}}", Body: "{{greeting_en}} {{url}}"}
+	french := memberinvite.Template{Subject: "Allô {{name}}", Body: "Bonjour {{name}}, {{url}}"}
+	english := memberinvite.Template{Subject: "Hello {{name}}", Body: "Hi {{name}}, {{url}}"}
 	_, err := store.SetTemplate(context.Background(), "maurice-test", memberinvite.LanguageFrench, french, time.Now())
 	require.NoError(t, err)
 	_, err = store.SetTemplate(context.Background(), "maurice-test", memberinvite.LanguageEnglish, english, time.Now())
