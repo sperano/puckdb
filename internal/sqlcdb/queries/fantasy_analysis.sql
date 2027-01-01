@@ -111,8 +111,10 @@ LIMIT $2;
 -- =============================================================================
 
 -- name: GetUnrosteredSkaters :many
--- Players with a Yahoo ID that no team of the league rosters on as_of, with
--- their season-to-date regular-season totals through as_of (inclusive) and,
+-- Players with a Yahoo ID that no team of the league rosters on roster_date
+-- (the caller passes the league's latest imported roster day on or before
+-- as_of, since rosters are imported a day late at best), with their
+-- season-to-date regular-season totals through as_of (inclusive) and,
 -- as recent_*, their totals over the recent_days calendar days ending at
 -- as_of. Unlike skater_recent_stats/goalie_recent_stats, whose only window is
 -- the 30 days before CURRENT_DATE, both windows end at the reference date.
@@ -150,7 +152,7 @@ WHERE g.season = sqlc.arg(season)
   AND p.yahoo_id IS NOT NULL
   AND NOT EXISTS (
     SELECT 1 FROM yahoo_team_rosters r
-    WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(as_of)::date AND r.player_id = p.yahoo_id
+    WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(roster_date)::date AND r.player_id = p.yahoo_id
   )
 GROUP BY gss.player_id, p.first_name, p.last_name, p.yahoo_id, p.position
 ORDER BY points DESC, goals DESC, p.last_name, p.first_name, gss.player_id
@@ -192,7 +194,7 @@ WHERE g.season = sqlc.arg(season)
   AND p.yahoo_id IS NOT NULL
   AND NOT EXISTS (
     SELECT 1 FROM yahoo_team_rosters r
-    WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(as_of)::date AND r.player_id = p.yahoo_id
+    WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(roster_date)::date AND r.player_id = p.yahoo_id
   )
 GROUP BY ggs.player_id, p.first_name, p.last_name, p.yahoo_id
 ORDER BY wins DESC, sv_pct DESC NULLS LAST, p.last_name, p.first_name, ggs.player_id

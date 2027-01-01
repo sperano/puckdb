@@ -187,7 +187,7 @@ func openUnrosteredFixture(t *testing.T) *sqlcdb.Queries {
 func TestGetUnrosteredSkatersCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	q := openUnrosteredFixture(t)
 	rows, err := q.GetUnrosteredSkaters(context.Background(), sqlcdb.GetUnrosteredSkatersParams{
-		AsOf: mustDate(pgUnrosteredAsOf), RecentDays: pgUnrosteredRecentDays, Season: pgUnrosteredSeason,
+		AsOf: mustDate(pgUnrosteredAsOf), RosterDate: mustDate(pgUnrosteredAsOf), RecentDays: pgUnrosteredRecentDays, Season: pgUnrosteredSeason,
 		LeagueID: pgUnrosteredLeague, ResultLimit: pgUnrosteredResultLimit,
 	})
 	require.NoError(t, err)
@@ -214,7 +214,7 @@ func TestGetUnrosteredSkatersCountsSeasonToDateAndRecentWindow(t *testing.T) {
 func TestGetUnrosteredGoaliesCountsSeasonToDateAndRecentWindow(t *testing.T) {
 	q := openUnrosteredFixture(t)
 	rows, err := q.GetUnrosteredGoalies(context.Background(), sqlcdb.GetUnrosteredGoaliesParams{
-		AsOf: mustDate(pgUnrosteredAsOf), RecentDays: pgUnrosteredRecentDays, Season: pgUnrosteredSeason,
+		AsOf: mustDate(pgUnrosteredAsOf), RosterDate: mustDate(pgUnrosteredAsOf), RecentDays: pgUnrosteredRecentDays, Season: pgUnrosteredSeason,
 		MinToiSeconds: minGoalieAppearanceSeconds, LeagueID: pgUnrosteredLeague, ResultLimit: pgUnrosteredResultLimit,
 	})
 	require.NoError(t, err)
@@ -248,7 +248,7 @@ func TestGetUnrosteredGoaliesReportsNoRecentRatesWithoutRecentGames(t *testing.T
 	q := openUnrosteredFixture(t)
 	const oneDay int32 = 1
 	rows, err := q.GetUnrosteredGoalies(context.Background(), sqlcdb.GetUnrosteredGoaliesParams{
-		AsOf: mustDate(pgUnrosteredAsOf), RecentDays: oneDay, Season: pgUnrosteredSeason,
+		AsOf: mustDate(pgUnrosteredAsOf), RosterDate: mustDate(pgUnrosteredAsOf), RecentDays: oneDay, Season: pgUnrosteredSeason,
 		MinToiSeconds: minGoalieAppearanceSeconds, LeagueID: pgUnrosteredLeague, ResultLimit: pgUnrosteredResultLimit,
 	})
 	require.NoError(t, err)
@@ -317,7 +317,8 @@ func TestUnrosteredSkatersToolReadsStatusFromDatabase(t *testing.T) {
 	result := callTool(t, tool.Handler, map[string]any{leagueIDArg: float64(pgUnrosteredLeague),
 		"season": float64(pgUnrosteredSeason), "date": pgUnrosteredAsOf})
 	require.False(t, result.IsError, resultText(t, result))
-	rows := parseCSV(t, resultText(t, result))
+	lines, rows := unrosteredCSV(t, resultText(t, result))
+	assert.Equal(t, []string{"# roster_date=" + pgUnrosteredAsOf + " date=" + pgUnrosteredAsOf}, lines)
 	require.Len(t, rows, 3)
 	n := len(rows[0]) - len(statusHeader)
 	assert.Equal(t, statusHeader, rows[0][n:])
@@ -327,4 +328,38 @@ func TestUnrosteredSkatersToolReadsStatusFromDatabase(t *testing.T) {
 	assert.Equal(t, fmt.Sprint(pgUnrosteredFreeSkater), rows[2][0])
 	assert.Equal(t, []string{"IR-LT", "Knee", "3008-10-04", statusUnknown, statusUnknown, statusUnknown, statusUnknown, statusUnknown},
 		rows[2][n:])
+}
+
+// TestUnrosteredToolsLeaveOutLatestRosterOverDatabase is the regression over
+// the real queries: the day after the league's latest imported roster
+// (pgUnrosteredAsOf) has no roster, and Owned, rostered that day, must still
+// be left out.
+func TestUnrosteredToolsLeaveOutLatestRosterOverDatabase(t *testing.T) {
+	const dayAfter = "3008-10-06"
+	q := openUnrosteredFixture(t)
+	tool := yahooTestServer(q, nil).GetTool(unrosteredSkatersToolName)
+	result := callTool(t, tool.Handler, map[string]any{leagueIDArg: float64(pgUnrosteredLeague),
+		"season": float64(pgUnrosteredSeason), "date": dayAfter})
+	require.False(t, result.IsError, resultText(t, result))
+	lines, rows := unrosteredCSV(t, resultText(t, result))
+	assert.Equal(t, []string{"# roster_date=" + pgUnrosteredAsOf + " date=" + dayAfter,
+		"# warning: no roster imported for " + dayAfter + "; players on a team of the league on " + pgUnrosteredAsOf +
+			" are left out, so adds and drops made since then are not reflected"}, lines)
+	ids := make([]string, 0, len(rows)-1)
+	for _, row := range rows[1:] {
+		ids = append(ids, row[0])
+	}
+	assert.Equal(t, []string{fmt.Sprint(pgUnrosteredFreeSkater), fmt.Sprint(pgUnrosteredScorer)}, ids,
+		"Free's goals after the as-of day count, Owned (rostered on the latest roster day) is left out")
+}
+
+func TestUnrosteredToolsRefuseDateBeforeFirstRosterOverDatabase(t *testing.T) {
+	const beforeFirstRoster = "3008-10-03"
+	q := openUnrosteredFixture(t)
+	tool := yahooTestServer(q, nil).GetTool(unrosteredGoaliesToolName)
+	result := callTool(t, tool.Handler, map[string]any{leagueIDArg: float64(pgUnrosteredLeague),
+		"season": float64(pgUnrosteredSeason), "date": beforeFirstRoster})
+	assert.True(t, result.IsError)
+	assert.Equal(t, fmt.Sprintf("league %d has no roster imported on or before %s, so rostered players "+
+		"cannot be told from free agents; no list is given", pgUnrosteredLeague, beforeFirstRoster), resultText(t, result))
 }
