@@ -45,15 +45,15 @@ func TestRender_EachPlaceholder(t *testing.T) {
 	}
 }
 
-func TestRender_EmptyNameTakesTheSpaceBeforeIt(t *testing.T) {
-	template := Template{Subject: "Salut {{name}} !", Body: "Hi {{name}}, go to {{url}}.\n{{name}} Hello  {{name}}"}
+func TestRender_EmptyNameTakesTheSpacesBeforeIt(t *testing.T) {
+	template := Template{Subject: "Salut {{name}} !", Body: "Hi {{name}}, go to {{url}}.\n{{name}} Hello  {{name}}\nBonjour \t {{name}},"}
 	subject, body := template.Render(appuser.Invitee{Email: "x@example.com"}, renderURL)
 	assert.Equal(t, "Salut !", subject)
-	assert.Equal(t, "Hi, go to "+renderURL+".\n Hello ", body)
+	assert.Equal(t, "Hi, go to "+renderURL+".\n Hello\nBonjour,", body)
 
 	subject, body = template.Render(appuser.Invitee{Email: "x@example.com", Name: "Zoé"}, renderURL)
 	assert.Equal(t, "Salut Zoé !", subject)
-	assert.Equal(t, "Hi Zoé, go to "+renderURL+".\nZoé Hello  Zoé", body)
+	assert.Equal(t, "Hi Zoé, go to "+renderURL+".\nZoé Hello  Zoé\nBonjour \t Zoé,", body)
 }
 
 func TestPlaceholders_ListsEveryPlaceholder(t *testing.T) {
