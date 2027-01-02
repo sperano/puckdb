@@ -111,6 +111,7 @@ func TestReportingFieldsCarryBothDirectives(t *testing.T) {
 		"Query.mauriceReportingTurnCalls", "Query.mauriceReportingTitleCalls",
 		"Query.mauriceReportingToolCalls", "Query.mauriceReportingCallInput",
 		"Query.mauriceReportingToolCall", "Query.mauriceReportingPayload",
+		"Query.mauriceReportingSurveys",
 	}, reporting)
 }
 

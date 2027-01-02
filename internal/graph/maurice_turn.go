@@ -87,6 +87,8 @@ func mauriceTurnModel(turn *maurice.Turn) *model.MauriceTurn {
 		ConversationID: turn.ConversationID,
 		ToolsUsed:      orEmpty(turn.ToolsUsed),
 		Warnings:       orEmpty(turn.Warnings),
+		SurveyOffered:  turn.SurveyOffered,
+		SurveyRating:   surveyRatingModel(turn.SurveyRating),
 	}
 	switch turn.Status {
 	case maurice.TurnRunning:

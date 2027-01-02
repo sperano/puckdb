@@ -1010,6 +1010,40 @@ type ComplexityRoot struct {
 		UserCount       func(childComplexity int) int
 	}
 
+	MauriceReportingSurveyCounts struct {
+		Bad        func(childComplexity int) int
+		Dismissed  func(childComplexity int) int
+		Fine       func(childComplexity int) int
+		Good       func(childComplexity int) int
+		Offered    func(childComplexity int) int
+		Unanswered func(childComplexity int) int
+	}
+
+	MauriceReportingSurveyDay struct {
+		Counts func(childComplexity int) int
+		Day    func(childComplexity int) int
+	}
+
+	MauriceReportingSurveyDayModel struct {
+		Counts   func(childComplexity int) int
+		Day      func(childComplexity int) int
+		Model    func(childComplexity int) int
+		Provider func(childComplexity int) int
+	}
+
+	MauriceReportingSurveyModel struct {
+		Counts   func(childComplexity int) int
+		Model    func(childComplexity int) int
+		Provider func(childComplexity int) int
+	}
+
+	MauriceReportingSurveys struct {
+		DayModels func(childComplexity int) int
+		Days      func(childComplexity int) int
+		Models    func(childComplexity int) int
+		Total     func(childComplexity int) int
+	}
+
 	MauriceReportingText struct {
 		Length     func(childComplexity int) int
 		NextOffset func(childComplexity int) int
@@ -1147,6 +1181,8 @@ type ComplexityRoot struct {
 		ID             func(childComplexity int) int
 		MessageID      func(childComplexity int) int
 		Status         func(childComplexity int) int
+		SurveyOffered  func(childComplexity int) int
+		SurveyRating   func(childComplexity int) int
 		ToolsUsed      func(childComplexity int) int
 		Warnings       func(childComplexity int) int
 	}
@@ -1210,6 +1246,7 @@ type ComplexityRoot struct {
 		MauriceDismissTeamOffer      func(childComplexity int) int
 		MauriceSetTeams              func(childComplexity int, teams []*model.TeamRef) int
 		MauriceSetTimezone           func(childComplexity int, timezone *string) int
+		MauriceSubmitSurvey          func(childComplexity int, turnID string, rating model.MauriceSurveyRating) int
 		ProcessPlayers               func(childComplexity int, input *model.ProcessPlayersInput) int
 		RecordMauriceAccess          func(childComplexity int, instance string, emails []string) int
 		RefreshDraftRankings         func(childComplexity int, input *model.RefreshDraftRankingsInput) int
@@ -1361,6 +1398,7 @@ type ComplexityRoot struct {
 		MauriceReportingInstances      func(childComplexity int, limit *int, cursor *string) int
 		MauriceReportingOverview       func(childComplexity int, filter model.MauriceReportingConversationFilter) int
 		MauriceReportingPayload        func(childComplexity int, conversation model.MauriceReportingConversationRef, kind model.MauriceReportingPayloadKind, id string, offset *int, limit *int) int
+		MauriceReportingSurveys        func(childComplexity int, filter model.MauriceReportingSurveyFilter) int
 		MauriceReportingTitleCalls     func(childComplexity int, conversation model.MauriceReportingConversationRef, limit *int, cursor *string) int
 		MauriceReportingToolCall       func(childComplexity int, conversation model.MauriceReportingConversationRef, toolCallID string) int
 		MauriceReportingToolCalls      func(childComplexity int, conversation model.MauriceReportingConversationRef, turnID string, limit *int, cursor *string) int
@@ -1959,6 +1997,7 @@ type MutationResolver interface {
 	SendMauriceInvites(ctx context.Context, instance string, emails []string, resend *bool, language *model.MauriceInviteLanguageChoice) ([]*model.MauriceInviteResult, error)
 	RecordMauriceAccess(ctx context.Context, instance string, emails []string) (*time.Time, error)
 	SetMauriceMemberActive(ctx context.Context, instance string, email string, active bool) (bool, error)
+	MauriceSubmitSurvey(ctx context.Context, turnID string, rating model.MauriceSurveyRating) (*model.MauriceTurn, error)
 	MauriceSetTeams(ctx context.Context, teams []*model.TeamRef) (*model.MauriceTeamChoices, error)
 	MauriceDismissTeamOffer(ctx context.Context) (bool, error)
 	ResetTeamOffer(ctx context.Context, instance string, username string) (bool, error)
@@ -2050,6 +2089,7 @@ type QueryResolver interface {
 	MauriceReportingPayload(ctx context.Context, conversation model.MauriceReportingConversationRef, kind model.MauriceReportingPayloadKind, id string, offset *int, limit *int) (*model.MauriceReportingText, error)
 	MauriceReportingOverview(ctx context.Context, filter model.MauriceReportingConversationFilter) (*model.MauriceReportingOverview, error)
 	MauriceReportingUserActivity(ctx context.Context, filter model.MauriceReportingConversationFilter, limit *int, cursor *string) (*model.MauriceReportingUserActivityPage, error)
+	MauriceReportingSurveys(ctx context.Context, filter model.MauriceReportingSurveyFilter) (*model.MauriceReportingSurveys, error)
 	MauriceTeamChoices(ctx context.Context) (*model.MauriceTeamChoices, error)
 	ReplayTimeline(ctx context.Context, gameID int64) (*replay.Timeline, error)
 	ReplayFantasyTeams(ctx context.Context, gameID int64) ([]*replayfantasy.Team, error)
@@ -6361,6 +6401,125 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MauriceReportingOverview.UserCount(childComplexity), true
 
+	case "MauriceReportingSurveyCounts.bad":
+		if e.ComplexityRoot.MauriceReportingSurveyCounts.Bad == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyCounts.Bad(childComplexity), true
+	case "MauriceReportingSurveyCounts.dismissed":
+		if e.ComplexityRoot.MauriceReportingSurveyCounts.Dismissed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyCounts.Dismissed(childComplexity), true
+	case "MauriceReportingSurveyCounts.fine":
+		if e.ComplexityRoot.MauriceReportingSurveyCounts.Fine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyCounts.Fine(childComplexity), true
+	case "MauriceReportingSurveyCounts.good":
+		if e.ComplexityRoot.MauriceReportingSurveyCounts.Good == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyCounts.Good(childComplexity), true
+	case "MauriceReportingSurveyCounts.offered":
+		if e.ComplexityRoot.MauriceReportingSurveyCounts.Offered == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyCounts.Offered(childComplexity), true
+	case "MauriceReportingSurveyCounts.unanswered":
+		if e.ComplexityRoot.MauriceReportingSurveyCounts.Unanswered == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyCounts.Unanswered(childComplexity), true
+
+	case "MauriceReportingSurveyDay.counts":
+		if e.ComplexityRoot.MauriceReportingSurveyDay.Counts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyDay.Counts(childComplexity), true
+	case "MauriceReportingSurveyDay.day":
+		if e.ComplexityRoot.MauriceReportingSurveyDay.Day == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyDay.Day(childComplexity), true
+
+	case "MauriceReportingSurveyDayModel.counts":
+		if e.ComplexityRoot.MauriceReportingSurveyDayModel.Counts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyDayModel.Counts(childComplexity), true
+	case "MauriceReportingSurveyDayModel.day":
+		if e.ComplexityRoot.MauriceReportingSurveyDayModel.Day == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyDayModel.Day(childComplexity), true
+	case "MauriceReportingSurveyDayModel.model":
+		if e.ComplexityRoot.MauriceReportingSurveyDayModel.Model == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyDayModel.Model(childComplexity), true
+	case "MauriceReportingSurveyDayModel.provider":
+		if e.ComplexityRoot.MauriceReportingSurveyDayModel.Provider == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyDayModel.Provider(childComplexity), true
+
+	case "MauriceReportingSurveyModel.counts":
+		if e.ComplexityRoot.MauriceReportingSurveyModel.Counts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyModel.Counts(childComplexity), true
+	case "MauriceReportingSurveyModel.model":
+		if e.ComplexityRoot.MauriceReportingSurveyModel.Model == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyModel.Model(childComplexity), true
+	case "MauriceReportingSurveyModel.provider":
+		if e.ComplexityRoot.MauriceReportingSurveyModel.Provider == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveyModel.Provider(childComplexity), true
+
+	case "MauriceReportingSurveys.dayModels":
+		if e.ComplexityRoot.MauriceReportingSurveys.DayModels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveys.DayModels(childComplexity), true
+	case "MauriceReportingSurveys.days":
+		if e.ComplexityRoot.MauriceReportingSurveys.Days == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveys.Days(childComplexity), true
+	case "MauriceReportingSurveys.models":
+		if e.ComplexityRoot.MauriceReportingSurveys.Models == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveys.Models(childComplexity), true
+	case "MauriceReportingSurveys.total":
+		if e.ComplexityRoot.MauriceReportingSurveys.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceReportingSurveys.Total(childComplexity), true
+
 	case "MauriceReportingText.length":
 		if e.ComplexityRoot.MauriceReportingText.Length == nil {
 			break
@@ -6922,6 +7081,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MauriceTurn.Status(childComplexity), true
+	case "MauriceTurn.surveyOffered":
+		if e.ComplexityRoot.MauriceTurn.SurveyOffered == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceTurn.SurveyOffered(childComplexity), true
+	case "MauriceTurn.surveyRating":
+		if e.ComplexityRoot.MauriceTurn.SurveyRating == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceTurn.SurveyRating(childComplexity), true
 	case "MauriceTurn.toolsUsed":
 		if e.ComplexityRoot.MauriceTurn.ToolsUsed == nil {
 			break
@@ -7359,6 +7530,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MauriceSetTimezone(childComplexity, args["timezone"].(*string)), true
+	case "Mutation.mauriceSubmitSurvey":
+		if e.ComplexityRoot.Mutation.MauriceSubmitSurvey == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_mauriceSubmitSurvey_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MauriceSubmitSurvey(childComplexity, args["turnId"].(string), args["rating"].(model.MauriceSurveyRating)), true
 	case "Mutation.processPlayers":
 		if e.ComplexityRoot.Mutation.ProcessPlayers == nil {
 			break
@@ -8372,6 +8554,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MauriceReportingPayload(childComplexity, args["conversation"].(model.MauriceReportingConversationRef), args["kind"].(model.MauriceReportingPayloadKind), args["id"].(string), args["offset"].(*int), args["limit"].(*int)), true
+	case "Query.mauriceReportingSurveys":
+		if e.ComplexityRoot.Query.MauriceReportingSurveys == nil {
+			break
+		}
+
+		args, err := ec.field_Query_mauriceReportingSurveys_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MauriceReportingSurveys(childComplexity, args["filter"].(model.MauriceReportingSurveyFilter)), true
 	case "Query.mauriceReportingTitleCalls":
 		if e.ComplexityRoot.Query.MauriceReportingTitleCalls == nil {
 			break
@@ -10971,6 +11164,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("MauriceDraftSlotInput", ec.unmarshalInputMauriceDraftSlotInput),
 			graphql.NewInputUnmarshaler("MauriceReportingConversationFilter", ec.unmarshalInputMauriceReportingConversationFilter),
 			graphql.NewInputUnmarshaler("MauriceReportingConversationRef", ec.unmarshalInputMauriceReportingConversationRef),
+			graphql.NewInputUnmarshaler("MauriceReportingSurveyFilter", ec.unmarshalInputMauriceReportingSurveyFilter),
 			graphql.NewInputUnmarshaler("PlayerFilter", ec.unmarshalInputPlayerFilter),
 			graphql.NewInputUnmarshaler("ProcessPlayersInput", ec.unmarshalInputProcessPlayersInput),
 			graphql.NewInputUnmarshaler("RefreshDraftRankingsInput", ec.unmarshalInputRefreshDraftRankingsInput),
@@ -13211,6 +13405,102 @@ extend type Query {
 	mauriceReportingUserActivity(filter: MauriceReportingConversationFilter!, limit: Int, cursor: String): MauriceReportingUserActivityPage! @admin @mauriceReporting
 }
 `, BuiltIn: false},
+	{Name: "../maurice_reporting_surveys.graphqls", Input: `# Maurice reporting: answer surveys (internal/mauricereport, surveys.go), for
+# /admin. Same gate and instance scope as the other reporting fields;
+# contract on wiki puckdb/maurice-reporting-api.md ("Surveys").
+#
+# A survey is counted under the UTC day it was offered (MauriceTurn.
+# surveyOffered), whenever it was answered, so each day's rates add up; its
+# model is the provider and model of the offered turn's last LLM call, the
+# one that wrote the rated answer.
+
+input MauriceReportingSurveyFilter {
+	"""The owner's instance (required, exact)."""
+	instance: String!
+	"""One user of that instance; any other user ID is an error ("user not found in instance")."""
+	userId: String
+	"""First UTC day (YYYY-MM-DD, inclusive) of the offer."""
+	from: String
+	"""Last UTC day (YYYY-MM-DD, inclusive) of the offer. Not before from."""
+	to: String
+	"""Also count the surveys of conversations their owner deleted (default false)."""
+	includeDeleted: Boolean
+}
+
+"""Offered surveys by answer; offered = bad + fine + good + dismissed + unanswered."""
+type MauriceReportingSurveyCounts {
+	offered: Int64!
+	bad: Int64!
+	fine: Int64!
+	good: Int64!
+	"""Dismissed without a rating: an answer, the survey is not asked again."""
+	dismissed: Int64!
+	"""Offered and not answered (yet)."""
+	unanswered: Int64!
+}
+
+type MauriceReportingSurveyDay {
+	"""The UTC day of the offers (YYYY-MM-DD)."""
+	day: String!
+	counts: MauriceReportingSurveyCounts!
+}
+
+"""The surveys offered on one model's answers. provider and model are null when the turn recorded no LLM call."""
+type MauriceReportingSurveyModel {
+	provider: String
+	model: String
+	counts: MauriceReportingSurveyCounts!
+}
+
+type MauriceReportingSurveyDayModel {
+	"""The UTC day of the offers (YYYY-MM-DD)."""
+	day: String!
+	provider: String
+	model: String
+	counts: MauriceReportingSurveyCounts!
+}
+
+type MauriceReportingSurveys {
+	total: MauriceReportingSurveyCounts!
+	"""Days with an offer, oldest first."""
+	days: [MauriceReportingSurveyDay!]!
+	"""By provider then model, the unknown model last."""
+	models: [MauriceReportingSurveyModel!]!
+	"""Each day's models: by day, then as models."""
+	dayModels: [MauriceReportingSurveyDayModel!]!
+}
+
+extend type Query {
+	"""The surveys filter selects, counted per day and per model, read from one snapshot."""
+	mauriceReportingSurveys(filter: MauriceReportingSurveyFilter!): MauriceReportingSurveys! @admin @mauriceReporting
+}
+`, BuiltIn: false},
+	{Name: "../maurice_survey.graphqls", Input: `# Maurice answer surveys (internal/maurice/survey.go): now and then Maurice
+# asks the user to rate an answer. PuckDB decides when (MauriceTurn.
+# surveyOffered), so every client asks on the same schedule. Needs the
+# instance's login identity, like every Maurice field, and is scoped to the
+# caller's own turns.
+
+"""An answer to a survey. A dismissal is an answer: the survey is not asked again."""
+enum MauriceSurveyRating {
+	BAD
+	FINE
+	GOOD
+	DISMISSED
+}
+
+extend type Mutation {
+	"""
+	Records the caller's answer to the survey offered on one of their turns
+	and returns the turn. A rating outside MauriceSurveyRating fails
+	validation; a turn the caller cannot read (unknown, another user's, a
+	deleted conversation's) fails with extensions.code TURN_NOT_FOUND, one
+	offered no survey with SURVEY_NOT_OFFERED, and a second answer with
+	SURVEY_ALREADY_ANSWERED (the first is kept).
+	"""
+	mauriceSubmitSurvey(turnId: String!, rating: MauriceSurveyRating!): MauriceTurn!
+}
+`, BuiltIn: false},
 	{Name: "../maurice_teams.graphqls", Input: `# Maurice team picker: the caller picks their own Yahoo teams, for a login
 # email that differs from their Yahoo manager email. Every field but the
 # @admin offer resets (resetTeamOffer, resetInstanceTeamOffers, which need
@@ -13627,6 +13917,16 @@ type MauriceTurn {
 	"""The tools the turn called, in call order, duplicates kept. While RUNNING, each tool is added as its call starts, so the tool being run shows; a FAILED turn keeps the tools whose start was recorded (a failed write leaves that tool out); a SUCCEEDED turn lists those of its answer's messages."""
 	toolsUsed: [String!]!
 	warnings: [String!]!
+	"""
+	Maurice asks the user to rate this answer (mauriceSubmitSurvey): set only
+	on a SUCCEEDED turn, decided once when it finished and never changed
+	after, answered or not. At most one turn per conversation, not before its
+	third succeeded turn, and none within 72 hours of the user's previous
+	survey, in any conversation (maurice.SurveyMinTurns, SurveyCooldown).
+	"""
+	surveyOffered: Boolean!
+	"""The answer to this turn's survey; null while unanswered (or not offered)."""
+	surveyRating: MauriceSurveyRating
 	"""Bounded failure class of a FAILED turn: timeout, cancelled, provider_error, tool_error, internal_error, abandoned, empty_answer (the final response had no text, even after the retries asking for it) or answer_truncated (the final response had no text because it ran out of tokens, even after the retries with a larger budget, or a tool call stayed truncated at max_tokens through every retry)."""
 	error: String
 }
@@ -16324,6 +16624,74 @@ func (ec *executionContext) childFields_MauriceReportingOverview(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type MauriceReportingOverview", field.Name)
 }
 
+func (ec *executionContext) childFields_MauriceReportingSurveyCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "offered":
+		return ec.fieldContext_MauriceReportingSurveyCounts_offered(ctx, field)
+	case "bad":
+		return ec.fieldContext_MauriceReportingSurveyCounts_bad(ctx, field)
+	case "fine":
+		return ec.fieldContext_MauriceReportingSurveyCounts_fine(ctx, field)
+	case "good":
+		return ec.fieldContext_MauriceReportingSurveyCounts_good(ctx, field)
+	case "dismissed":
+		return ec.fieldContext_MauriceReportingSurveyCounts_dismissed(ctx, field)
+	case "unanswered":
+		return ec.fieldContext_MauriceReportingSurveyCounts_unanswered(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceReportingSurveyCounts", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceReportingSurveyDay(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "day":
+		return ec.fieldContext_MauriceReportingSurveyDay_day(ctx, field)
+	case "counts":
+		return ec.fieldContext_MauriceReportingSurveyDay_counts(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceReportingSurveyDay", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceReportingSurveyDayModel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "day":
+		return ec.fieldContext_MauriceReportingSurveyDayModel_day(ctx, field)
+	case "provider":
+		return ec.fieldContext_MauriceReportingSurveyDayModel_provider(ctx, field)
+	case "model":
+		return ec.fieldContext_MauriceReportingSurveyDayModel_model(ctx, field)
+	case "counts":
+		return ec.fieldContext_MauriceReportingSurveyDayModel_counts(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceReportingSurveyDayModel", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceReportingSurveyModel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "provider":
+		return ec.fieldContext_MauriceReportingSurveyModel_provider(ctx, field)
+	case "model":
+		return ec.fieldContext_MauriceReportingSurveyModel_model(ctx, field)
+	case "counts":
+		return ec.fieldContext_MauriceReportingSurveyModel_counts(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceReportingSurveyModel", field.Name)
+}
+
+func (ec *executionContext) childFields_MauriceReportingSurveys(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "total":
+		return ec.fieldContext_MauriceReportingSurveys_total(ctx, field)
+	case "days":
+		return ec.fieldContext_MauriceReportingSurveys_days(ctx, field)
+	case "models":
+		return ec.fieldContext_MauriceReportingSurveys_models(ctx, field)
+	case "dayModels":
+		return ec.fieldContext_MauriceReportingSurveys_dayModels(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MauriceReportingSurveys", field.Name)
+}
+
 func (ec *executionContext) childFields_MauriceReportingText(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "text":
@@ -16600,6 +16968,10 @@ func (ec *executionContext) childFields_MauriceTurn(ctx context.Context, field g
 		return ec.fieldContext_MauriceTurn_toolsUsed(ctx, field)
 	case "warnings":
 		return ec.fieldContext_MauriceTurn_warnings(ctx, field)
+	case "surveyOffered":
+		return ec.fieldContext_MauriceTurn_surveyOffered(ctx, field)
+	case "surveyRating":
+		return ec.fieldContext_MauriceTurn_surveyRating(ctx, field)
 	case "error":
 		return ec.fieldContext_MauriceTurn_error(ctx, field)
 	}
@@ -18240,6 +18612,28 @@ func (ec *executionContext) field_Mutation_mauriceSetTimezone_args(ctx context.C
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_mauriceSubmitSurvey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "turnId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["turnId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "rating",
+		func(ctx context.Context, v any) (model.MauriceSurveyRating, error) {
+			return ec.unmarshalNMauriceSurveyRating2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceSurveyRating(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["rating"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_processPlayers_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -19193,6 +19587,20 @@ func (ec *executionContext) field_Query_mauriceReportingPayload_args(ctx context
 		return nil, err
 	}
 	args["limit"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_mauriceReportingSurveys_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (model.MauriceReportingSurveyFilter, error) {
+			return ec.unmarshalNMauriceReportingSurveyFilter2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
 	return args, nil
 }
 
@@ -36842,6 +37250,506 @@ func (ec *executionContext) fieldContext_MauriceReportingOverview_models(_ conte
 	return fc, nil
 }
 
+func (ec *executionContext) _MauriceReportingSurveyCounts_offered(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyCounts_offered(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Offered, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyCounts_offered(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyCounts", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyCounts_bad(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyCounts_bad(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Bad, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyCounts_bad(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyCounts", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyCounts_fine(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyCounts_fine(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Fine, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyCounts_fine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyCounts", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyCounts_good(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyCounts_good(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Good, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyCounts_good(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyCounts", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyCounts_dismissed(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyCounts_dismissed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Dismissed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyCounts_dismissed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyCounts", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyCounts_unanswered(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyCounts_unanswered(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Unanswered, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyCounts_unanswered(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyCounts", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyDay_day(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyDay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyDay_day(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Day, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyDay_day(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyDay", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyDay_counts(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyDay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyDay_counts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Counts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceReportingSurveyCounts) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyCounts2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyDay_counts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveyDay",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyCounts(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceReportingSurveyDayModel_day(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyDayModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyDayModel_day(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Day, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyDayModel_day(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyDayModel", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyDayModel_provider(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyDayModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyDayModel_provider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Provider, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyDayModel_provider(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyDayModel", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyDayModel_model(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyDayModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyDayModel_model(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Model, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyDayModel_model(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyDayModel", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyDayModel_counts(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyDayModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyDayModel_counts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Counts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceReportingSurveyCounts) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyCounts2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyDayModel_counts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveyDayModel",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyCounts(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceReportingSurveyModel_provider(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyModel_provider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Provider, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyModel_provider(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyModel", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyModel_model(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyModel_model(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Model, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyModel_model(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceReportingSurveyModel", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceReportingSurveyModel_counts(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveyModel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveyModel_counts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Counts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceReportingSurveyCounts) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyCounts2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveyModel_counts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveyModel",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyCounts(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceReportingSurveys_total(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveys) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveys_total(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceReportingSurveyCounts) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyCounts2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveys_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveys",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyCounts(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceReportingSurveys_days(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveys) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveys_days(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Days, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceReportingSurveyDay) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyDay2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDayᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveys_days(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveys",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyDay(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceReportingSurveys_models(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveys) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveys_models(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Models, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceReportingSurveyModel) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyModel2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyModelᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveys_models(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveys",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyModel(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MauriceReportingSurveys_dayModels(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingSurveys) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceReportingSurveys_dayModels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DayModels, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MauriceReportingSurveyDayModel) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveyDayModel2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDayModelᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceReportingSurveys_dayModels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MauriceReportingSurveys",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveyDayModel(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MauriceReportingText_text(ctx context.Context, field graphql.CollectedField, obj *model.MauriceReportingText) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39118,6 +40026,52 @@ func (ec *executionContext) _MauriceTurn_warnings(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_MauriceTurn_warnings(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MauriceTurn", field, false, false, "String")
+}
+
+func (ec *executionContext) _MauriceTurn_surveyOffered(ctx context.Context, field graphql.CollectedField, obj *model.MauriceTurn) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceTurn_surveyOffered(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SurveyOffered, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceTurn_surveyOffered(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceTurn", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MauriceTurn_surveyRating(ctx context.Context, field graphql.CollectedField, obj *model.MauriceTurn) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceTurn_surveyRating(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SurveyRating, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceSurveyRating) graphql.Marshaler {
+			return ec.marshalOMauriceSurveyRating2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceSurveyRating(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceTurn_surveyRating(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceTurn", field, false, false, "MauriceSurveyRating")
 }
 
 func (ec *executionContext) _MauriceTurn_error(ctx context.Context, field graphql.CollectedField, obj *model.MauriceTurn) (ret graphql.Marshaler) {
@@ -41454,6 +42408,50 @@ func (ec *executionContext) fieldContext_Mutation_setMauriceMemberActive(ctx con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setMauriceMemberActive_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_mauriceSubmitSurvey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_mauriceSubmitSurvey(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MauriceSubmitSurvey(ctx, fc.Args["turnId"].(string), fc.Args["rating"].(model.MauriceSurveyRating))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceTurn) graphql.Marshaler {
+			return ec.marshalNMauriceTurn2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceTurn(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_mauriceSubmitSurvey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceTurn(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_mauriceSubmitSurvey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -46674,6 +47672,70 @@ func (ec *executionContext) fieldContext_Query_mauriceReportingUserActivity(ctx 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_mauriceReportingUserActivity_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_mauriceReportingSurveys(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_mauriceReportingSurveys(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MauriceReportingSurveys(ctx, fc.Args["filter"].(model.MauriceReportingSurveyFilter))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *model.MauriceReportingSurveys
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.MauriceReporting == nil {
+					var zeroVal *model.MauriceReportingSurveys
+					return zeroVal, errors.New("directive mauriceReporting is not implemented")
+				}
+				return ec.Directives.MauriceReporting(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceReportingSurveys) graphql.Marshaler {
+			return ec.marshalNMauriceReportingSurveys2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveys(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_mauriceReportingSurveys(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceReportingSurveys(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_mauriceReportingSurveys_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -58367,6 +59429,76 @@ func UnmarshalMauriceReportingConversationRef(ctx context.Context, raw any) (mod
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputMauriceReportingSurveyFilter(ctx context.Context, obj any) (model.MauriceReportingSurveyFilter, error) {
+	var it model.MauriceReportingSurveyFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"instance", "userId", "from", "to", "includeDeleted"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "instance":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("instance"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Instance = data
+		case "userId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserID = data
+		case "from":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("from"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.From = data
+		case "to":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("to"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.To = data
+		case "includeDeleted":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("includeDeleted"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IncludeDeleted = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMauriceReportingSurveyFilter unmarshals raw into the MauriceReportingSurveyFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMauriceReportingSurveyFilter(ctx context.Context, raw any) (model.MauriceReportingSurveyFilter, error) {
+	var out model.MauriceReportingSurveyFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MauriceReportingSurveyFilter", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputPlayerFilter(ctx context.Context, obj any) (model.PlayerFilter, error) {
 	var it model.PlayerFilter
 	if obj == nil {
@@ -65093,6 +66225,241 @@ func (ec *executionContext) _MauriceReportingOverview(ctx context.Context, sel a
 	return out
 }
 
+var mauriceReportingSurveyCountsImplementors = []string{"MauriceReportingSurveyCounts"}
+
+func (ec *executionContext) _MauriceReportingSurveyCounts(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceReportingSurveyCounts) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceReportingSurveyCountsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceReportingSurveyCounts")
+		case "offered":
+			out.Values[i] = ec._MauriceReportingSurveyCounts_offered(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "bad":
+			out.Values[i] = ec._MauriceReportingSurveyCounts_bad(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fine":
+			out.Values[i] = ec._MauriceReportingSurveyCounts_fine(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "good":
+			out.Values[i] = ec._MauriceReportingSurveyCounts_good(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dismissed":
+			out.Values[i] = ec._MauriceReportingSurveyCounts_dismissed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unanswered":
+			out.Values[i] = ec._MauriceReportingSurveyCounts_unanswered(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceReportingSurveyDayImplementors = []string{"MauriceReportingSurveyDay"}
+
+func (ec *executionContext) _MauriceReportingSurveyDay(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceReportingSurveyDay) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceReportingSurveyDayImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceReportingSurveyDay")
+		case "day":
+			out.Values[i] = ec._MauriceReportingSurveyDay_day(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "counts":
+			out.Values[i] = ec._MauriceReportingSurveyDay_counts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceReportingSurveyDayModelImplementors = []string{"MauriceReportingSurveyDayModel"}
+
+func (ec *executionContext) _MauriceReportingSurveyDayModel(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceReportingSurveyDayModel) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceReportingSurveyDayModelImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceReportingSurveyDayModel")
+		case "day":
+			out.Values[i] = ec._MauriceReportingSurveyDayModel_day(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "provider":
+			out.Values[i] = ec._MauriceReportingSurveyDayModel_provider(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "model":
+			out.Values[i] = ec._MauriceReportingSurveyDayModel_model(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "counts":
+			out.Values[i] = ec._MauriceReportingSurveyDayModel_counts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceReportingSurveyModelImplementors = []string{"MauriceReportingSurveyModel"}
+
+func (ec *executionContext) _MauriceReportingSurveyModel(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceReportingSurveyModel) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceReportingSurveyModelImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceReportingSurveyModel")
+		case "provider":
+			out.Values[i] = ec._MauriceReportingSurveyModel_provider(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "model":
+			out.Values[i] = ec._MauriceReportingSurveyModel_model(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "counts":
+			out.Values[i] = ec._MauriceReportingSurveyModel_counts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mauriceReportingSurveysImplementors = []string{"MauriceReportingSurveys"}
+
+func (ec *executionContext) _MauriceReportingSurveys(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceReportingSurveys) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mauriceReportingSurveysImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MauriceReportingSurveys")
+		case "total":
+			out.Values[i] = ec._MauriceReportingSurveys_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "days":
+			out.Values[i] = ec._MauriceReportingSurveys_days(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "models":
+			out.Values[i] = ec._MauriceReportingSurveys_models(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dayModels":
+			out.Values[i] = ec._MauriceReportingSurveys_dayModels(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mauriceReportingTextImplementors = []string{"MauriceReportingText"}
 
 func (ec *executionContext) _MauriceReportingText(ctx context.Context, sel ast.SelectionSet, obj *model.MauriceReportingText) graphql.Marshaler {
@@ -65984,6 +67351,16 @@ func (ec *executionContext) _MauriceTurn(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "surveyOffered":
+			out.Values[i] = ec._MauriceTurn_surveyOffered(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "surveyRating":
+			out.Values[i] = ec._MauriceTurn_surveyRating(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "error":
 			out.Values[i] = ec._MauriceTurn_error(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -66493,6 +67870,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setMauriceMemberActive":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setMauriceMemberActive(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mauriceSubmitSurvey":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_mauriceSubmitSurvey(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -67538,6 +68922,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_mauriceReportingUserActivity(ctx, field)
+				})
+		case "mauriceReportingSurveys":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_mauriceReportingSurveys(ctx, field)
 				})
 		case "mauriceTeamChoices":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -72877,6 +74267,99 @@ func (ec *executionContext) marshalNMauriceReportingPayloadKind2githubᚗcomᚋs
 	return v
 }
 
+func (ec *executionContext) marshalNMauriceReportingSurveyCounts2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyCounts(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingSurveyCounts) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceReportingSurveyCounts!")
+		return graphql.Null
+	}
+	return ec._MauriceReportingSurveyCounts(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveyDay2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDayᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceReportingSurveyDay) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceReportingSurveyDay2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDay(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveyDay2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDay(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingSurveyDay) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceReportingSurveyDay!")
+		return graphql.Null
+	}
+	return ec._MauriceReportingSurveyDay(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveyDayModel2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDayModelᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceReportingSurveyDayModel) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceReportingSurveyDayModel2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDayModel(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveyDayModel2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyDayModel(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingSurveyDayModel) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceReportingSurveyDayModel!")
+		return graphql.Null
+	}
+	return ec._MauriceReportingSurveyDayModel(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMauriceReportingSurveyFilter2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyFilter(ctx context.Context, v any) (model.MauriceReportingSurveyFilter, error) {
+	res, err := ec.unmarshalInputMauriceReportingSurveyFilter(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveyModel2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyModelᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceReportingSurveyModel) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMauriceReportingSurveyModel2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyModel(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveyModel2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveyModel(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingSurveyModel) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceReportingSurveyModel!")
+		return graphql.Null
+	}
+	return ec._MauriceReportingSurveyModel(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceReportingSurveys2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingSurveys(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingSurveys) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceReportingSurveys!")
+		return graphql.Null
+	}
+	return ec._MauriceReportingSurveys(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNMauriceReportingText2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingText(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingText) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "MauriceReportingText!")
@@ -73031,6 +74514,16 @@ func (ec *executionContext) marshalNMauriceReportingUserPage2ᚖgithubᚗcomᚋs
 	return ec._MauriceReportingUserPage(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNMauriceSurveyRating2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceSurveyRating(ctx context.Context, v any) (model.MauriceSurveyRating, error) {
+	var res model.MauriceSurveyRating
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMauriceSurveyRating2githubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceSurveyRating(ctx context.Context, sel ast.SelectionSet, v model.MauriceSurveyRating) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNMauriceTeamChoice2ᚕᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceTeamChoiceᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MauriceTeamChoice) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -73061,6 +74554,14 @@ func (ec *executionContext) marshalNMauriceTeamChoices2ᚖgithubᚗcomᚋsperano
 		return graphql.Null
 	}
 	return ec._MauriceTeamChoices(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMauriceTurn2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceTurn(ctx context.Context, sel ast.SelectionSet, v *model.MauriceTurn) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MauriceTurn!")
+		return graphql.Null
+	}
+	return ec._MauriceTurn(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMauriceTurnStart2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceTurnStart(ctx context.Context, sel ast.SelectionSet, v *model.MauriceTurnStart) graphql.Marshaler {
@@ -74768,6 +76269,22 @@ func (ec *executionContext) unmarshalOMauriceReportingTurnStatus2ᚖgithubᚗcom
 }
 
 func (ec *executionContext) marshalOMauriceReportingTurnStatus2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceReportingTurnStatus(ctx context.Context, sel ast.SelectionSet, v *model.MauriceReportingTurnStatus) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOMauriceSurveyRating2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceSurveyRating(ctx context.Context, v any) (*model.MauriceSurveyRating, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.MauriceSurveyRating)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMauriceSurveyRating2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceSurveyRating(ctx context.Context, sel ast.SelectionSet, v *model.MauriceSurveyRating) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

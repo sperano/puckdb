@@ -274,3 +274,28 @@ func contractMessageKeepsGivenCreatedAt(t *testing.T, env contractEnv) {
 	assert.True(t, msgs[1].CreatedAt.After(sentAt), "answer stored at the commit time")
 	assert.Equal(t, []string{"classement", "table"}, []string{msgs[0].Content, msgs[1].Content})
 }
+
+// A turn offered no survey refuses an answer, and a turn its user cannot
+// read (unknown, another user's, a deleted conversation's) is not found. The
+// cadence that offers surveys is PostgreSQL's (pgsurvey_test.go).
+func contractSurveyRefusals(t *testing.T, env contractEnv) {
+	ctx := context.Background()
+	user, other := env.newUser(t), env.newUser(t)
+	start := chat(t, env.db, user, "", "first question", "first answer")
+
+	turn, err := env.db.GetTurn(ctx, user, start.TurnID, contractStaleAfter)
+	require.NoError(t, err)
+	assert.False(t, turn.SurveyOffered, "a conversation's first turn is offered no survey")
+	assert.Empty(t, turn.SurveyRating)
+
+	err = env.db.SubmitSurvey(ctx, user, start.TurnID, SurveyGood)
+	require.ErrorIs(t, err, ErrSurveyNotOffered)
+	err = env.db.SubmitSurvey(ctx, other, start.TurnID, SurveyGood)
+	require.ErrorIs(t, err, ErrTurnNotFound, "another user's turn")
+	err = env.db.SubmitSurvey(ctx, user, uuid.NewString(), SurveyGood)
+	require.ErrorIs(t, err, ErrTurnNotFound, "unknown turn")
+
+	require.NoError(t, env.db.DeleteConversation(ctx, user, start.ConversationID))
+	err = env.db.SubmitSurvey(ctx, user, start.TurnID, SurveyGood)
+	require.ErrorIs(t, err, ErrTurnNotFound, "deleted conversation")
+}

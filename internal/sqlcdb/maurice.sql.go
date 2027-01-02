@@ -220,9 +220,12 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 
 const getOwnedTurn = `-- name: GetOwnedTurn :one
 SELECT t.id, t.conversation_id, t.status, t.error_class, t.warnings, t.tool_names,
-       (t.status = 'running' AND t.started_at < clock_timestamp() - make_interval(secs => $3::double precision))::boolean AS stale
+       (t.status = 'running' AND t.started_at < clock_timestamp() - make_interval(secs => $3::double precision))::boolean AS stale,
+       (t.survey_offered_at IS NOT NULL)::boolean AS survey_offered,
+       r.rating AS survey_rating
 FROM maurice_turns t
 JOIN maurice_conversations c ON c.id = t.conversation_id
+LEFT JOIN maurice_survey_responses r ON r.turn_id = t.id
 WHERE t.id = $1 AND t.user_id = $2 AND c.deleted_at IS NULL
 `
 
@@ -240,6 +243,8 @@ type GetOwnedTurnRow struct {
 	Warnings       []byte      `json:"warnings"`
 	ToolNames      []byte      `json:"tool_names"`
 	Stale          bool        `json:"stale"`
+	SurveyOffered  bool        `json:"survey_offered"`
+	SurveyRating   pgtype.Text `json:"survey_rating"`
 }
 
 // A turn of a deleted conversation is hidden from its owner, like the
@@ -255,6 +260,8 @@ func (q *Queries) GetOwnedTurn(ctx context.Context, arg GetOwnedTurnParams) (Get
 		&i.Warnings,
 		&i.ToolNames,
 		&i.Stale,
+		&i.SurveyOffered,
+		&i.SurveyRating,
 	)
 	return i, err
 }
@@ -431,6 +438,31 @@ func (q *Queries) GetTurnFinalMessage(ctx context.Context, turnID pgtype.UUID) (
 	return i, err
 }
 
+const getTurnSurveyState = `-- name: GetTurnSurveyState :one
+SELECT (t.survey_offered_at IS NOT NULL)::boolean AS offered,
+       EXISTS (SELECT 1 FROM maurice_survey_responses r WHERE r.turn_id = t.id)::boolean AS answered
+FROM maurice_turns t
+JOIN maurice_conversations c ON c.id = t.conversation_id
+WHERE t.id = $1 AND t.user_id = $2 AND c.deleted_at IS NULL
+`
+
+type GetTurnSurveyStateParams struct {
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+type GetTurnSurveyStateRow struct {
+	Offered  bool `json:"offered"`
+	Answered bool `json:"answered"`
+}
+
+func (q *Queries) GetTurnSurveyState(ctx context.Context, arg GetTurnSurveyStateParams) (GetTurnSurveyStateRow, error) {
+	row := q.db.QueryRow(ctx, getTurnSurveyState, arg.ID, arg.UserID)
+	var i GetTurnSurveyStateRow
+	err := row.Scan(&i.Offered, &i.Answered)
+	return i, err
+}
+
 const getTurnToolNames = `-- name: GetTurnToolNames :many
 SELECT tool_name
 FROM maurice_tool_calls tool_call
@@ -538,6 +570,33 @@ type InsertLLMCallMessagesParams struct {
 func (q *Queries) InsertLLMCallMessages(ctx context.Context, arg InsertLLMCallMessagesParams) error {
 	_, err := q.db.Exec(ctx, insertLLMCallMessages, arg.LlmCallID, arg.InputNumbers, arg.MessageIds)
 	return err
+}
+
+const insertSurveyResponse = `-- name: InsertSurveyResponse :execrows
+INSERT INTO maurice_survey_responses (turn_id, conversation_id, user_id, rating)
+SELECT t.id, t.conversation_id, t.user_id, $1::text
+FROM maurice_turns t
+JOIN maurice_conversations c ON c.id = t.conversation_id
+WHERE t.id = $2 AND t.user_id = $3 AND c.deleted_at IS NULL
+  AND t.survey_offered_at IS NOT NULL
+ON CONFLICT (turn_id) DO NOTHING
+`
+
+type InsertSurveyResponseParams struct {
+	Rating string      `json:"rating"`
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+// Records the answer to a survey offered on one of user_id's turns; a turn
+// not offered one, another user's, one of a deleted conversation or one
+// already answered inserts nothing (GetTurnSurveyState tells which).
+func (q *Queries) InsertSurveyResponse(ctx context.Context, arg InsertSurveyResponseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSurveyResponse, arg.Rating, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertToolCall = `-- name: InsertToolCall :one
@@ -785,6 +844,51 @@ func (q *Queries) LockTurnConversation(ctx context.Context, id pgtype.UUID) (pgt
 	var id_2 pgtype.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockTurnUserSurveys = `-- name: LockTurnUserSurveys :exec
+SELECT pg_advisory_xact_lock(hashtextextended('maurice_survey:' || t.user_id::text, 0))
+FROM maurice_turns t
+WHERE t.id = $1
+`
+
+// Serializes the survey offers of the turn's user (released at commit), so
+// two of the user's turns finishing at once in different conversations
+// cannot both pass the cooldown.
+func (q *Queries) LockTurnUserSurveys(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockTurnUserSurveys, id)
+	return err
+}
+
+const offerTurnSurvey = `-- name: OfferTurnSurvey :execrows
+UPDATE maurice_turns t
+SET survey_offered_at = clock_timestamp()
+WHERE t.id = $1 AND t.status = 'succeeded' AND t.survey_offered_at IS NULL
+  AND (SELECT count(*) FROM maurice_turns s
+       WHERE s.conversation_id = t.conversation_id AND s.status = 'succeeded') >= $2::bigint
+  AND NOT EXISTS (SELECT 1 FROM maurice_turns o
+                  WHERE o.conversation_id = t.conversation_id AND o.survey_offered_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM maurice_turns o
+                  WHERE o.user_id = t.user_id AND o.survey_offered_at IS NOT NULL
+                    AND o.survey_offered_at > clock_timestamp() - make_interval(secs => $3::double precision))
+`
+
+type OfferTurnSurveyParams struct {
+	ID              pgtype.UUID `json:"id"`
+	MinTurns        int64       `json:"min_turns"`
+	CooldownSeconds float64     `json:"cooldown_seconds"`
+}
+
+// Offers a survey on a just-succeeded turn (internal/maurice/survey.go): the
+// conversation has at least min_turns succeeded turns, this one included,
+// and no survey yet, and the user was offered none in the last
+// cooldown_seconds.
+func (q *Queries) OfferTurnSurvey(ctx context.Context, arg OfferTurnSurveyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, offerTurnSurvey, arg.ID, arg.MinTurns, arg.CooldownSeconds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchConversation = `-- name: TouchConversation :exec

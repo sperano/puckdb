@@ -1,0 +1,69 @@
+# Maurice reporting: answer surveys (internal/mauricereport, surveys.go), for
+# /admin. Same gate and instance scope as the other reporting fields;
+# contract on wiki puckdb/maurice-reporting-api.md ("Surveys").
+#
+# A survey is counted under the UTC day it was offered (MauriceTurn.
+# surveyOffered), whenever it was answered, so each day's rates add up; its
+# model is the provider and model of the offered turn's last LLM call, the
+# one that wrote the rated answer.
+
+input MauriceReportingSurveyFilter {
+	"""The owner's instance (required, exact)."""
+	instance: String!
+	"""One user of that instance; any other user ID is an error ("user not found in instance")."""
+	userId: String
+	"""First UTC day (YYYY-MM-DD, inclusive) of the offer."""
+	from: String
+	"""Last UTC day (YYYY-MM-DD, inclusive) of the offer. Not before from."""
+	to: String
+	"""Also count the surveys of conversations their owner deleted (default false)."""
+	includeDeleted: Boolean
+}
+
+"""Offered surveys by answer; offered = bad + fine + good + dismissed + unanswered."""
+type MauriceReportingSurveyCounts {
+	offered: Int64!
+	bad: Int64!
+	fine: Int64!
+	good: Int64!
+	"""Dismissed without a rating: an answer, the survey is not asked again."""
+	dismissed: Int64!
+	"""Offered and not answered (yet)."""
+	unanswered: Int64!
+}
+
+type MauriceReportingSurveyDay {
+	"""The UTC day of the offers (YYYY-MM-DD)."""
+	day: String!
+	counts: MauriceReportingSurveyCounts!
+}
+
+"""The surveys offered on one model's answers. provider and model are null when the turn recorded no LLM call."""
+type MauriceReportingSurveyModel {
+	provider: String
+	model: String
+	counts: MauriceReportingSurveyCounts!
+}
+
+type MauriceReportingSurveyDayModel {
+	"""The UTC day of the offers (YYYY-MM-DD)."""
+	day: String!
+	provider: String
+	model: String
+	counts: MauriceReportingSurveyCounts!
+}
+
+type MauriceReportingSurveys {
+	total: MauriceReportingSurveyCounts!
+	"""Days with an offer, oldest first."""
+	days: [MauriceReportingSurveyDay!]!
+	"""By provider then model, the unknown model last."""
+	models: [MauriceReportingSurveyModel!]!
+	"""Each day's models: by day, then as models."""
+	dayModels: [MauriceReportingSurveyDayModel!]!
+}
+
+extend type Query {
+	"""The surveys filter selects, counted per day and per model, read from one snapshot."""
+	mauriceReportingSurveys(filter: MauriceReportingSurveyFilter!): MauriceReportingSurveys! @admin @mauriceReporting
+}

@@ -1,0 +1,25 @@
+# Maurice answer surveys (internal/maurice/survey.go): now and then Maurice
+# asks the user to rate an answer. PuckDB decides when (MauriceTurn.
+# surveyOffered), so every client asks on the same schedule. Needs the
+# instance's login identity, like every Maurice field, and is scoped to the
+# caller's own turns.
+
+"""An answer to a survey. A dismissal is an answer: the survey is not asked again."""
+enum MauriceSurveyRating {
+	BAD
+	FINE
+	GOOD
+	DISMISSED
+}
+
+extend type Mutation {
+	"""
+	Records the caller's answer to the survey offered on one of their turns
+	and returns the turn. A rating outside MauriceSurveyRating fails
+	validation; a turn the caller cannot read (unknown, another user's, a
+	deleted conversation's) fails with extensions.code TURN_NOT_FOUND, one
+	offered no survey with SURVEY_NOT_OFFERED, and a second answer with
+	SURVEY_ALREADY_ANSWERED (the first is kept).
+	"""
+	mauriceSubmitSurvey(turnId: String!, rating: MauriceSurveyRating!): MauriceTurn!
+}

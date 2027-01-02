@@ -20,6 +20,7 @@ type MauriceReportingReader interface {
 	Conversation(ctx context.Context, instance, id string, includeDeleted bool) (mauricereport.Conversation, bool, error)
 	Overview(ctx context.Context, filter mauricereport.ConversationFilter) (mauricereport.Overview, error)
 	UserActivity(ctx context.Context, filter mauricereport.ConversationFilter, page mauricereport.PageRequest) (mauricereport.UserActivityPage, error)
+	Surveys(ctx context.Context, filter mauricereport.SurveyFilter) (mauricereport.Surveys, error)
 	MauriceReportingDetailReader
 }
 

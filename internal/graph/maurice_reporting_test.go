@@ -79,6 +79,11 @@ func (r recordingReader) UserActivity(context.Context, mauricereport.Conversatio
 	return mauricereport.UserActivityPage{}, nil
 }
 
+func (r recordingReader) Surveys(context.Context, mauricereport.SurveyFilter) (mauricereport.Surveys, error) {
+	r.t.Error("Surveys read")
+	return mauricereport.Surveys{}, nil
+}
+
 const reportingFieldsQuery = `query($ref: MauriceReportingConversationRef! = {instance: "maurice", id: "0b5f3a52-8a4b-4a52-9d55-2a6fb3e6a001"}) {
 	mauriceReportingInstances { items { name } }
 	mauriceReportingUsers(instance: "maurice") { items { id } }
@@ -86,6 +91,7 @@ const reportingFieldsQuery = `query($ref: MauriceReportingConversationRef! = {in
 	mauriceReportingConversation(instance: "maurice", id: "0b5f3a52-8a4b-4a52-9d55-2a6fb3e6a001") { id }
 	mauriceReportingOverview(filter: {instance: "maurice"}) { userCount }
 	mauriceReportingUserActivity(filter: {instance: "maurice"}) { items { active } }
+	mauriceReportingSurveys(filter: {instance: "maurice"}) { total { offered } }
 	mauriceReportingTranscript(conversation: $ref) { items { id } }
 	mauriceReportingTurns(conversation: $ref) { items { id } }
 	mauriceReportingTurnCalls(conversation: $ref, turnId: "0b5f3a52-8a4b-4a52-9d55-2a6fb3e6a002") { items { id } }

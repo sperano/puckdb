@@ -102,9 +102,12 @@ WHERE t.user_id = $1 AND t.idempotency_key = $2;
 -- A turn of a deleted conversation is hidden from its owner, like the
 -- conversation.
 SELECT t.id, t.conversation_id, t.status, t.error_class, t.warnings, t.tool_names,
-       (t.status = 'running' AND t.started_at < clock_timestamp() - make_interval(secs => sqlc.arg(stale_seconds)::double precision))::boolean AS stale
+       (t.status = 'running' AND t.started_at < clock_timestamp() - make_interval(secs => sqlc.arg(stale_seconds)::double precision))::boolean AS stale,
+       (t.survey_offered_at IS NOT NULL)::boolean AS survey_offered,
+       r.rating AS survey_rating
 FROM maurice_turns t
 JOIN maurice_conversations c ON c.id = t.conversation_id
+LEFT JOIN maurice_survey_responses r ON r.turn_id = t.id
 WHERE t.id = $1 AND t.user_id = $2 AND c.deleted_at IS NULL;
 
 -- name: AbandonTurn :exec
@@ -220,3 +223,46 @@ RETURNING id;
 UPDATE maurice_messages
 SET result_tool_call_id = $2
 WHERE id = $1;
+
+-- name: LockTurnUserSurveys :exec
+-- Serializes the survey offers of the turn's user (released at commit), so
+-- two of the user's turns finishing at once in different conversations
+-- cannot both pass the cooldown.
+SELECT pg_advisory_xact_lock(hashtextextended('maurice_survey:' || t.user_id::text, 0))
+FROM maurice_turns t
+WHERE t.id = $1;
+
+-- name: OfferTurnSurvey :execrows
+-- Offers a survey on a just-succeeded turn (internal/maurice/survey.go): the
+-- conversation has at least min_turns succeeded turns, this one included,
+-- and no survey yet, and the user was offered none in the last
+-- cooldown_seconds.
+UPDATE maurice_turns t
+SET survey_offered_at = clock_timestamp()
+WHERE t.id = sqlc.arg(id) AND t.status = 'succeeded' AND t.survey_offered_at IS NULL
+  AND (SELECT count(*) FROM maurice_turns s
+       WHERE s.conversation_id = t.conversation_id AND s.status = 'succeeded') >= sqlc.arg(min_turns)::bigint
+  AND NOT EXISTS (SELECT 1 FROM maurice_turns o
+                  WHERE o.conversation_id = t.conversation_id AND o.survey_offered_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM maurice_turns o
+                  WHERE o.user_id = t.user_id AND o.survey_offered_at IS NOT NULL
+                    AND o.survey_offered_at > clock_timestamp() - make_interval(secs => sqlc.arg(cooldown_seconds)::double precision));
+
+-- name: InsertSurveyResponse :execrows
+-- Records the answer to a survey offered on one of user_id's turns; a turn
+-- not offered one, another user's, one of a deleted conversation or one
+-- already answered inserts nothing (GetTurnSurveyState tells which).
+INSERT INTO maurice_survey_responses (turn_id, conversation_id, user_id, rating)
+SELECT t.id, t.conversation_id, t.user_id, sqlc.arg(rating)::text
+FROM maurice_turns t
+JOIN maurice_conversations c ON c.id = t.conversation_id
+WHERE t.id = sqlc.arg(id) AND t.user_id = sqlc.arg(user_id) AND c.deleted_at IS NULL
+  AND t.survey_offered_at IS NOT NULL
+ON CONFLICT (turn_id) DO NOTHING;
+
+-- name: GetTurnSurveyState :one
+SELECT (t.survey_offered_at IS NOT NULL)::boolean AS offered,
+       EXISTS (SELECT 1 FROM maurice_survey_responses r WHERE r.turn_id = t.id)::boolean AS answered
+FROM maurice_turns t
+JOIN maurice_conversations c ON c.id = t.conversation_id
+WHERE t.id = $1 AND t.user_id = $2 AND c.deleted_at IS NULL;

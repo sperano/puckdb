@@ -53,6 +53,9 @@ type Service interface {
 	StartChat(ctx context.Context, req ChatRequest) (*TurnRef, error)
 	// GetTurn reads one of userID's turns; any other is ErrTurnNotFound.
 	GetTurn(ctx context.Context, userID, turnID string) (*Turn, error)
+	// SubmitSurvey records userID's answer to the survey offered on one of
+	// their turns (survey.go).
+	SubmitSurvey(ctx context.Context, userID, turnID string, rating SurveyRating) error
 	GetConversation(ctx context.Context, userID, id string) (*Conversation, []*Message, error)
 	ListConversations(ctx context.Context, userID string, limit int) ([]*Conversation, error)
 	DeleteConversation(ctx context.Context, userID, id string) error

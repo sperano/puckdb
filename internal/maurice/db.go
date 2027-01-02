@@ -69,6 +69,12 @@ type DB interface {
 	// RecordTitle stores a title-generation call and, when Title is not
 	// empty, sets the conversation title.
 	RecordTitle(ctx context.Context, record TitleRecord) error
+	// SubmitSurvey stores userID's answer (a valid rating) to the survey
+	// offered on one of their turns: ErrTurnNotFound for a turn GetTurn
+	// would not return, ErrSurveyNotOffered for one offered none (every turn
+	// of a store that offers none), ErrSurveyAlreadyAnswered for a second
+	// answer.
+	SubmitSurvey(ctx context.Context, userID, turnID string, rating SurveyRating) error
 }
 
 // TurnStatus is the lifecycle state of a turn.
@@ -165,6 +171,10 @@ type Turn struct {
 	ID             string
 	ConversationID string
 	TurnReplay
+	// SurveyOffered is set on a succeeded turn offered a survey (survey.go).
+	SurveyOffered bool
+	// SurveyRating is the survey's answer; empty while unanswered.
+	SurveyRating SurveyRating
 }
 
 // TurnMessage is one message produced during a turn. Message 0 is the user
