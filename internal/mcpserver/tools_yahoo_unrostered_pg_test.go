@@ -395,13 +395,18 @@ func TestUnrosteredGoaliesToolLeavesOutLatestRosterOverDatabase(t *testing.T) {
 
 // TestUnrosteredToolsWarnOfPartialRosterDayOverDatabase: a second team of
 // the league has no roster on the latest roster day, so the header says the
-// day covers one of two teams.
+// day covers one of two teams. The rostered team has two players that day, so
+// the count is of teams, not roster rows.
 func TestUnrosteredToolsWarnOfPartialRosterDayOverDatabase(t *testing.T) {
 	const secondTeam int32 = 2
 	pool := pgtest.Open(t)
 	q := openUnrosteredFixture(t)
 	_, err := pool.Exec(context.Background(), `INSERT INTO yahoo_teams (league_id, id, team_key, name) VALUES ($1, $2, $3, 'U')`,
 		pgUnrosteredLeague, secondTeam, fmt.Sprintf("%s.t.%d", pgUnrosteredLeagueKey, secondTeam))
+	require.NoError(t, err)
+	_, err = pool.Exec(context.Background(), `INSERT INTO yahoo_team_rosters (league_id, team_id, date, player_id, player_key,
+		selected_position) VALUES ($1, $2, $3, $4, $5, 'G')`, pgUnrosteredLeague, pgUnrosteredTeam, pgUnrosteredAsOf,
+		pgUnrosteredFreeGoalie, fmt.Sprintf("466.p.%d", pgUnrosteredFreeGoalie))
 	require.NoError(t, err)
 
 	tool := yahooTestServer(q, nil).GetTool(unrosteredSkatersToolName)
