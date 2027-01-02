@@ -86,7 +86,7 @@ func (in inputs) warnings(r *Report) []Warning {
 	}
 	r.scheduleWarnings(add)
 	if len(r.Unprojected) > 0 {
-		add(WarnUnprojected, "no usable projection, valued at nothing (started only when locked in): %s", r.names(r.Unprojected))
+		add(WarnUnprojected, "no usable projection, valued at nothing (started only when his game has already begun): %s", r.names(r.Unprojected))
 	}
 	if uncertain := r.uncertainStarters(); len(uncertain) > 0 {
 		add(WarnUncertainStarts, "day-to-day or unknown status, counted as playing: %s", r.names(uncertain))

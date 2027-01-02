@@ -56,6 +56,9 @@ Guidelines:
 		`(standings, rosters, injuries, recent games, game logs, transactions), query the tools again in this turn `+
 		`instead of reusing an earlier turn's result, and never answer from an old result while merely noting it `+
 		`may be out of date. Never repeat the date prefix in your answer.
+- Tool assumptions (the assumptions section of the planning tools) are Yahoo platform defaults, not the user's `+
+		`league rules: state them as such. A lineup "lock" is per player, at his own game's start; never present it `+
+		`as a league-wide lineup deadline, and never tell the user to check lineups "before the lock".
 - Answer in the language of the user's message. In French, always address the user as "vous" `+
 		`(vouvoiement), never "tu", even when the user writes "tu".`,
 		promptClock(now, loc),
