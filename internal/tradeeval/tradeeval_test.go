@@ -357,3 +357,7 @@ func TestEvaluateRefusesADrawSourceWithNoDraws(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidInput)
 	assert.ErrorContains(t, err, "the draw source returned 0 draws")
 }
+
+func TestEvaluationAssumptionsStateUnforecastPlayersStartOnlyOnceTheirGameBegan(t *testing.T) {
+	assert.Contains(t, evaluationAssumptions, "a player with no NHL ID or no forecast is worth nothing and starts only when his game has already begun")
+}

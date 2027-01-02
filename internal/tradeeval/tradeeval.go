@@ -157,7 +157,7 @@ var evaluationAssumptions = []string{
 	"each day's lineup is set from the forecast's expected per-game value, before the day's outcomes are known, and every draw keeps it",
 	"before and after the trade, and both teams, read the same forecast draws, so each change is paired within a draw",
 	"a team's open seats are filled greedily, one add at a time, by the replacement adding the most expected lineup value; every claim succeeds",
-	"a player with no NHL ID or no forecast is worth nothing and starts only when locked in",
+	"a player with no NHL ID or no forecast is worth nothing and starts only when his game has already begun",
 	"the league's minimum goalie games are not modelled",
 	"the forecast reads no news: availability comes only from recent games",
 }

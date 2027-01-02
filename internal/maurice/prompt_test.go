@@ -198,6 +198,15 @@ func TestSystemPrompt_DatesTeamChangesFromGames(t *testing.T) {
 			"23rd-24th\"; when no game data pins the change, say that the exact transaction date is not in the data.\n")
 }
 
+// TestSystemPrompt_TreatsLockAsPlatformBehaviour pins the rule that keeps the
+// planners' per-game lock from being reported as a league deadline.
+func TestSystemPrompt_TreatsLockAsPlatformBehaviour(t *testing.T) {
+	assert.Contains(t, SystemPrompt(nil, time.Now(), time.UTC),
+		"\n- Tool assumptions (the assumptions section of the planning tools) are Yahoo platform defaults, not the user's "+
+			`league rules: state them as such. A lineup "lock" is per player, at his own game's start; never present it `+
+			`as a league-wide lineup deadline, and never tell the user to check lineups "before the lock".`)
+}
+
 // TestSystemPrompt_ChecksStatusBeforeRecommending pins the availability
 // rule: the model checks Yahoo status and news before an add or a start,
 // and reads missing data as unknown, never as healthy.

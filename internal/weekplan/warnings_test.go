@@ -60,7 +60,7 @@ func TestWarningsNameEveryStaleOrMissingInput(t *testing.T) {
 		{WarnRankingIssue, "NEWS_SOURCE_STALE: news source nhl-injury was stale"},
 		{WarnScheduleMissing, "2 NHL clubs have no cached schedule: their games after 2026-12-08 (the last imported game day) are missing"},
 		{WarnScheduleStale, "the oldest club schedule was fetched 2026-12-06T09:00:00Z: a game moved since is not seen"},
-		{WarnUnprojected, "no usable projection, valued at nothing (started only when locked in): Half"},
+		{WarnUnprojected, "no usable projection, valued at nothing (started only when his game has already begun): Half"},
 		{WarnUncertainStarts, "day-to-day or unknown status, counted as playing: Yahoo 202"},
 		{WarnBudgetUnstated, "the league does not state max_weekly_adds: the add budget may be smaller than assumed"},
 		{WarnNoCandidates, "no unrostered player with a projection, an NHL club and a playing status: only the baseline is possible"},

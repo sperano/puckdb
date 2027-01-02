@@ -150,7 +150,7 @@ const (
 
 // Assumptions every Constraints value carries.
 var platformAssumptions = []string{
-	"each player's slot locks at his game's scheduled start for the rest of the fantasy day (Yahoo states no lock setting for hockey)",
+	"Yahoo platform behaviour, not a league rule or deadline: each player's lineup slot can be changed until his own game's scheduled start, then stays fixed for the rest of the fantasy day (Yahoo states no lock setting for hockey)",
 	"a fantasy day is a calendar day in " + resource.YahooFantasyDayZone,
 	"a waiver claim processes, and its player can start, on the day his waiver period ends",
 	"a player in an IR, IR+ or NA slot stays there: he is never counted as a start",
