@@ -265,6 +265,14 @@ SELECT MAX(date)::date AS date
 FROM yahoo_team_rosters
 WHERE league_id = sqlc.arg(league_id) AND date <= sqlc.arg(on_or_before)::date;
 
+-- name: GetYahooLeagueRosterDayCoverage :one
+-- How many teams the league has and how many of them have a roster row
+-- imported on roster_date, so a partially imported day can be told apart.
+SELECT
+    (SELECT COUNT(*) FROM yahoo_teams t WHERE t.league_id = sqlc.arg(league_id))::int4 AS teams,
+    (SELECT COUNT(DISTINCT r.team_id) FROM yahoo_team_rosters r
+     WHERE r.league_id = sqlc.arg(league_id) AND r.date = sqlc.arg(roster_date)::date)::int4 AS rostered_teams;
+
 -- name: GetLatestYahooTeamRosterDate :one
 -- The latest date with an imported roster row of the team; NULL when it has
 -- none. Reads the primary key's (league_id, team_id, date) prefix.
