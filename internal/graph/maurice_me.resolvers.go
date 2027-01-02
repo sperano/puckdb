@@ -11,6 +11,11 @@ import (
 	"github.com/sperano/puckdb/internal/graph/model"
 )
 
+// MauriceSetTimezone is the resolver for the mauriceSetTimezone field.
+func (r *mutationResolver) MauriceSetTimezone(ctx context.Context, timezone *string) (*model.MauriceMe, error) {
+	return r.Resolver.mauriceSetTimezone(ctx, timezone)
+}
+
 // MauriceMe is the resolver for the mauriceMe field.
 func (r *queryResolver) MauriceMe(ctx context.Context) (*model.MauriceMe, error) {
 	return r.Resolver.mauriceMe(ctx)

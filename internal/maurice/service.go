@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/sperano/puckdb/internal/llm"
@@ -122,6 +123,12 @@ type UserTeam struct {
 	Season     int32
 }
 
+// ZoneLookup reports the IANA time zone stored for a user (their member
+// row's, internal/membertz.PGStore.ForUser); "" when none is stored.
+type ZoneLookup interface {
+	ForUser(ctx context.Context, userID string) (string, error)
+}
+
 // ServiceConfig configures NewService. Provider and Model name the LLM the
 // client talks to; they are recorded on every LLM call. Zero limits fall back
 // to the defaults. Teams is nil when the instance has no Yahoo team linking
@@ -140,6 +147,12 @@ type ServiceConfig struct {
 	Effort            string
 	FinalAnswerEffort string
 	Teams             TeamLister
+	// Zones gives each user's time zone, in which the system prompt's
+	// "today" and the user messages' dates are written; nil, or a user
+	// with none, takes DefaultLocation.
+	Zones ZoneLookup
+	// DefaultLocation is the instance's default time zone; nil is UTC.
+	DefaultLocation *time.Location
 }
 
 // ModelInfo names a configured LLM.
@@ -178,6 +191,10 @@ type service struct {
 	shutdownCtx    context.Context
 	shutdownCancel context.CancelFunc
 	teams          TeamLister
+	// zones and defaultLocation are ServiceConfig's Zones and
+	// DefaultLocation (UTC when nil).
+	zones           ZoneLookup
+	defaultLocation *time.Location
 }
 
 // NewService creates a new Maurice service.
@@ -190,6 +207,9 @@ func NewService(llmClient llm.Client, mcpClient mcp.Client, db DB, cfg ServiceCo
 	}
 	if cfg.MaxToolRounds <= 0 {
 		cfg.MaxToolRounds = DefaultMaxToolRounds
+	}
+	if cfg.DefaultLocation == nil {
+		cfg.DefaultLocation = time.UTC
 	}
 	titleGroup := new(errgroup.Group)
 	titleGroup.SetLimit(maxConcurrentTitleGen)
@@ -214,6 +234,8 @@ func NewService(llmClient llm.Client, mcpClient mcp.Client, db DB, cfg ServiceCo
 		shutdownCtx:       shutdownCtx,
 		shutdownCancel:    shutdownCancel,
 		teams:             cfg.Teams,
+		zones:             cfg.Zones,
+		defaultLocation:   cfg.DefaultLocation,
 	}
 }
 
@@ -306,15 +328,16 @@ func (s *service) loadHistory(ctx context.Context, userID, convID string, prompt
 	if err != nil {
 		return nil, nil, err
 	}
+	loc := s.userLocation(ctx, userID)
 
 	messages := make([]llm.Message, 0, len(msgs)+1)
 	ids := make([]string, 0, len(msgs)+1)
-	messages = append(messages, llm.Message{Role: "system", Content: SystemPrompt(teams)})
+	messages = append(messages, llm.Message{Role: "system", Content: SystemPrompt(teams, prompt.CreatedAt, loc)})
 	ids = append(ids, "")
 	for _, m := range msgs {
 		content := m.Content
 		if m.Role == "user" {
-			content = datedUserContent(content, m.CreatedAt)
+			content = datedUserContent(content, m.CreatedAt, loc)
 		}
 		messages = append(messages, llm.Message{
 			Role:       m.Role,
@@ -334,6 +357,29 @@ func (s *service) loadHistory(ctx context.Context, userID, convID string, prompt
 // and it takes no place under the history cap.
 func isBlankAssistant(m *Message) bool {
 	return m.Role == "assistant" && strings.TrimSpace(m.Content) == "" && len(m.ToolCalls) == 0
+}
+
+// userLocation returns userID's time zone (ZoneLookup), or the instance's
+// default when none is stored, the lookup fails or the stored name no longer
+// loads: a turn is never refused over its dates, and a failure is logged.
+func (s *service) userLocation(ctx context.Context, userID string) *time.Location {
+	if s.zones == nil {
+		return s.defaultLocation
+	}
+	name, err := s.zones.ForUser(ctx, userID)
+	if err != nil {
+		log.Warn().Err(err).Str("user_id", userID).Msg("maurice: read user's time zone; using the default")
+		return s.defaultLocation
+	}
+	if name == "" {
+		return s.defaultLocation
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		log.Warn().Err(err).Str("user_id", userID).Str("timezone", name).Msg("maurice: stored time zone does not load; using the default")
+		return s.defaultLocation
+	}
+	return loc
 }
 
 // userTeams returns the Yahoo teams userID manages, or nil when the service

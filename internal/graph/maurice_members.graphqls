@@ -56,6 +56,8 @@ type MauriceMember {
 	invite: Boolean!
 	"""Whether the member is active: only active members are in the list Cloudflare Access is applied with (mauriceAccessList), and an inactive member is never invited."""
 	active: Boolean!
+	"""IANA time zone (America/New_York) in which Maurice gives the member the date and time; null: none stored, the instance's default."""
+	timezone: String
 	createdAt: Time!
 	updatedAt: Time!
 	"""Null: never sent."""
@@ -128,10 +130,12 @@ input CreateMauriceMemberInput {
 	active: Boolean = false
 }
 
-"""An edit of a member: an omitted field stays; null or empty clears name and yahooEmail."""
+"""An edit of a member: an omitted field stays; null or empty clears name, yahooEmail and timezone."""
 input UpdateMauriceMemberInput {
 	name: String @goField(omittable: true)
 	yahooEmail: String @goField(omittable: true)
+	"""An IANA name loaded by Go's time.LoadLocation; an invalid one fails with INVALID_ARGUMENT and extensions.field timezone."""
+	timezone: String @goField(omittable: true)
 	"""Omitted or null: unchanged."""
 	invite: Boolean
 	"""Omitted or null: unchanged."""

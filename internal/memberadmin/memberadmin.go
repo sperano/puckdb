@@ -60,6 +60,9 @@ func (l Login) latest() *time.Time {
 // tracking.
 type Member struct {
 	appuser.MemberEntry
+	// Timezone is the member's IANA time zone (internal/membertz); "":
+	// none stored, the instance's default.
+	Timezone  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	// Invitation is the member's invitation record; nil when never sent.
@@ -114,13 +117,15 @@ func (r Roster) accessMembers() []AccessMember {
 	return members
 }
 
-// Patch is an edit of a member: a nil field is left as it is; an empty Name
-// or YahooEmail clears it.
+// Patch is an edit of a member: a nil field is left as it is; an empty Name,
+// YahooEmail or Timezone clears it.
 type Patch struct {
 	Name       *string
 	YahooEmail *string
 	Invite     *bool
 	Active     *bool
+	// Timezone is validated by membertz.Normalize.
+	Timezone *string
 }
 
 // apply returns member with p's fields set.

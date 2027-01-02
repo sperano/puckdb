@@ -5,8 +5,15 @@
 type MauriceMe {
 	"""The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access)."""
 	firstName: String!
+	"""The IANA time zone stored on the caller's member row (America/New_York), in which Maurice gives the date and time; null when none is stored (Maurice then uses the instance's default) or the caller has no member row."""
+	timezone: String
 }
 
 extend type Query {
 	mauriceMe: MauriceMe!
+}
+
+extend type Mutation {
+	"""Sets the time zone of the caller's own member row, and of no other member: an IANA name loaded by Go's time.LoadLocation (surrounding spaces ignored); null or empty clears it. An invalid name fails with extensions.code INVALID_ARGUMENT and extensions.field timezone, a caller without a member row on the instance with MEMBER_NOT_FOUND."""
+	mauriceSetTimezone(timezone: String): MauriceMe!
 }

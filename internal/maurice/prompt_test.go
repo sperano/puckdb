@@ -14,7 +14,7 @@ import (
 const testCurrentSeason = 2026
 
 func TestSystemPrompt_NoTeamsNamesNone(t *testing.T) {
-	prompt := SystemPrompt(nil)
+	prompt := SystemPrompt(nil, time.Now(), time.UTC)
 	assert.Contains(t, prompt, "Maurice")
 	assert.NotContains(t, prompt, "manages")
 	assert.NotContains(t, prompt, "other seasons")
@@ -25,7 +25,7 @@ func TestSystemPrompt_NoTeamsNamesNone(t *testing.T) {
 // answers in the user's language and, in French, always vouvoie, since it
 // otherwise copies a user's "tu".
 func TestSystemPrompt_FrenchUsesVous(t *testing.T) {
-	assert.Contains(t, SystemPrompt(nil),
+	assert.Contains(t, SystemPrompt(nil, time.Now(), time.UTC),
 		"\n- Answer in the language of the user's message. In French, always address the user as \"vous\" "+
 			`(vouvoiement), never "tu", even when the user writes "tu".`)
 }
@@ -34,7 +34,7 @@ func TestSystemPrompt_NamesTeamOfCurrentNHLSeason(t *testing.T) {
 	season := int32(nhl.Current().StartYear())
 	prompt := SystemPrompt([]UserTeam{
 		{LeagueID: 29249, TeamID: 8, TeamName: "Les Peter Stastny", LeagueName: "Crapettes", Season: season},
-	})
+	}, time.Now(), time.UTC)
 	assert.Contains(t, prompt, fmt.Sprintf(
 		`In the %s season the user manages Les Peter Stastny (team 8) in Crapettes (league 29249); "my team" means this team.`,
 		seasonLabel(season)))
@@ -48,7 +48,7 @@ func TestSystemPrompt_FutureSeasonTeamIsNeverTheUsers(t *testing.T) {
 	prompt := SystemPrompt([]UserTeam{
 		{LeagueID: 700, TeamID: 1, TeamName: "Next Year", LeagueName: "Future", Season: season + 1},
 		{LeagueID: 29249, TeamID: 8, TeamName: "Les Peter Stastny", LeagueName: "Crapettes", Season: season},
-	})
+	}, time.Now(), time.UTC)
 	assert.Contains(t, prompt, fmt.Sprintf(
 		`In the %s season the user manages Les Peter Stastny (team 8) in Crapettes (league 29249); "my team" means this team.`+
 			"\nThe user's teams in other seasons, to mention only when the user asks about that season: "+
@@ -171,15 +171,16 @@ func TestJoinWithAnd(t *testing.T) {
 }
 
 func TestSystemPrompt_KeepsDateAndSeasonGuidelines(t *testing.T) {
-	prompt := SystemPrompt(nil)
+	now := time.Now()
+	prompt := SystemPrompt(nil, now, time.UTC)
 	season := nhl.Current()
-	assert.Contains(t, prompt, time.Now().Format("January 2, 2006"))
+	assert.Contains(t, prompt, now.UTC().Format("January 2, 2006"))
 	assert.Contains(t, prompt, fmt.Sprintf("The current NHL season ID is %d (%d-%d).", season.ID(), season.StartYear(), season.EndYear()))
 	assert.Contains(t, prompt, "Guidelines:")
 }
 
 func TestSystemPrompt_WarnsAgainstUnscoredStats(t *testing.T) {
-	prompt := SystemPrompt(nil)
+	prompt := SystemPrompt(nil, time.Now(), time.UTC)
 	assert.Contains(t, prompt, "cite only stats that league actually scores: check its scoring categories "+
 		"(get_yahoo_league_settings) rather than assuming the standard ones, and leave out real NHL stats the "+
 		"league does not score (e.g. don't mention hits in a league without a hits category).")
@@ -188,7 +189,7 @@ func TestSystemPrompt_WarnsAgainstUnscoredStats(t *testing.T) {
 // TestSystemPrompt_DatesTeamChangesFromGames pins the guideline that keeps
 // the model from dating a trade from a row's import timestamp.
 func TestSystemPrompt_DatesTeamChangesFromGames(t *testing.T) {
-	assert.Contains(t, SystemPrompt(nil),
+	assert.Contains(t, SystemPrompt(nil, time.Now(), time.UTC),
 		"\n- created_at and updated_at columns (and fields like fetched_at or imported_at) record when PuckDB "+
 			"stored a row, never when a real-world event happened: never date a trade, signing or other team "+
 			"change from them. Date a team change from game data: the player's first game with the new club "+
@@ -201,7 +202,7 @@ func TestSystemPrompt_DatesTeamChangesFromGames(t *testing.T) {
 // rule: the model checks Yahoo status and news before an add or a start,
 // and reads missing data as unknown, never as healthy.
 func TestSystemPrompt_ChecksStatusBeforeRecommending(t *testing.T) {
-	assert.Contains(t, SystemPrompt(nil),
+	assert.Contains(t, SystemPrompt(nil, time.Now(), time.UTC),
 		"\n- Before recommending a player to add or to start, check the player's Yahoo status and news: the yahoo_status, "+
 			"yahoo_injury_note and news_* columns of get_unrostered_skaters, get_unrostered_goalies, get_yahoo_roster and "+
 			"get_yahoo_league_rosters (get_player_news for the reports). Never recommend an injured or suspended player "+
@@ -213,7 +214,8 @@ func TestSystemPrompt_ChecksStatusBeforeRecommending(t *testing.T) {
 // an earlier turn's tool results: the date prefix is explained and changing
 // data is queried again.
 func TestSystemPrompt_RequeriesChangingData(t *testing.T) {
-	prompt := SystemPrompt(nil)
-	assert.Contains(t, prompt, "Each user message starts with the UTC date it was sent, as [YYYY-MM-DD].")
+	prompt := SystemPrompt(nil, time.Now(), time.UTC)
+	assert.Contains(t, prompt, "Each user message starts with the date and time it was sent in the user's time zone, "+
+		"with UTC beside it, as [YYYY-MM-DD HH:MM zone, YYYY-MM-DD HH:MM UTC]; the current message's is the current time.")
 	assert.Contains(t, prompt, "query the tools again in this turn instead of reusing an earlier turn's result")
 }

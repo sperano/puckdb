@@ -338,6 +338,7 @@ const (
 	FlagMauriceEffort            = "maurice-effort"
 	FlagMauriceFinalAnswerEffort = "maurice-final-answer-effort"
 	FlagMauriceYahooLeagues      = "maurice-yahoo-leagues"
+	FlagMauriceTimeZone          = "maurice-time-zone"
 	FlagOllamaBaseURL            = "ollama-base-url"
 	FlagAnthropicAPIKey          = "anthropic-api-key"
 	FlagOpenAIAPIKey             = "openai-api-key"
@@ -634,6 +635,7 @@ var MauriceFlags = FlagGroup{
 		{FlagMauriceEffort, "", DefaultMauriceEffort, "Maurice thinking effort of the tool loop's requests on models with adaptive thinking: low, medium, high, xhigh or max (empty: the model default)", false},
 		{FlagMauriceFinalAnswerEffort, "", DefaultMauriceFinalAnswerEffort, "Maurice thinking effort of the no-tools requests that write an answer the tool loop did not give and of the conversation title summary (same values as --maurice-effort)", false},
 		{FlagMauriceYahooLeagues, "", DefaultMauriceYahooLeagues, "Comma-separated numeric Yahoo league IDs whose teams Maurice names in the system prompt and offers in its team picker, e.g. 29249 (default: every league)", false},
+		{FlagMauriceTimeZone, "", DefaultMauriceTimeZone, "IANA time zone in which Maurice gives the date and time to a member who has stored none (api; an invalid name fails startup)", false},
 		{FlagOllamaBaseURL, "", DefaultOllamaBaseURL, "Ollama base URL", false},
 		{FlagAnthropicAPIKey, "", "", "Anthropic API key", true},
 		{FlagOpenAIAPIKey, "", "", "OpenAI API key", true},

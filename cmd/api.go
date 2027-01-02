@@ -34,6 +34,7 @@ import (
 	"github.com/sperano/puckdb/internal/maurice"
 	"github.com/sperano/puckdb/internal/mauricereport"
 	"github.com/sperano/puckdb/internal/memberadmin"
+	"github.com/sperano/puckdb/internal/membertz"
 	"github.com/sperano/puckdb/internal/metrics"
 	"github.com/sperano/puckdb/internal/replay"
 	"github.com/sperano/puckdb/internal/replayfantasy"
@@ -166,19 +167,28 @@ func cmdAPI() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The default zone of Maurice's dates: an invalid name fails
+			// startup rather than dating every turn in UTC.
+			defaultZone, err := mauriceTimeZoneFrom(viper.GetViper())
+			if err != nil {
+				return err
+			}
+			timezones := membertz.NewPGStore(pool)
 			replayStore := replay.NewPGStore(pool)
 			xgStore := xgpublish.NewPGStore(pool)
 			resolver := &graph.Resolver{
 				TemporalClient: temporalClient,
 				RedisClient:    redisClient,
 				MauriceTeams:   yahoolink.NewPicker(pool, yahooLeagues, yahoolink.CurrentSeason),
-				TeamOffers:     yahoolink.NewPGStore(pool),
-				Queries:        queries,
-				DB:             pool,
-				Draft:          draftService,
-				DraftBoard:     draftBoard,
-				PublicURL:      auth.yahoo.PublicURL,
-				YahooSeasons:   config.GetYahooSeasonsConfig,
+				// Scoped to the caller's own member row.
+				MauriceTimezones: timezones,
+				TeamOffers:       yahoolink.NewPGStore(pool),
+				Queries:          queries,
+				DB:               pool,
+				Draft:            draftService,
+				DraftBoard:       draftBoard,
+				PublicURL:        auth.yahoo.PublicURL,
+				YahooSeasons:     config.GetYahooSeasonsConfig,
 				// Gated per field by @mauriceReporting.
 				MauriceReporting: mauricereport.NewPGStore(pool),
 				// Gated per field by @mauriceMembersAdmin.
@@ -193,7 +203,7 @@ func cmdAPI() *cobra.Command {
 			}
 
 			// Initialize Maurice AI chat
-			mauriceService, cleanup, err := initMaurice(cmd.Context(), pool, yahooLeagues)
+			mauriceService, cleanup, err := initMaurice(cmd.Context(), pool, yahooLeagues, timezones, defaultZone)
 			if err != nil {
 				log.Warn().Err(err).Msg("Maurice initialization failed, AI chat will be unavailable")
 			} else {
@@ -550,7 +560,9 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 
 // initMaurice sets up the Maurice AI chat service.
 // The pool is shared with the main API.
-func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32) (maurice.Service, func(), error) {
+func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32, zones maurice.ZoneLookup,
+	defaultZone *time.Location,
+) (maurice.Service, func(), error) {
 	effort, finalAnswerEffort, err := mauriceEfforts(viper.GetViper())
 	if err != nil {
 		return nil, nil, err
@@ -588,6 +600,8 @@ func initMaurice(_ context.Context, pool *pgxpool.Pool, yahooLeagues []int32) (m
 		Effort:            entry.RequestEffort(effort),
 		FinalAnswerEffort: entry.RequestEffort(finalAnswerEffort),
 		Teams:             newMauriceTeamLister(pool, yahooLeagues),
+		Zones:             zones,
+		DefaultLocation:   defaultZone,
 	})
 
 	cleanup := func() {

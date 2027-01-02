@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/memberinvite"
+	"github.com/sperano/puckdb/internal/membertz"
 	"github.com/sperano/puckdb/internal/sqlcdb"
 )
 
@@ -71,6 +72,7 @@ func memberOf(row sqlcdb.ListAdminMembersRow) Member {
 		MemberEntry: appuser.MemberEntry{Email: row.Email, Member: appuser.Member{
 			Name: row.Name.String, YahooEmail: row.YahooEmail.String, Invite: row.Invite, Active: row.Active,
 		}},
+		Timezone:  row.Timezone.String,
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
 		Login: Login{
@@ -157,8 +159,9 @@ func (s *PGStore) Create(ctx context.Context, instance string, entry appuser.Mem
 }
 
 // Update applies patch to instance's member with the login email email
-// (compared case-insensitively), validated as Create validates, and returns
-// the stored member; ErrMemberNotFound when there is none.
+// (compared case-insensitively), validated as Create validates (the time
+// zone by membertz.Normalize, membertz.ErrInvalidTimezone), and returns the
+// stored member; ErrMemberNotFound when there is none.
 func (s *PGStore) Update(ctx context.Context, instance, email string, patch Patch) (Member, error) {
 	instance, err := instanceName(instance)
 	if err != nil {
@@ -184,6 +187,12 @@ func (s *PGStore) Update(ctx context.Context, instance, email string, patch Patc
 	if err != nil {
 		return Member{}, err
 	}
+	timezone := row.Timezone.String
+	if patch.Timezone != nil {
+		if timezone, err = membertz.Normalize(*patch.Timezone); err != nil {
+			return Member{}, err
+		}
+	}
 	if err := q.UpdateAppMember(ctx, sqlcdb.UpdateAppMemberParams{
 		Instance:   instance,
 		Email:      entry.Email,
@@ -191,6 +200,7 @@ func (s *PGStore) Update(ctx context.Context, instance, email string, patch Patc
 		YahooEmail: optionalText(entry.YahooEmail),
 		Invite:     entry.Invite,
 		Active:     entry.Active,
+		Timezone:   optionalText(timezone),
 	}); err != nil {
 		return Member{}, fmt.Errorf("update member: %w", err)
 	}

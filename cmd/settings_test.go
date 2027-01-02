@@ -352,6 +352,19 @@ func TestMauriceYahooLeaguesFrom(t *testing.T) {
 	require.EqualError(t, err, `--maurice-yahoo-leagues: invalid Yahoo league ID "465.l.29249": want a positive number, e.g. 29249`)
 }
 
+func TestMauriceTimeZoneFrom(t *testing.T) {
+	t.Parallel()
+	loc, err := mauriceTimeZoneFrom(boundViper(t, nil, &config.MauriceFlags))
+	require.NoError(t, err)
+	assert.Equal(t, config.DefaultMauriceTimeZone, loc.String())
+	assert.Equal(t, "America/New_York", loc.String(), "the default is most members' zone")
+	loc, err = mauriceTimeZoneFrom(boundViper(t, []string{"--maurice-time-zone=America/Los_Angeles"}, &config.MauriceFlags))
+	require.NoError(t, err)
+	assert.Equal(t, "America/Los_Angeles", loc.String())
+	_, err = mauriceTimeZoneFrom(boundViper(t, []string{"--maurice-time-zone=Local"}, &config.MauriceFlags))
+	require.EqualError(t, err, `--maurice-time-zone: invalid time zone: "Local" is not an IANA time zone name`)
+}
+
 // The --maurice-max-tokens default is the Maurice service's own default, so
 // the api and REPL never send a smaller budget than the service would.
 func TestMauriceMaxTokensDefaultIsServiceDefault(t *testing.T) {

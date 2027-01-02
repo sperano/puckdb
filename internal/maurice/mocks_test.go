@@ -255,8 +255,9 @@ func toolCallResponse(toolName, callID string) *llm.Response {
 	}
 }
 
-// datePrefix matches the date datedUserContent puts before a user message.
-var datePrefix = regexp.MustCompile(`^\[\d{4}-\d{2}-\d{2}\] `)
+// datePrefix matches the send time datedUserContent puts before a user
+// message, with no zone or with one beside the UTC time.
+var datePrefix = regexp.MustCompile(`^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2} \S+, )?\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\] `)
 
 // undated returns a copy of msgs with each user message's date prefix
 // removed, failing t when one lacks it, for tests about anything but the

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -44,7 +45,7 @@ var sqlGuideEnumLabels = map[string][]string{
 }
 
 func TestSystemPrompt_IncludesSQLGuide(t *testing.T) {
-	assert.Contains(t, SystemPrompt(nil), "\n\n"+sqlGuide)
+	assert.Contains(t, SystemPrompt(nil, time.Now(), time.UTC), "\n\n"+sqlGuide)
 }
 
 // guideTablePattern matches a guide bullet that describes tables: one or

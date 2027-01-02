@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/puckdb/internal/appuser"
 	"github.com/sperano/puckdb/internal/fixtures/pgtest"
 	"github.com/sperano/puckdb/internal/memberinvite"
+	"github.com/sperano/puckdb/internal/membertz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -197,6 +198,34 @@ func TestUpdate(t *testing.T) {
 	_, err = store.Update(ctx, otherInstance, "jean@example.com", Patch{Invite: new(true)})
 	require.ErrorIs(t, err, ErrMemberNotFound)
 	assert.EqualError(t, err, "member not found: jean@example.com on maurice-other")
+}
+
+// TestUpdate_Timezone: the admin edit sets, keeps, clears and refuses a
+// member's time zone, and the roster reads it back.
+func TestUpdate_Timezone(t *testing.T) {
+	store, seed := openStore(t)
+	ctx := context.Background()
+	seed.member(testInstance, appuser.MemberEntry{Email: "jean@example.com", Member: appuser.Member{Name: "Jean"}})
+
+	member, err := store.Update(ctx, testInstance, "jean@example.com", Patch{Timezone: new(" America/New_York ")})
+	require.NoError(t, err)
+	assert.Equal(t, "America/New_York", member.Timezone, "trimmed and stored")
+
+	member, err = store.Update(ctx, testInstance, "jean@example.com", Patch{Invite: new(true)})
+	require.NoError(t, err)
+	assert.Equal(t, "America/New_York", member.Timezone, "omitted time zone stays")
+
+	_, err = store.Update(ctx, testInstance, "jean@example.com", Patch{Timezone: new("America/Nowhere"), Name: new("Jacques")})
+	require.ErrorIs(t, err, membertz.ErrInvalidTimezone)
+	roster, err := store.Roster(ctx, testInstance)
+	require.NoError(t, err)
+	require.Len(t, roster.Members, 1)
+	assert.Equal(t, "America/New_York", roster.Members[0].Timezone, "a refused edit changes nothing")
+	assert.Equal(t, "Jean", roster.Members[0].Name, "a refused edit changes nothing")
+
+	member, err = store.Update(ctx, testInstance, "jean@example.com", Patch{Timezone: new("")})
+	require.NoError(t, err)
+	assert.Equal(t, "", member.Timezone, "cleared")
 }
 
 func TestSetActive(t *testing.T) {

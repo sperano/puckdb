@@ -99,6 +99,18 @@ func TestRootFieldAllowlist_ServesListedMutations(t *testing.T) {
 	assert.Equal(t, []string{"user-1"}, picker.users, "the picker ran for the caller")
 }
 
+// A member instance serves the member's own time zone mutation.
+func TestRootFieldAllowlist_ServesOwnTimezone(t *testing.T) {
+	store := &countingStore{}
+	zones := &fakeTimezones{}
+	server := memberServerWith(t, store, &Resolver{MauriceTimezones: zones})
+
+	resp := postGraphQL(t, server, memberCaller, `mutation { mauriceSetTimezone(timezone: "America/New_York") { timezone } }`, nil)
+	require.Empty(t, resp.Errors)
+	assert.JSONEq(t, `{"mauriceSetTimezone":{"timezone":"America/New_York"}}`, string(resp.Data))
+	assert.Equal(t, []string{"user-1"}, zones.users, "set for the caller")
+}
+
 func TestRootFieldAllowlist_Validate(t *testing.T) {
 	schema := generated.NewExecutableSchema(generated.Config{Resolvers: &Resolver{}})
 	require.NoError(t, NewRootFieldAllowlist(MemberRootFields).Validate(schema))
