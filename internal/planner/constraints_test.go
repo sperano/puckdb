@@ -216,3 +216,7 @@ func slotPositions(slots []draft.RosterSlot) []string {
 	}
 	return positions
 }
+
+func TestPlatformAssumptionsStateLockAsPerPlayerPlatformRule(t *testing.T) {
+	assert.Contains(t, platformAssumptions, "Yahoo platform behaviour, not a league rule or deadline: each player's lineup slot can be changed until his own game's scheduled start, then stays fixed for the rest of the fantasy day (Yahoo states no lock setting for hockey)")
+}
