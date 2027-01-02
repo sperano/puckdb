@@ -190,7 +190,10 @@ func (db *pgDB) GetTurn(ctx context.Context, userID, turnID string, staleAfter t
 		return nil, fmt.Errorf("get turn: %w", err)
 	}
 	stored := storedTurn{Status: TurnStatus(row.Status), ErrorClass: ErrorClass(row.ErrorClass.String), Stale: row.Stale}
-	turn := &Turn{ID: uuidToString(row.ID), ConversationID: uuidToString(row.ConversationID)}
+	turn := &Turn{
+		ID: uuidToString(row.ID), ConversationID: uuidToString(row.ConversationID),
+		SurveyOffered: row.SurveyOffered, SurveyRating: SurveyRating(row.SurveyRating.String),
+	}
 	turn.Status, turn.ErrorClass = readStatus(stored)
 	if err := json.Unmarshal(row.Warnings, &turn.Warnings); err != nil {
 		return nil, fmt.Errorf("decode turn warnings: %w", err)
@@ -271,6 +274,9 @@ func (db *pgDB) FinishTurn(ctx context.Context, record TurnRecord) ([]string, er
 		if record.Status == TurnSucceeded {
 			if err := q.TouchConversation(ctx, conv); err != nil {
 				return fmt.Errorf("touch conversation: %w", err)
+			}
+			if err := offerPgSurvey(ctx, q, turnID); err != nil {
+				return err
 			}
 		}
 		var toolLinks []storedToolLink

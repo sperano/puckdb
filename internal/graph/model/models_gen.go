@@ -1379,6 +1379,62 @@ type MauriceReportingOverview struct {
 	Models []*MauriceReportingModelUsage `json:"models"`
 }
 
+// Offered surveys by answer; offered = bad + fine + good + dismissed + unanswered.
+type MauriceReportingSurveyCounts struct {
+	Offered int64 `json:"offered"`
+	Bad     int64 `json:"bad"`
+	Fine    int64 `json:"fine"`
+	Good    int64 `json:"good"`
+	// Dismissed without a rating: an answer, the survey is not asked again.
+	Dismissed int64 `json:"dismissed"`
+	// Offered and not answered (yet).
+	Unanswered int64 `json:"unanswered"`
+}
+
+type MauriceReportingSurveyDay struct {
+	// The UTC day of the offers (YYYY-MM-DD).
+	Day    string                        `json:"day"`
+	Counts *MauriceReportingSurveyCounts `json:"counts"`
+}
+
+type MauriceReportingSurveyDayModel struct {
+	// The UTC day of the offers (YYYY-MM-DD).
+	Day      string                        `json:"day"`
+	Provider *string                       `json:"provider,omitempty"`
+	Model    *string                       `json:"model,omitempty"`
+	Counts   *MauriceReportingSurveyCounts `json:"counts"`
+}
+
+type MauriceReportingSurveyFilter struct {
+	// The owner's instance (required, exact).
+	Instance string `json:"instance"`
+	// One user of that instance; any other user ID is an error ("user not found in instance").
+	UserID *string `json:"userId,omitempty"`
+	// First UTC day (YYYY-MM-DD, inclusive) of the offer.
+	From *string `json:"from,omitempty"`
+	// Last UTC day (YYYY-MM-DD, inclusive) of the offer. Not before from.
+	To *string `json:"to,omitempty"`
+	// Also count the surveys of conversations their owner deleted (default false).
+	IncludeDeleted *bool `json:"includeDeleted,omitempty"`
+}
+
+// The surveys offered on one model's answers. provider and model are null when the turn recorded no LLM call.
+type MauriceReportingSurveyModel struct {
+	Provider *string                       `json:"provider,omitempty"`
+	Model    *string                       `json:"model,omitempty"`
+	Counts   *MauriceReportingSurveyCounts `json:"counts"`
+}
+
+type MauriceReportingSurveys struct {
+	Total *MauriceReportingSurveyCounts `json:"total"`
+	// Days with an offer, oldest first.
+	Days []*MauriceReportingSurveyDay `json:"days"`
+	// By provider then model, the unknown model last.
+	Models []*MauriceReportingSurveyModel `json:"models"`
+	// Each day's models: by day, then as models.
+	DayModels []*MauriceReportingSurveyDayModel `json:"dayModels"`
+}
+
 // A window of a stored text, counted in Unicode code points: text is the
 // stored value from offset on.
 type MauriceReportingText struct {
@@ -1577,6 +1633,14 @@ type MauriceTurn struct {
 	// The tools the turn called, in call order, duplicates kept. While RUNNING, each tool is added as its call starts, so the tool being run shows; a FAILED turn keeps the tools whose start was recorded (a failed write leaves that tool out); a SUCCEEDED turn lists those of its answer's messages.
 	ToolsUsed []string `json:"toolsUsed"`
 	Warnings  []string `json:"warnings"`
+	// Maurice asks the user to rate this answer (mauriceSubmitSurvey): set only
+	// on a SUCCEEDED turn, decided once when it finished and never changed
+	// after, answered or not. At most one turn per conversation, not before its
+	// third succeeded turn, and none within 72 hours of the user's previous
+	// survey, in any conversation (maurice.SurveyMinTurns, SurveyCooldown).
+	SurveyOffered bool `json:"surveyOffered"`
+	// The answer to this turn's survey; null while unanswered (or not offered).
+	SurveyRating *MauriceSurveyRating `json:"surveyRating,omitempty"`
 	// Bounded failure class of a FAILED turn: timeout, cancelled, provider_error, tool_error, internal_error, abandoned, empty_answer (the final response had no text, even after the retries asking for it) or answer_truncated (the final response had no text because it ran out of tokens, even after the retries with a larger budget, or a tool call stayed truncated at max_tokens through every retry).
 	Error *string `json:"error,omitempty"`
 }
@@ -3618,6 +3682,66 @@ func (e *MauriceReportingTurnStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e MauriceReportingTurnStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// An answer to a survey. A dismissal is an answer: the survey is not asked again.
+type MauriceSurveyRating string
+
+const (
+	MauriceSurveyRatingBad       MauriceSurveyRating = "BAD"
+	MauriceSurveyRatingFine      MauriceSurveyRating = "FINE"
+	MauriceSurveyRatingGood      MauriceSurveyRating = "GOOD"
+	MauriceSurveyRatingDismissed MauriceSurveyRating = "DISMISSED"
+)
+
+var AllMauriceSurveyRating = []MauriceSurveyRating{
+	MauriceSurveyRatingBad,
+	MauriceSurveyRatingFine,
+	MauriceSurveyRatingGood,
+	MauriceSurveyRatingDismissed,
+}
+
+func (e MauriceSurveyRating) IsValid() bool {
+	switch e {
+	case MauriceSurveyRatingBad, MauriceSurveyRatingFine, MauriceSurveyRatingGood, MauriceSurveyRatingDismissed:
+		return true
+	}
+	return false
+}
+
+func (e MauriceSurveyRating) String() string {
+	return string(e)
+}
+
+func (e *MauriceSurveyRating) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MauriceSurveyRating(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MauriceSurveyRating", str)
+	}
+	return nil
+}
+
+func (e MauriceSurveyRating) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MauriceSurveyRating) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MauriceSurveyRating) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

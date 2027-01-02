@@ -68,6 +68,7 @@ func runDBContract(t *testing.T, open envFactory) {
 		{"GetTurnListsRunningTools", contractGetTurnListsRunningTools},
 		{"GetTurnKeepsToolsOfUnfinishedTurn", contractGetTurnKeepsToolsOfUnfinishedTurn},
 		{"AppendToolNameNeedsRunningTurn", contractAppendToolNameNeedsRunningTurn},
+		{"SurveyRefusals", contractSurveyRefusals},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

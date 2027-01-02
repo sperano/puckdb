@@ -1477,6 +1477,14 @@ type MauriceMessage struct {
 	ResultToolCallID pgtype.Int8        `json:"result_tool_call_id"`
 }
 
+type MauriceSurveyResponse struct {
+	TurnID         pgtype.UUID        `json:"turn_id"`
+	ConversationID pgtype.UUID        `json:"conversation_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	Rating         string             `json:"rating"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type MauriceToolCall struct {
 	ID                 int64              `json:"id"`
 	TurnID             pgtype.UUID        `json:"turn_id"`
@@ -1495,18 +1503,19 @@ type MauriceToolCall struct {
 }
 
 type MauriceTurn struct {
-	ID             pgtype.UUID        `json:"id"`
-	ConversationID pgtype.UUID        `json:"conversation_id"`
-	UserID         pgtype.UUID        `json:"user_id"`
-	TurnNumber     int32              `json:"turn_number"`
-	IdempotencyKey string             `json:"idempotency_key"`
-	RequestHash    []byte             `json:"request_hash"`
-	Status         string             `json:"status"`
-	StartedAt      pgtype.Timestamptz `json:"started_at"`
-	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
-	ErrorClass     pgtype.Text        `json:"error_class"`
-	Warnings       []byte             `json:"warnings"`
-	ToolNames      []byte             `json:"tool_names"`
+	ID              pgtype.UUID        `json:"id"`
+	ConversationID  pgtype.UUID        `json:"conversation_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	TurnNumber      int32              `json:"turn_number"`
+	IdempotencyKey  string             `json:"idempotency_key"`
+	RequestHash     []byte             `json:"request_hash"`
+	Status          string             `json:"status"`
+	StartedAt       pgtype.Timestamptz `json:"started_at"`
+	CompletedAt     pgtype.Timestamptz `json:"completed_at"`
+	ErrorClass      pgtype.Text        `json:"error_class"`
+	Warnings        []byte             `json:"warnings"`
+	ToolNames       []byte             `json:"tool_names"`
+	SurveyOfferedAt pgtype.Timestamptz `json:"survey_offered_at"`
 }
 
 type NewsAdjustmentEvent struct {

@@ -20,7 +20,8 @@ const typenameField = "__typename"
 // MemberRootFields are the only root fields a member instance (one serving
 // people other than the owner, through the cloudflare login provider)
 // serves: the caller's own Maurice conversations and turns, the configured
-// model, their greeting name and time zone and their team picker, each scoped to the
+// model, their greeting name and time zone, their team picker and their
+// answers to Maurice's surveys, each scoped to the
 // caller's user and so to the instance. Workflows, data, draft, simulation,
 // replay, admin and reporting fields stay with the owner's instance: they
 // are not scoped to an instance, and some write shared data or use the
@@ -33,6 +34,7 @@ var MemberRootFields = map[ast.Operation][]string{
 	ast.Mutation: {
 		"mauriceChat", "mauriceChatStart", "mauriceDeleteConversation",
 		"mauriceSetTeams", "mauriceDismissTeamOffer", "mauriceSetTimezone",
+		"mauriceSubmitSurvey",
 	},
 }
 

@@ -1,5 +1,5 @@
 // Package mauricefixtures inserts Maurice users, conversations, turns,
-// messages, LLM calls and tool calls with explicit timestamps, for tests of
+// messages, LLM calls, tool calls and surveys with explicit timestamps, for tests of
 // queries over the Maurice tables (internal/mauricereport, the GraphQL
 // reporting fields). Every insert satisfies the tables' CHECK constraints:
 // a terminal turn gets a completion time, a failed or cancelled one an
