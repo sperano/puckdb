@@ -29,6 +29,7 @@ type yahooQueries interface {
 	GetLatestYahooLeagueRosterDate(ctx context.Context, leagueID int32) (pgtype.Date, error)
 	GetLatestYahooLeagueRosterDateOnOrBefore(ctx context.Context, arg sqlcdb.GetLatestYahooLeagueRosterDateOnOrBeforeParams) (pgtype.Date, error)
 	GetLatestYahooTeamRosterDate(ctx context.Context, arg sqlcdb.GetLatestYahooTeamRosterDateParams) (pgtype.Date, error)
+	GetYahooLeagueRosterDayCoverage(ctx context.Context, arg sqlcdb.GetYahooLeagueRosterDayCoverageParams) (sqlcdb.GetYahooLeagueRosterDayCoverageRow, error)
 	GetYahooTeamRostersByPlayer(ctx context.Context, arg sqlcdb.GetYahooTeamRostersByPlayerParams) ([]sqlcdb.YahooTeamRoster, error)
 	GetYahooRotoStandings(ctx context.Context, leagueID int32) ([]sqlcdb.YahooRotoStanding, error)
 	GetYahooSeasonTeamTotals(ctx context.Context, leagueID int32) ([]sqlcdb.YahooSeasonTeamTotal, error)

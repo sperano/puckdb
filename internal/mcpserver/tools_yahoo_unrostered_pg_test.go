@@ -363,3 +363,53 @@ func TestUnrosteredToolsRefuseDateBeforeFirstRosterOverDatabase(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("league %d has no roster imported on or before %s, so rostered players "+
 		"cannot be told from free agents; no list is given", pgUnrosteredLeague, beforeFirstRoster), resultText(t, result))
 }
+
+// TestUnrosteredGoaliesToolLeavesOutLatestRosterOverDatabase is the goalie
+// half of the regression: the day after the league's latest roster day
+// (pgUnrosteredAsOf), a goalie rostered that day is left out and the others
+// stay listed.
+func TestUnrosteredGoaliesToolLeavesOutLatestRosterOverDatabase(t *testing.T) {
+	const dayAfter = "3008-10-06"
+	pool := pgtest.Open(t)
+	q := openUnrosteredFixture(t)
+	_, err := pool.Exec(context.Background(), `INSERT INTO yahoo_team_rosters (league_id, team_id, date, player_id, player_key,
+		selected_position) VALUES ($1, $2, $3, $4, $5, 'G')`, pgUnrosteredLeague, pgUnrosteredTeam, pgUnrosteredAsOf,
+		pgUnrosteredFreeGoalie, fmt.Sprintf("466.p.%d", pgUnrosteredFreeGoalie))
+	require.NoError(t, err)
+
+	tool := yahooTestServer(q, nil).GetTool(unrosteredGoaliesToolName)
+	result := callTool(t, tool.Handler, map[string]any{leagueIDArg: float64(pgUnrosteredLeague),
+		"season": float64(pgUnrosteredSeason), "date": dayAfter})
+	require.False(t, result.IsError, resultText(t, result))
+	lines, rows := unrosteredCSV(t, resultText(t, result))
+	assert.Equal(t, []string{"# roster_date=" + pgUnrosteredAsOf + " date=" + dayAfter,
+		"# warning: no roster imported for " + dayAfter + "; players on a team of the league on " + pgUnrosteredAsOf +
+			" are left out, so adds and drops made since then are not reflected"}, lines)
+	ids := make([]string, 0, len(rows)-1)
+	for _, row := range rows[1:] {
+		ids = append(ids, row[0])
+	}
+	assert.Equal(t, []string{fmt.Sprint(pgUnrosteredDroppedGoal), fmt.Sprint(pgUnrosteredAheadGoalie)}, ids,
+		"Goalie (rostered on the latest roster day) is left out; Dropped, rostered only before it, and Ahead stay")
+}
+
+// TestUnrosteredToolsWarnOfPartialRosterDayOverDatabase: a second team of
+// the league has no roster on the latest roster day, so the header says the
+// day covers one of two teams.
+func TestUnrosteredToolsWarnOfPartialRosterDayOverDatabase(t *testing.T) {
+	const secondTeam int32 = 2
+	pool := pgtest.Open(t)
+	q := openUnrosteredFixture(t)
+	_, err := pool.Exec(context.Background(), `INSERT INTO yahoo_teams (league_id, id, team_key, name) VALUES ($1, $2, $3, 'U')`,
+		pgUnrosteredLeague, secondTeam, fmt.Sprintf("%s.t.%d", pgUnrosteredLeagueKey, secondTeam))
+	require.NoError(t, err)
+
+	tool := yahooTestServer(q, nil).GetTool(unrosteredSkatersToolName)
+	result := callTool(t, tool.Handler, map[string]any{leagueIDArg: float64(pgUnrosteredLeague),
+		"season": float64(pgUnrosteredSeason), "date": pgUnrosteredAsOf})
+	require.False(t, result.IsError, resultText(t, result))
+	lines, _ := unrosteredCSV(t, resultText(t, result))
+	assert.Equal(t, []string{"# roster_date=" + pgUnrosteredAsOf + " date=" + pgUnrosteredAsOf,
+		"# warning: partial rosters: only 1 of the league's 2 teams have a roster imported for " + pgUnrosteredAsOf +
+			"; players of the other teams may be listed, so check them on Yahoo before recommending them"}, lines)
+}

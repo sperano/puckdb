@@ -27,10 +27,24 @@ type unrosteredYahooQueries struct {
 	rosterDate     pgtype.Date
 	rosterDateErr  error
 	rosterDateArgs []sqlcdb.GetLatestYahooLeagueRosterDateOnOrBeforeParams
+	// coverage is what GetYahooLeagueRosterDayCoverage returns (every team
+	// rostered unless a test sets it), or coverageErr.
+	coverage     sqlcdb.GetYahooLeagueRosterDayCoverageRow
+	coverageErr  error
+	coverageArgs []sqlcdb.GetYahooLeagueRosterDayCoverageParams
 }
 
+// unrosteredTestTeams is how many teams the fake league has.
+const unrosteredTestTeams int32 = 12
+
 func newUnrosteredQueries() *unrosteredYahooQueries {
-	return &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries(), rosterDate: mustDate(unrosteredTestDate)}
+	return &unrosteredYahooQueries{fakeYahooQueries: newFakeYahooQueries(), rosterDate: mustDate(unrosteredTestDate),
+		coverage: sqlcdb.GetYahooLeagueRosterDayCoverageRow{Teams: unrosteredTestTeams, RosteredTeams: unrosteredTestTeams}}
+}
+
+func (q *unrosteredYahooQueries) GetYahooLeagueRosterDayCoverage(_ context.Context, arg sqlcdb.GetYahooLeagueRosterDayCoverageParams) (sqlcdb.GetYahooLeagueRosterDayCoverageRow, error) {
+	q.coverageArgs = append(q.coverageArgs, arg)
+	return q.coverage, q.coverageErr
 }
 
 func (q *unrosteredYahooQueries) GetLatestYahooLeagueRosterDateOnOrBefore(_ context.Context, arg sqlcdb.GetLatestYahooLeagueRosterDateOnOrBeforeParams) (pgtype.Date, error) {
@@ -282,6 +296,47 @@ func TestUnrosteredToolsReportRosterDateError(t *testing.T) {
 			result := callTool(t, yahooTestServer(q, nil).GetTool(name).Handler, unrosteredTestArgs())
 			assert.True(t, result.IsError)
 			assert.Equal(t, fmt.Sprintf("load roster date of league %d on or before %s: db down", allowedLeagueID, unrosteredTestDate),
+				resultText(t, result))
+			assert.Empty(t, q.skaters)
+			assert.Empty(t, q.goalies)
+		})
+	}
+}
+
+// TestUnrosteredToolsWarnOfPartialRosterDay: the roster day is the latest day
+// with any team's rows, so a day imported for only some teams must say so.
+func TestUnrosteredToolsWarnOfPartialRosterDay(t *testing.T) {
+	const (
+		rosterDay     = "2025-10-07"
+		rosteredTeams = 5
+	)
+	for _, name := range []string{unrosteredSkatersToolName, unrosteredGoaliesToolName} {
+		t.Run(name, func(t *testing.T) {
+			q := newUnrosteredQueries()
+			q.rosterDate = mustDate(rosterDay)
+			q.coverage.RosteredTeams = rosteredTeams
+			result := callTool(t, yahooTestServer(q, nil).GetTool(name).Handler, unrosteredTestArgs())
+			require.False(t, result.IsError, resultText(t, result))
+			assert.Equal(t, []sqlcdb.GetYahooLeagueRosterDayCoverageParams{
+				{LeagueID: allowedLeagueID, RosterDate: mustDate(rosterDay)},
+			}, q.coverageArgs, "coverage of the roster day, not of date")
+			assert.Equal(t, "# roster_date=2025-10-07 date=2025-10-08\n"+
+				"# warning: partial rosters: only 5 of the league's 12 teams have a roster imported for 2025-10-07; "+
+				"players of the other teams may be listed, so check them on Yahoo before recommending them\n"+
+				"# warning: no roster imported for 2025-10-08; players on a team of the league on 2025-10-07 are left out, "+
+				"so adds and drops made since then are not reflected\n"+noResultsText, resultText(t, result))
+		})
+	}
+}
+
+func TestUnrosteredToolsReportRosterCoverageError(t *testing.T) {
+	for _, name := range []string{unrosteredSkatersToolName, unrosteredGoaliesToolName} {
+		t.Run(name, func(t *testing.T) {
+			q := newUnrosteredQueries()
+			q.coverageErr = errors.New("db down")
+			result := callTool(t, yahooTestServer(q, nil).GetTool(name).Handler, unrosteredTestArgs())
+			assert.True(t, result.IsError)
+			assert.Equal(t, fmt.Sprintf("count teams with a roster of league %d on %s: db down", allowedLeagueID, unrosteredTestDate),
 				resultText(t, result))
 			assert.Empty(t, q.skaters)
 			assert.Empty(t, q.goalies)

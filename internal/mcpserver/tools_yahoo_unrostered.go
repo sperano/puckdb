@@ -36,6 +36,9 @@ type unrosteredArgs struct {
 	// RosterDate is the league's latest imported roster day on or before
 	// Date, whose rostered players are left out.
 	RosterDate pgtype.Date
+	// Coverage counts the league's teams and those with a roster imported
+	// on RosterDate.
+	Coverage   sqlcdb.GetYahooLeagueRosterDayCoverageRow
 	RecentDays int32
 	Limit      int32
 }
@@ -64,7 +67,8 @@ func unrosteredTool(name, players, sortedBy string, q yahooQueries, guard league
 			mcp.WithDescription("Get "+players+" not rostered in a fantasy league on a date (waiver wire). "+
 				rosterFreshnessNote+" So the players left out are those on the league's latest imported roster on or "+
 				"before the date: a first '# roster_date=' line names that day, and '# warning:' lines follow when it is "+
-				"before the date (moves since then are not reflected) or stale. A league with no roster imported on or "+
+				"before the date (moves since then are not reflected), stale, or imported for only some of the league's teams "+
+				"(the other teams' players may be listed). A league with no roster imported on or "+
 				"before the date is refused. "+
 				"The unprefixed columns are season-to-date regular-season totals through the date (inclusive); "+
 				"the recent_* columns cover only the recent_days days ending at the date; "+
@@ -91,6 +95,9 @@ func unrosteredTool(name, players, sortedBy string, q yahooQueries, guard league
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 			if args.RosterDate, err = unrosteredRosterDate(ctx, q, leagueID, args.Date); err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			if args.Coverage, err = unrosteredRosterCoverage(ctx, q, leagueID, args.RosterDate); err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 			return query(ctx, q, league, args)
@@ -136,10 +143,30 @@ func unrosteredRosterDate(ctx context.Context, q yahooQueries, leagueID int32, d
 	return day, nil
 }
 
-// unrosteredHeader names the roster day left out, with a warning when it is
-// before date and a stronger one when it is stale.
+// unrosteredRosterCoverage counts the league's teams and those with a roster
+// imported on rosterDate: the roster day is the latest day with any team's
+// rows, so a day whose import stopped part way covers only some teams.
+func unrosteredRosterCoverage(ctx context.Context, q yahooQueries, leagueID int32, rosterDate pgtype.Date) (sqlcdb.GetYahooLeagueRosterDayCoverageRow, error) {
+	coverage, err := q.GetYahooLeagueRosterDayCoverage(ctx, sqlcdb.GetYahooLeagueRosterDayCoverageParams{
+		LeagueID: leagueID, RosterDate: rosterDate,
+	})
+	if err != nil {
+		return sqlcdb.GetYahooLeagueRosterDayCoverageRow{}, fmt.Errorf("count teams with a roster of league %d on %s: %w",
+			leagueID, formatDate(rosterDate), err)
+	}
+	return coverage, nil
+}
+
+// unrosteredHeader names the roster day left out, with a warning when it
+// covers only some of the league's teams, one when it is before date and a
+// stronger one when it is stale.
 func unrosteredHeader(a unrosteredArgs) string {
 	header := fmt.Sprintf("# roster_date=%s date=%s\n", formatDate(a.RosterDate), formatDate(a.Date))
+	if a.Coverage.RosteredTeams < a.Coverage.Teams {
+		header += fmt.Sprintf("# warning: partial rosters: only %d of the league's %d teams have a roster imported for %s; "+
+			"players of the other teams may be listed, so check them on Yahoo before recommending them\n",
+			a.Coverage.RosteredTeams, a.Coverage.Teams, formatDate(a.RosterDate))
+	}
 	daysBefore := int(a.Date.Time.Sub(a.RosterDate.Time) / (hoursPerDay * time.Hour))
 	if daysBefore == 0 {
 		return header

@@ -254,6 +254,32 @@ func (q *Queries) GetLatestYahooTeamRosterDate(ctx context.Context, arg GetLates
 	return date, err
 }
 
+const getYahooLeagueRosterDayCoverage = `-- name: GetYahooLeagueRosterDayCoverage :one
+SELECT
+    (SELECT COUNT(*) FROM yahoo_teams t WHERE t.league_id = $1)::int4 AS teams,
+    (SELECT COUNT(DISTINCT r.team_id) FROM yahoo_team_rosters r
+     WHERE r.league_id = $1 AND r.date = $2::date)::int4 AS rostered_teams
+`
+
+type GetYahooLeagueRosterDayCoverageParams struct {
+	LeagueID   int32       `json:"league_id"`
+	RosterDate pgtype.Date `json:"roster_date"`
+}
+
+type GetYahooLeagueRosterDayCoverageRow struct {
+	Teams         int32 `json:"teams"`
+	RosteredTeams int32 `json:"rostered_teams"`
+}
+
+// How many teams the league has and how many of them have a roster row
+// imported on roster_date, so a partially imported day can be told apart.
+func (q *Queries) GetYahooLeagueRosterDayCoverage(ctx context.Context, arg GetYahooLeagueRosterDayCoverageParams) (GetYahooLeagueRosterDayCoverageRow, error) {
+	row := q.db.QueryRow(ctx, getYahooLeagueRosterDayCoverage, arg.LeagueID, arg.RosterDate)
+	var i GetYahooLeagueRosterDayCoverageRow
+	err := row.Scan(&i.Teams, &i.RosteredTeams)
+	return i, err
+}
+
 const getYahooLeagueRostersWithPlayers = `-- name: GetYahooLeagueRostersWithPlayers :many
 SELECT r.team_id,
        r.selected_position,
