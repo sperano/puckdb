@@ -22,8 +22,9 @@ const surveysQuery = `query($filter: MauriceReportingSurveyFilter!) {
 
 // seedSurveys adds to reportingWorld's public user: a sonnet turn offered a
 // survey at reportingT0, rated good; in another conversation, a turn with no
-// LLM call offered one the next day, unanswered. The full instance's user gets a dismissed survey,
-// never counted on the public instance.
+// LLM call offered one the next day, unanswered; in the deleted conversation,
+// a turn offered one at reportingT0, rated bad. The full instance's user gets
+// a dismissed survey, never counted on the public instance.
 func seedSurveys(seed *mauricefixtures.Seeder) reportingWorld {
 	w := seedReportingWorld(seed)
 	rated := seed.Turn(mauricefixtures.Turn{ConversationID: w.publicConv, UserID: w.publicUser, Number: 1,
@@ -34,6 +35,9 @@ func seedSurveys(seed *mauricefixtures.Seeder) reportingWorld {
 	later := seed.Turn(mauricefixtures.Turn{ConversationID: laterConv, UserID: w.publicUser,
 		Status: mauricefixtures.StatusSucceeded, StartedAt: reportingT0})
 	seed.Survey(mauricefixtures.Survey{TurnID: later, OfferedAt: reportingT0.Add(24 * time.Hour)})
+	gone := seed.Turn(mauricefixtures.Turn{ConversationID: w.deleted, UserID: w.publicUser,
+		Status: mauricefixtures.StatusSucceeded, StartedAt: reportingT0})
+	seed.Survey(mauricefixtures.Survey{TurnID: gone, OfferedAt: reportingT0, Rating: "bad", AnsweredAt: reportingT0})
 	full := seed.Turn(mauricefixtures.Turn{ConversationID: w.fullConv, UserID: w.fullUser,
 		Status: mauricefixtures.StatusSucceeded, StartedAt: reportingT0})
 	seed.Survey(mauricefixtures.Survey{TurnID: full, OfferedAt: reportingT0, Rating: "dismissed", AnsweredAt: reportingT0})
@@ -64,10 +68,25 @@ func TestReportingSurveysCountPerDayAndModel(t *testing.T) {
 		]
 	}}`, string(resp.Data))
 
-	resp = postGraphQL(t, server, adminHeaders(), surveysQuery,
-		map[string]any{"filter": map[string]any{"instance": "maurice", "from": "2026-11-10", "to": "2026-11-10"}})
-	require.Empty(t, resp.Errors)
-	assert.Contains(t, string(resp.Data), `"total":{"offered":1,"bad":0,"fine":0,"good":0,"dismissed":1,"unanswered":0}`)
+	for _, tc := range []struct {
+		name   string
+		filter map[string]any
+		total  string
+	}{
+		{"from the second day", map[string]any{"from": "2026-11-11"},
+			`{"offered":1,"bad":0,"fine":0,"good":0,"dismissed":0,"unanswered":1}`},
+		{"to the first day", map[string]any{"to": "2026-11-10"},
+			`{"offered":1,"bad":0,"fine":0,"good":1,"dismissed":0,"unanswered":0}`},
+		{"deleted conversations included", map[string]any{"includeDeleted": true},
+			`{"offered":3,"bad":1,"fine":0,"good":1,"dismissed":0,"unanswered":1}`},
+		{"deleted conversations left out", map[string]any{"includeDeleted": false},
+			`{"offered":2,"bad":0,"fine":0,"good":1,"dismissed":0,"unanswered":1}`},
+	} {
+		tc.filter["instance"] = "maurice-crapettes"
+		resp = postGraphQL(t, server, adminHeaders(), surveysQuery, map[string]any{"filter": tc.filter})
+		require.Empty(t, resp.Errors, tc.name)
+		assert.Contains(t, string(resp.Data), `"total":`+tc.total, tc.name)
+	}
 
 	resp = postGraphQL(t, server, adminHeaders(), surveysQuery,
 		map[string]any{"filter": map[string]any{"instance": "maurice-crapettes", "userId": w.fullUser}})

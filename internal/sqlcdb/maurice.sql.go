@@ -879,7 +879,7 @@ type OfferTurnSurveyParams struct {
 	CooldownSeconds float64     `json:"cooldown_seconds"`
 }
 
-// Offers a survey on a just-succeeded turn (maurice.surveyPolicy): the
+// Offers a survey on a just-succeeded turn (internal/maurice/survey.go): the
 // conversation has at least min_turns succeeded turns, this one included,
 // and no survey yet, and the user was offered none in the last
 // cooldown_seconds.
