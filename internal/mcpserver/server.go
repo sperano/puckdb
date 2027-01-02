@@ -107,6 +107,7 @@ func registerNHLTools(srv *server.MCPServer, queries *sqlcdb.Queries, features P
 	registerStandingsTools(srv, queries)
 	registerSeasonStatsTools(srv, queries)
 	registerRecentFormTools(srv, queries, time.Now)
+	registerComparisonTools(srv, queries)
 	registerEdgeTools(srv, queries)
 	registerPlayoffTools(srv, queries)
 	registerPlayEventTools(srv, queries)

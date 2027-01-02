@@ -73,6 +73,10 @@ var expectedNHLTools = []string{
 	"get_goalie_season_stats",
 	// Recent form (1)
 	"get_recent_form",
+	// Comparisons (3)
+	compareSkatersToolName,
+	playerNHLSeasonsToolName,
+	teamRecentResultsToolName,
 	// Standings (4)
 	"get_standings_by_date",
 	"get_standings_by_season",
