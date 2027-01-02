@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/server"
@@ -67,6 +68,8 @@ var cmpGames = []cmpGame{
 	{cmpGameBase + 7, testSeasonID, sqlcdb.GameTypeRegularSeason, "2025-11-15", "FINAL", cmpTeamB, cmpTeamA, 3, 4, "SO",
 		0, cmpSkaterLine{}, 0, 0},
 	{cmpGameBase + 8, testSeasonID, sqlcdb.GameTypePreseason, "2025-09-25", "FINAL", cmpTeamA, cmpTeamB, 5, 0, "REG",
+		cmpTeamA, cmpSkaterLine{goals: 5, sog: 6, hits: 4, toi: 1000}, 2, 2},
+	{cmpGameBase + 9, testSeasonID, sqlcdb.GameTypeRegularSeason, "2025-12-01", "FINAL", cmpTeamA, cmpTeamB, 1, 3, "REG",
 		0, cmpSkaterLine{}, 0, 0},
 }
 
@@ -208,6 +211,22 @@ func TestCompareSkatersAgainstPostgres(t *testing.T) {
 			startDateArg: "2025-10-10", endDateArg: "2025-10-30"})
 		require.Len(t, rows, 1)
 		assert.Equal(t, "2", rows[0]["gp"])
+	})
+	t.Run("accepts the most players", func(t *testing.T) {
+		most := make([]any, 0, maxComparedSkaters+1)
+		var idle []string
+		for i := range maxComparedSkaters {
+			id := cmpForward + i
+			most = append(most, float64(id))
+			if id != cmpForward && id != cmpDefender {
+				idle = append(idle, strconv.Itoa(id))
+			}
+		}
+		most = append(most, float64(cmpForward)) // a repeat is counted once
+		header, rows := call(map[string]any{playerIDsParam.name: most, seasonParam.name: float64(testSeasonID)})
+		assert.Equal(t, "# season=20252026 game_type=regular_season players_without_games="+strings.Join(idle, ",")+"\n", header)
+		require.Len(t, rows, 2)
+		assert.Equal(t, []string{strconv.Itoa(cmpForward), strconv.Itoa(cmpDefender)}, []string{rows[0]["player_id"], rows[1]["player_id"]})
 	})
 	t.Run("playoffs", func(t *testing.T) {
 		header, rows := call(map[string]any{playerIDsParam.name: []any{float64(cmpForward)}, seasonParam.name: float64(testSeasonID),

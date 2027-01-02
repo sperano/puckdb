@@ -14,8 +14,13 @@ const (
 	teamRecentResultsToolName = "get_team_recent_results"
 	// defaultTeamRecentResults is the usual "last ten games" form line.
 	defaultTeamRecentResults = 10
+	// maxRegularSeasonGames is the longest regular season: 84 games from
+	// 2026-27.
+	maxRegularSeasonGames = 84
+	// maxPlayoffGames is the longest playoff run: four best-of-seven series.
+	maxPlayoffGames = 28
 	// maxTeamRecentResults covers a whole regular season and playoffs.
-	maxTeamRecentResults = 110
+	maxTeamRecentResults = maxRegularSeasonGames + maxPlayoffGames
 )
 
 var teamRecentResultsLimitParam = intArg{name: "limit", min: minimumPositiveInteger, max: maxTeamRecentResults}

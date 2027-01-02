@@ -33,24 +33,25 @@ func TestTeamRecentResultsAgainstPostgres(t *testing.T) {
 	playoffLoss := []string{game(4), "2026-04-20", "playoffs", "home", opponent, "CMB", "1", "2", "L", "OT"}
 	shootoutWin := []string{game(7), "2025-11-15", "regular_season", "away", opponent, "CMB", "4", "3", "W", "SO"}
 	overtimeLoss := []string{game(3), "2025-10-30", "regular_season", "away", opponent, "CMB", "2", "3", "OTL", "OT"}
+	regulationLoss := []string{game(9), "2025-12-01", "regular_season", "home", opponent, "CMB", "1", "3", "L", "REG"}
 	regulationWin := []string{game(1), "2025-10-10", "regular_season", "home", opponent, "CMB", "3", "2", "W", "REG"}
 
 	t.Run("both game types, newest first", func(t *testing.T) {
-		assert.Equal(t, [][]string{header, playoffLoss, shootoutWin, overtimeLoss, regulationWin}, call(nil),
+		assert.Equal(t, [][]string{header, playoffLoss, regulationLoss, shootoutWin, overtimeLoss, regulationWin}, call(nil),
 			"no unplayed, preseason, other-season or other-club game")
 	})
 	t.Run("limit", func(t *testing.T) {
-		assert.Equal(t, [][]string{header, playoffLoss, shootoutWin}, call(map[string]any{teamRecentResultsLimitParam.name: float64(2)}))
+		assert.Equal(t, [][]string{header, playoffLoss, regulationLoss}, call(map[string]any{teamRecentResultsLimitParam.name: float64(2)}))
 	})
 	t.Run("regular season", func(t *testing.T) {
-		assert.Equal(t, [][]string{header, shootoutWin, overtimeLoss, regulationWin},
+		assert.Equal(t, [][]string{header, regulationLoss, shootoutWin, overtimeLoss, regulationWin},
 			call(map[string]any{thresholdGameTypeArg: "regular_season"}))
 	})
 	t.Run("playoffs", func(t *testing.T) {
 		assert.Equal(t, [][]string{header, playoffLoss}, call(map[string]any{thresholdGameTypeArg: " playoffs "}))
 	})
 	t.Run("blank game type keeps both", func(t *testing.T) {
-		assert.Len(t, call(map[string]any{thresholdGameTypeArg: "  "}), 5)
+		assert.Len(t, call(map[string]any{thresholdGameTypeArg: "  "}), 6)
 	})
 }
 
@@ -69,9 +70,9 @@ func TestTeamRecentResultsRejectsArgumentsBeforeSQL(t *testing.T) {
 		want string
 	}{
 		"limit zero": {map[string]any{teamIDParam.name: float64(cmpTeamA), seasonParam.name: float64(testSeasonID),
-			teamRecentResultsLimitParam.name: float64(0)}, "invalid limit 0: want an integer from 1 to 110"},
+			teamRecentResultsLimitParam.name: float64(0)}, "invalid limit 0: want an integer from 1 to 112"},
 		"limit above max": {map[string]any{teamIDParam.name: float64(cmpTeamA), seasonParam.name: float64(testSeasonID),
-			teamRecentResultsLimitParam.name: float64(maxTeamRecentResults + 1)}, "invalid limit 111: want an integer from 1 to 110"},
+			teamRecentResultsLimitParam.name: float64(maxTeamRecentResults + 1)}, "invalid limit 113: want an integer from 1 to 112"},
 		"preseason": {map[string]any{teamIDParam.name: float64(cmpTeamA), seasonParam.name: float64(testSeasonID),
 			thresholdGameTypeArg: "preseason"}, `unknown game_type "preseason"; accepted: regular_season, playoffs`},
 	}
