@@ -19,6 +19,7 @@ import (
 	"github.com/sperano/puckdb/internal/httpx"
 	"github.com/sperano/puckdb/internal/memberadmin"
 	"github.com/sperano/puckdb/internal/memberinvite"
+	"github.com/sperano/puckdb/internal/membertz"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -306,7 +307,7 @@ func membersAt(d time.Duration) *time.Time {
 }
 
 const memberFields = `email name yahooEmail invite createdAt updatedAt
-	active
+	active timezone
 	invitation { firstSentAt lastSentAt sendCount }
 	login { firstLoginAt lastActivityAt }
 	loggedInSinceLastInvite`
@@ -317,6 +318,7 @@ func TestMauriceMembersQuery(t *testing.T) {
 		Members: []memberadmin.Member{
 			{
 				MemberEntry: appuser.MemberEntry{Email: "eric@example.com", Member: appuser.Member{Name: "Éric", YahooEmail: "e@yahoo.ca", Invite: true, Active: true}},
+				Timezone:    "America/Los_Angeles",
 				CreatedAt:   membersT0, UpdatedAt: membersT0.Add(time.Minute),
 				Invitation: &memberinvite.Record{FirstSentAt: membersT0, LastSentAt: membersT0.Add(time.Hour), Sends: 2},
 				Login:      memberadmin.Login{Users: 1, FirstLoginAt: membersAt(2 * time.Hour), LastActivityAt: membersAt(3 * time.Hour)},
@@ -336,12 +338,12 @@ func TestMauriceMembersQuery(t *testing.T) {
 		"instance": "maurice-crapettes",
 		"members": [
 			{"email": "eric@example.com", "name": "Éric", "yahooEmail": "e@yahoo.ca", "invite": true, "active": true,
-			 "createdAt": "2026-12-20T18:00:00Z", "updatedAt": "2026-12-20T18:01:00Z",
+			 "timezone": "America/Los_Angeles", "createdAt": "2026-12-20T18:00:00Z", "updatedAt": "2026-12-20T18:01:00Z",
 			 "invitation": {"firstSentAt": "2026-12-20T18:00:00Z", "lastSentAt": "2026-12-20T19:00:00Z", "sendCount": 2},
 			 "login": {"firstLoginAt": "2026-12-20T20:00:00Z", "lastActivityAt": "2026-12-20T21:00:00Z"},
 			 "loggedInSinceLastInvite": true},
 			{"email": "zoe@example.com", "name": null, "yahooEmail": null, "invite": false, "active": false,
-			 "createdAt": "2026-12-20T18:00:00Z", "updatedAt": "2026-12-20T18:00:00Z",
+			 "timezone": null, "createdAt": "2026-12-20T18:00:00Z", "updatedAt": "2026-12-20T18:00:00Z",
 			 "invitation": null, "login": {"firstLoginAt": null, "lastActivityAt": null},
 			 "loggedInSinceLastInvite": null}
 		],
@@ -383,6 +385,8 @@ func TestUpdateMauriceMemberPatch(t *testing.T) {
 		{"inactive", `{active: false}`, memberadmin.Patch{Active: new(false)}},
 		{"null clears name and Yahoo email, leaves invite and active", `{name: null, yahooEmail: null, invite: null, active: null}`,
 			memberadmin.Patch{Name: new(""), YahooEmail: new("")}},
+		{"time zone", `{timezone: "America/New_York"}`, memberadmin.Patch{Timezone: new("America/New_York")}},
+		{"null clears the time zone", `{timezone: null}`, memberadmin.Patch{Timezone: new("")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -395,6 +399,18 @@ func TestUpdateMauriceMemberPatch(t *testing.T) {
 			assert.Equal(t, []string{"Update m Jean@example.com"}, admin.calls)
 		})
 	}
+}
+
+// An admin edit whose time zone memberadmin refuses fails with
+// INVALID_ARGUMENT naming the timezone field.
+func TestUpdateMauriceMember_InvalidTimezone(t *testing.T) {
+	t.Parallel()
+	err := fmt.Errorf("%w: \"Mars/Olympus\" is not an IANA time zone name", membertz.ErrInvalidTimezone)
+	resp := postGraphQL(t, newMembersServer(t, enabledMembersAdmin, &fakeMembersAdmin{err: err}), adminHeaders(),
+		`mutation { updateMauriceMember(instance: "m", email: "jean@example.com", input: {timezone: "Mars/Olympus"}) { email } }`, nil)
+	require.Len(t, resp.Errors, 1)
+	assert.Equal(t, err.Error(), resp.Errors[0].Message)
+	assert.Equal(t, map[string]any{"code": ErrorCodeInvalidArgument, "field": "timezone"}, resp.Errors[0].Extensions)
 }
 
 func TestDeleteMauriceMember(t *testing.T) {

@@ -136,8 +136,9 @@ func (d *datedHistoryDB) GetMessages(ctx context.Context, userID, convID string)
 	return msgs, err
 }
 
-// Every user message of a request carries the UTC date it was sent: the
-// stored ones their created_at's, the current prompt today's. Assistant
+// Every user message of a request carries the time it was sent, here in
+// the default UTC: the stored ones their created_at's, the current prompt
+// now's. Assistant
 // messages are left as stored.
 func TestLoadHistory_DatesUserMessages(t *testing.T) {
 	db := newTestDB(t)
@@ -145,7 +146,8 @@ func TestLoadHistory_DatesUserMessages(t *testing.T) {
 		TurnMessage{Role: "user", Content: "classement"},
 		TurnMessage{Role: "assistant", Content: "table"},
 	)
-	// 2026-12-01 03:30 UTC is still November 30 in Montréal: the UTC date counts.
+	// 2026-12-01 03:30 UTC is still November 30 in Montréal: without a user
+	// zone, the default (UTC here) counts.
 	montreal, err := time.LoadLocation("America/Toronto")
 	require.NoError(t, err)
 	dated := &datedHistoryDB{DB: db, createdAt: []time.Time{
@@ -160,9 +162,9 @@ func TestLoadHistory_DatesUserMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []llm.Message{
-		{Role: "user", Content: "[2026-12-01] classement"},
+		{Role: "user", Content: "[2026-12-01 03:30 UTC] classement"},
 		{Role: "assistant", Content: "table"},
-		{Role: "user", Content: "[2026-12-27] Et Boston?", Cacheable: true},
+		{Role: "user", Content: "[2026-12-27 05:00 UTC] Et Boston?", Cacheable: true},
 	}, llmMock.requests[0].Messages[1:])
 }
 
@@ -201,7 +203,9 @@ func TestLoadHistory_PromptStoredUnderItsSendTime(t *testing.T) {
 	_, err := svc.Chat(context.Background(), ask("Et Boston?"))
 	require.NoError(t, err)
 
-	assert.Equal(t, "[2026-12-26] Et Boston?", llmMock.requests[0].Messages[1].Content)
+	assert.Equal(t, "[2026-12-26 23:59 UTC] Et Boston?", llmMock.requests[0].Messages[1].Content)
+	assert.Contains(t, llmMock.requests[0].Messages[0].Content,
+		"Today's date is Saturday, December 26, 2026 (2026-12-26)", "the system prompt is dated at the send time too")
 	prompt := db.finishedTurns()[0].Messages[0]
 	assert.Equal(t, sentAt, prompt.CreatedAt, "stored under its send time, not the finish time")
 }

@@ -1066,6 +1066,8 @@ type MauriceInviteTemplate struct {
 type MauriceMe struct {
 	// The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access).
 	FirstName string `json:"firstName"`
+	// The IANA time zone stored on the caller's member row (America/New_York), in which Maurice gives the date and time; null when none is stored (Maurice then uses the instance's default) or the caller has no member row, and also when the stored zone cannot be read (the failure is logged and the greeting name is still returned).
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // One member of an instance.
@@ -1079,7 +1081,9 @@ type MauriceMember struct {
 	// Whether an invitation is wanted (sendMauriceInvites sends only to such members).
 	Invite bool `json:"invite"`
 	// Whether the member is active: only active members are in the list Cloudflare Access is applied with (mauriceAccessList), and an inactive member is never invited.
-	Active    bool      `json:"active"`
+	Active bool `json:"active"`
+	// IANA time zone (America/New_York) in which Maurice gives the member the date and time; null: none stored, the instance's default.
+	Timezone  *string   `json:"timezone,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Null: never sent.
@@ -1195,8 +1199,10 @@ type MauriceReportingCall struct {
 }
 
 // The retained provider input of one LLM call. The linked messages are stored
-// as typed: each user message was sent with its created_at's UTC date before it
-// ("[YYYY-MM-DD] "), which this input does not show.
+// as typed: each user message was sent with its created_at's date and time
+// before it, in the user's time zone with UTC beside it
+// ("[2027-01-01 16:50 PST, 2027-01-02 00:50 UTC] ", or the UTC one alone in
+// UTC), which this input does not show.
 type MauriceReportingCallInput struct {
 	Call *MauriceReportingCall `json:"call"`
 	// Null when none is stored.
@@ -2048,10 +2054,12 @@ type TrulyUnmatchedPlayer struct {
 	NhlName     string `json:"nhlName"`
 }
 
-// An edit of a member: an omitted field stays; null or empty clears name and yahooEmail.
+// An edit of a member: an omitted field stays; null or empty clears name, yahooEmail and timezone.
 type UpdateMauriceMemberInput struct {
 	Name       graphql.Omittable[*string] `json:"name,omitempty"`
 	YahooEmail graphql.Omittable[*string] `json:"yahooEmail,omitempty"`
+	// An IANA name loaded by Go's time.LoadLocation; an invalid one fails with INVALID_ARGUMENT and extensions.field timezone.
+	Timezone graphql.Omittable[*string] `json:"timezone,omitempty"`
 	// Omitted or null: unchanged.
 	Invite *bool `json:"invite,omitempty"`
 	// Omitted or null: unchanged.

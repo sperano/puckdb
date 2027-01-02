@@ -69,6 +69,9 @@ func clientMemberError(op string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	if gqlErr := invalidTimezoneError(err); gqlErr != nil {
+		return gqlErr
+	}
 	for _, known := range memberErrorCodes {
 		if errors.Is(err, known.err) {
 			return &gqlerror.Error{Message: err.Error(), Extensions: map[string]any{"code": known.code}}
@@ -143,6 +146,9 @@ func (r *Resolver) updateMauriceMember(ctx context.Context, instance, email stri
 	}
 	if value, set := input.YahooEmail.ValueOK(); set {
 		patch.YahooEmail = new(derefString(value))
+	}
+	if value, set := input.Timezone.ValueOK(); set {
+		patch.Timezone = new(derefString(value))
 	}
 	member, err := r.MauriceMembers.Update(ctx, instance, email, patch)
 	if err != nil {
@@ -247,6 +253,7 @@ func toMauriceMember(member memberadmin.Member) *model.MauriceMember {
 		YahooEmail: optionalString(member.YahooEmail),
 		Invite:     member.Invite,
 		Active:     member.Active,
+		Timezone:   optionalString(member.Timezone),
 		CreatedAt:  member.CreatedAt,
 		UpdatedAt:  member.UpdatedAt,
 		Login: &model.MauriceMemberLogin{

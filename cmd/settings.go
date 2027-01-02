@@ -19,6 +19,7 @@ import (
 	"github.com/sperano/puckdb/internal/graph"
 	"github.com/sperano/puckdb/internal/httpx"
 	"github.com/sperano/puckdb/internal/memberadmin"
+	"github.com/sperano/puckdb/internal/membertz"
 	"github.com/sperano/puckdb/internal/notify"
 	"github.com/sperano/puckdb/internal/store"
 	"github.com/sperano/puckdb/internal/temporal"
@@ -277,6 +278,16 @@ func mauriceYahooLeaguesFrom(v *viper.Viper) ([]int32, error) {
 		return nil, fmt.Errorf("--%s: %w", config.FlagMauriceYahooLeagues, err)
 	}
 	return ids, nil
+}
+
+// mauriceTimeZoneFrom reads --maurice-time-zone, the instance's default time
+// zone of Maurice's dates (membertz.Load: an IANA name).
+func mauriceTimeZoneFrom(v *viper.Viper) (*time.Location, error) {
+	loc, _, err := membertz.Load(v.GetString(config.FlagMauriceTimeZone))
+	if err != nil {
+		return nil, fmt.Errorf("--%s: %w", config.FlagMauriceTimeZone, err)
+	}
+	return loc, nil
 }
 
 // dataPathFrom reads --data-path, the root of the file cache.

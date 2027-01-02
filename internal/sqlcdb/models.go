@@ -750,6 +750,7 @@ type AppMember struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 	Active     bool               `json:"active"`
+	Timezone   pgtype.Text        `json:"timezone"`
 }
 
 type AppMemberAccessApply struct {

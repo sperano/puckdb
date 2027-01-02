@@ -31,7 +31,7 @@ func (q *Queries) DeleteAppMember(ctx context.Context, arg DeleteAppMemberParams
 }
 
 const getAppMemberForUpdate = `-- name: GetAppMemberForUpdate :one
-SELECT email, name, yahoo_email, invite, active FROM app_members
+SELECT email, name, yahoo_email, invite, active, timezone FROM app_members
 WHERE instance = $1 AND email = $2
 FOR UPDATE
 `
@@ -47,6 +47,7 @@ type GetAppMemberForUpdateRow struct {
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
 	Active     bool        `json:"active"`
+	Timezone   pgtype.Text `json:"timezone"`
 }
 
 func (q *Queries) GetAppMemberForUpdate(ctx context.Context, arg GetAppMemberForUpdateParams) (GetAppMemberForUpdateRow, error) {
@@ -58,6 +59,7 @@ func (q *Queries) GetAppMemberForUpdate(ctx context.Context, arg GetAppMemberFor
 		&i.YahooEmail,
 		&i.Invite,
 		&i.Active,
+		&i.Timezone,
 	)
 	return i, err
 }
@@ -94,7 +96,7 @@ func (q *Queries) InsertAppMember(ctx context.Context, arg InsertAppMemberParams
 }
 
 const listAdminMembers = `-- name: ListAdminMembers :many
-SELECT m.email, m.name, m.yahoo_email, m.invite, m.active, m.created_at, m.updated_at,
+SELECT m.email, m.name, m.yahoo_email, m.invite, m.active, m.timezone, m.created_at, m.updated_at,
     i.first_sent_at, i.last_sent_at, i.send_count,
     l.users::integer AS login_users,
     l.first_login_at::timestamptz AS first_login_at,
@@ -118,6 +120,7 @@ type ListAdminMembersRow struct {
 	YahooEmail     pgtype.Text        `json:"yahoo_email"`
 	Invite         bool               `json:"invite"`
 	Active         bool               `json:"active"`
+	Timezone       pgtype.Text        `json:"timezone"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	FirstSentAt    pgtype.Timestamptz `json:"first_sent_at"`
@@ -147,6 +150,7 @@ func (q *Queries) ListAdminMembers(ctx context.Context, instance string) ([]List
 			&i.YahooEmail,
 			&i.Invite,
 			&i.Active,
+			&i.Timezone,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FirstSentAt,
@@ -234,7 +238,7 @@ func (q *Queries) SetAppMemberActive(ctx context.Context, arg SetAppMemberActive
 
 const updateAppMember = `-- name: UpdateAppMember :exec
 UPDATE app_members
-SET name = $3, yahoo_email = $4, invite = $5, active = $6, updated_at = now()
+SET name = $3, yahoo_email = $4, invite = $5, active = $6, timezone = $7, updated_at = now()
 WHERE instance = $1 AND email = $2
 `
 
@@ -245,6 +249,7 @@ type UpdateAppMemberParams struct {
 	YahooEmail pgtype.Text `json:"yahoo_email"`
 	Invite     bool        `json:"invite"`
 	Active     bool        `json:"active"`
+	Timezone   pgtype.Text `json:"timezone"`
 }
 
 func (q *Queries) UpdateAppMember(ctx context.Context, arg UpdateAppMemberParams) error {
@@ -255,6 +260,7 @@ func (q *Queries) UpdateAppMember(ctx context.Context, arg UpdateAppMemberParams
 		arg.YahooEmail,
 		arg.Invite,
 		arg.Active,
+		arg.Timezone,
 	)
 	return err
 }

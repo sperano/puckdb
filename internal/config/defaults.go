@@ -368,6 +368,9 @@ const (
 	DefaultMauriceFinalAnswerEffort = "low"
 	// DefaultMauriceYahooLeagues is empty: Maurice names teams of every league.
 	DefaultMauriceYahooLeagues = ""
+	// DefaultMauriceTimeZone is the instance's default time zone of a member
+	// with none stored: most members are in New York.
+	DefaultMauriceTimeZone = "America/New_York"
 )
 
 // Admin authorization defaults

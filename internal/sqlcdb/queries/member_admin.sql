@@ -3,7 +3,7 @@
 -- tracking of the instance's users with its login email: first login and
 -- latest session activity over every such user (an email may belong to
 -- several login subjects).
-SELECT m.email, m.name, m.yahoo_email, m.invite, m.active, m.created_at, m.updated_at,
+SELECT m.email, m.name, m.yahoo_email, m.invite, m.active, m.timezone, m.created_at, m.updated_at,
     i.first_sent_at, i.last_sent_at, i.send_count,
     l.users::integer AS login_users,
     l.first_login_at::timestamptz AS first_login_at,
@@ -32,7 +32,7 @@ WHERE u.instance = $1
 ORDER BY u.first_seen_at, u.id;
 
 -- name: GetAppMemberForUpdate :one
-SELECT email, name, yahoo_email, invite, active FROM app_members
+SELECT email, name, yahoo_email, invite, active, timezone FROM app_members
 WHERE instance = $1 AND email = $2
 FOR UPDATE;
 
@@ -45,7 +45,7 @@ RETURNING email;
 
 -- name: UpdateAppMember :exec
 UPDATE app_members
-SET name = $3, yahoo_email = $4, invite = $5, active = $6, updated_at = now()
+SET name = $3, yahoo_email = $4, invite = $5, active = $6, timezone = $7, updated_at = now()
 WHERE instance = $1 AND email = $2;
 
 -- name: SetAppMemberActive :exec

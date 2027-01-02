@@ -826,6 +826,7 @@ type ComplexityRoot struct {
 
 	MauriceMe struct {
 		FirstName func(childComplexity int) int
+		Timezone  func(childComplexity int) int
 	}
 
 	MauriceMember struct {
@@ -838,6 +839,7 @@ type ComplexityRoot struct {
 		LoggedInSinceLastInvite func(childComplexity int) int
 		Login                   func(childComplexity int) int
 		Name                    func(childComplexity int) int
+		Timezone                func(childComplexity int) int
 		UpdatedAt               func(childComplexity int) int
 		YahooEmail              func(childComplexity int) int
 	}
@@ -1207,6 +1209,7 @@ type ComplexityRoot struct {
 		MauriceDeleteConversation    func(childComplexity int, id string) int
 		MauriceDismissTeamOffer      func(childComplexity int) int
 		MauriceSetTeams              func(childComplexity int, teams []*model.TeamRef) int
+		MauriceSetTimezone           func(childComplexity int, timezone *string) int
 		ProcessPlayers               func(childComplexity int, input *model.ProcessPlayersInput) int
 		RecordMauriceAccess          func(childComplexity int, instance string, emails []string) int
 		RefreshDraftRankings         func(childComplexity int, input *model.RefreshDraftRankingsInput) int
@@ -1949,6 +1952,7 @@ type MutationResolver interface {
 	SetMauriceDraftShortlist(ctx context.Context, input model.MauriceDraftShortlistInput) (*model.MauriceDraftSyncStatus, error)
 	SetMauriceInviteTemplate(ctx context.Context, instance string, subject string, body string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error)
 	ResetMauriceInviteTemplate(ctx context.Context, instance string, language model.MauriceInviteLanguage) (*model.MauriceInviteTemplate, error)
+	MauriceSetTimezone(ctx context.Context, timezone *string) (*model.MauriceMe, error)
 	CreateMauriceMember(ctx context.Context, input model.CreateMauriceMemberInput) (*model.MauriceMember, error)
 	UpdateMauriceMember(ctx context.Context, instance string, email string, input model.UpdateMauriceMemberInput) (*model.MauriceMember, error)
 	DeleteMauriceMember(ctx context.Context, instance string, email string) (bool, error)
@@ -5621,6 +5625,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MauriceMe.FirstName(childComplexity), true
+	case "MauriceMe.timezone":
+		if e.ComplexityRoot.MauriceMe.Timezone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMe.Timezone(childComplexity), true
 
 	case "MauriceMember.access":
 		if e.ComplexityRoot.MauriceMember.Access == nil {
@@ -5676,6 +5686,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MauriceMember.Name(childComplexity), true
+	case "MauriceMember.timezone":
+		if e.ComplexityRoot.MauriceMember.Timezone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MauriceMember.Timezone(childComplexity), true
 	case "MauriceMember.updatedAt":
 		if e.ComplexityRoot.MauriceMember.UpdatedAt == nil {
 			break
@@ -7332,6 +7348,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MauriceSetTeams(childComplexity, args["teams"].([]*model.TeamRef)), true
+	case "Mutation.mauriceSetTimezone":
+		if e.ComplexityRoot.Mutation.MauriceSetTimezone == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_mauriceSetTimezone_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MauriceSetTimezone(childComplexity, args["timezone"].(*string)), true
 	case "Mutation.processPlayers":
 		if e.ComplexityRoot.Mutation.ProcessPlayers == nil {
 			break
@@ -12380,10 +12407,17 @@ extend type Mutation {
 type MauriceMe {
 	"""The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access)."""
 	firstName: String!
+	"""The IANA time zone stored on the caller's member row (America/New_York), in which Maurice gives the date and time; null when none is stored (Maurice then uses the instance's default) or the caller has no member row, and also when the stored zone cannot be read (the failure is logged and the greeting name is still returned)."""
+	timezone: String
 }
 
 extend type Query {
 	mauriceMe: MauriceMe!
+}
+
+extend type Mutation {
+	"""Sets the time zone of the caller's own member row, and of no other member: an IANA name loaded by Go's time.LoadLocation (surrounding spaces ignored); null or empty clears it. An invalid name fails with extensions.code INVALID_ARGUMENT and extensions.field timezone, a caller without a member row on the instance with MEMBER_NOT_FOUND."""
+	mauriceSetTimezone(timezone: String): MauriceMe!
 }
 `, BuiltIn: false},
 	{Name: "../maurice_members.graphqls", Input: `# Maurice members admin — manage any instance's members (app_members),
@@ -12444,6 +12478,8 @@ type MauriceMember {
 	invite: Boolean!
 	"""Whether the member is active: only active members are in the list Cloudflare Access is applied with (mauriceAccessList), and an inactive member is never invited."""
 	active: Boolean!
+	"""IANA time zone (America/New_York) in which Maurice gives the member the date and time; null: none stored, the instance's default."""
+	timezone: String
 	createdAt: Time!
 	updatedAt: Time!
 	"""Null: never sent."""
@@ -12516,10 +12552,12 @@ input CreateMauriceMemberInput {
 	active: Boolean = false
 }
 
-"""An edit of a member: an omitted field stays; null or empty clears name and yahooEmail."""
+"""An edit of a member: an omitted field stays; null or empty clears name, yahooEmail and timezone."""
 input UpdateMauriceMemberInput {
 	name: String @goField(omittable: true)
 	yahooEmail: String @goField(omittable: true)
+	"""An IANA name loaded by Go's time.LoadLocation; an invalid one fails with INVALID_ARGUMENT and extensions.field timezone."""
+	timezone: String @goField(omittable: true)
 	"""Omitted or null: unchanged."""
 	invite: Boolean
 	"""Omitted or null: unchanged."""
@@ -12962,8 +13000,10 @@ type MauriceReportingCallInputMessage {
 
 """
 The retained provider input of one LLM call. The linked messages are stored
-as typed: each user message was sent with its created_at's UTC date before it
-("[YYYY-MM-DD] "), which this input does not show.
+as typed: each user message was sent with its created_at's date and time
+before it, in the user's time zone with UTC beside it
+("[2027-01-01 16:50 PST, 2027-01-02 00:50 UTC] ", or the UTC one alone in
+UTC), which this input does not show.
 """
 type MauriceReportingCallInput {
 	call: MauriceReportingCall!
@@ -15916,6 +15956,8 @@ func (ec *executionContext) childFields_MauriceMe(ctx context.Context, field gra
 	switch field.Name {
 	case "firstName":
 		return ec.fieldContext_MauriceMe_firstName(ctx, field)
+	case "timezone":
+		return ec.fieldContext_MauriceMe_timezone(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MauriceMe", field.Name)
 }
@@ -15932,6 +15974,8 @@ func (ec *executionContext) childFields_MauriceMember(ctx context.Context, field
 		return ec.fieldContext_MauriceMember_invite(ctx, field)
 	case "active":
 		return ec.fieldContext_MauriceMember_active(ctx, field)
+	case "timezone":
+		return ec.fieldContext_MauriceMember_timezone(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_MauriceMember_createdAt(ctx, field)
 	case "updatedAt":
@@ -18179,6 +18223,20 @@ func (ec *executionContext) field_Mutation_mauriceSetTeams_args(ctx context.Cont
 		return nil, err
 	}
 	args["teams"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_mauriceSetTimezone_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "timezone",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["timezone"] = arg0
 	return args, nil
 }
 
@@ -33822,6 +33880,29 @@ func (ec *executionContext) fieldContext_MauriceMe_firstName(_ context.Context, 
 	return graphql.NewScalarFieldContext("MauriceMe", field, false, false, "String")
 }
 
+func (ec *executionContext) _MauriceMe_timezone(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMe_timezone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Timezone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMe_timezone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMe", field, false, false, "String")
+}
+
 func (ec *executionContext) _MauriceMember_email(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33935,6 +34016,29 @@ func (ec *executionContext) _MauriceMember_active(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_MauriceMember_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MauriceMember_timezone(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MauriceMember_timezone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Timezone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MauriceMember_timezone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MauriceMember", field, false, false, "String")
 }
 
 func (ec *executionContext) _MauriceMember_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.MauriceMember) (ret graphql.Marshaler) {
@@ -40936,6 +41040,50 @@ func (ec *executionContext) fieldContext_Mutation_resetMauriceInviteTemplate(ctx
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_resetMauriceInviteTemplate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_mauriceSetTimezone(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_mauriceSetTimezone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MauriceSetTimezone(ctx, fc.Args["timezone"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MauriceMe) graphql.Marshaler {
+			return ec.marshalNMauriceMe2ᚖgithubᚗcomᚋsperanoᚋpuckdbᚋinternalᚋgraphᚋmodelᚐMauriceMe(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_mauriceSetTimezone(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MauriceMe(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_mauriceSetTimezone_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -58916,7 +59064,7 @@ func (ec *executionContext) unmarshalInputUpdateMauriceMemberInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "yahooEmail", "invite", "active"}
+	fieldsInOrder := [...]string{"name", "yahooEmail", "timezone", "invite", "active"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -58937,6 +59085,13 @@ func (ec *executionContext) unmarshalInputUpdateMauriceMemberInput(ctx context.C
 				return it, err
 			}
 			it.YahooEmail = graphql.OmittableOf(data)
+		case "timezone":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("timezone"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Timezone = graphql.OmittableOf(data)
 		case "invite":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("invite"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -63738,6 +63893,11 @@ func (ec *executionContext) _MauriceMe(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "timezone":
+			out.Values[i] = ec._MauriceMe_timezone(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -63789,6 +63949,11 @@ func (ec *executionContext) _MauriceMember(ctx context.Context, sel ast.Selectio
 		case "active":
 			out.Values[i] = ec._MauriceMember_active(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "timezone":
+			out.Values[i] = ec._MauriceMember_timezone(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "createdAt":
@@ -66279,6 +66444,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "resetMauriceInviteTemplate":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_resetMauriceInviteTemplate(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mauriceSetTimezone":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_mauriceSetTimezone(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

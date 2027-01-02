@@ -2,6 +2,7 @@ package graph
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -41,4 +42,33 @@ func TestMauriceMe(t *testing.T) {
 	resp = postGraphQL(t, server, nil, query, nil)
 	require.Len(t, resp.Errors, 1)
 	assert.Equal(t, appuser.ErrUnauthenticated.Error(), resp.Errors[0].Message)
+}
+
+// mauriceMe answers the caller's stored zone, null without one, and keeps
+// the greeting name with a null zone when the lookup fails.
+func TestMauriceMe_Timezone(t *testing.T) {
+	cases := map[string]struct {
+		zones *fakeTimezones
+		want  string
+	}{
+		"stored zone":  {&fakeTimezones{zone: "Europe/Paris"}, `{"mauriceMe": {"firstName": "Jean", "timezone": "Europe/Paris"}}`},
+		"no zone":      {&fakeTimezones{}, `{"mauriceMe": {"firstName": "Jean", "timezone": null}}`},
+		"lookup fails": {&fakeTimezones{err: errors.New("database down")}, `{"mauriceMe": {"firstName": "Jean", "timezone": null}}`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			schema := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: &Resolver{MauriceTimezones: c.zones}}))
+			schema.AddTransport(transport.POST{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				req = req.WithContext(appuser.WithUser(req.Context(), appuser.User{ID: "user-1", FirstName: "Jean"}))
+				schema.ServeHTTP(w, req)
+			}))
+			t.Cleanup(server.Close)
+
+			resp := postGraphQL(t, server, nil, `{ mauriceMe { firstName timezone } }`, nil)
+			require.Empty(t, resp.Errors)
+			assert.JSONEq(t, c.want, string(resp.Data))
+			assert.Equal(t, []string{"user-1"}, c.zones.users)
+		})
+	}
 }

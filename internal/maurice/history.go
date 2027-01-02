@@ -18,18 +18,29 @@ func capHistory(msgs []*Message, maxHistory int) []*Message {
 	return msgs
 }
 
-// historyDateLayout formats the date that prefixes every user message of a
-// request (datedUserContent).
+// historyDateLayout formats the dates of the system prompt (promptClock)
+// and of every user message's prefix (datedUserContent).
 const historyDateLayout = "2006-01-02"
 
-// datedUserContent prefixes a user message's content with the UTC date it was
-// sent ("[2026-12-01] ..."), so the model sees how old an earlier turn, and
-// the tool results answering it, are. The date comes from the stored
-// created_at alone, so a replayed message reads the same in every later
-// request and the prompt cache's prefix holds; the current prompt gets its
-// send time's date, the time it is stored under (TurnMessage.CreatedAt), even
-// when the turn finishes after midnight UTC. The prefix is never stored: the
-// reporting API's retained call inputs show the stored content without it.
-func datedUserContent(content string, sentAt time.Time) string {
-	return "[" + sentAt.UTC().Format(historyDateLayout) + "] " + content
+// historyTimeLayout formats the send time of a user message's prefix, with
+// its zone's abbreviation (PST, EDT; a zone without one shows its offset).
+const historyTimeLayout = historyDateLayout + " 15:04 MST"
+
+// datedUserContent prefixes a user message's content with the date and time
+// it was sent in the user's time zone loc, with UTC beside it ("[2026-12-01
+// 19:30 EST, 2026-12-02 00:30 UTC] ...", or only the UTC one when loc is
+// UTC), so the model sees the current time and how old an earlier turn, and
+// the tool results answering it, are. The prefix comes from the stored
+// created_at and the zone alone, so a replayed message reads the same in
+// every later request while the user's zone stays, and the prompt cache's
+// prefix holds; the current prompt gets its send time, the time it is stored
+// under (TurnMessage.CreatedAt), even when the turn finishes after midnight.
+// The prefix is never stored: the reporting API's retained call inputs show
+// the stored content without it.
+func datedUserContent(content string, sentAt time.Time, loc *time.Location) string {
+	utc := sentAt.UTC().Format(historyDateLayout+" 15:04") + " UTC"
+	if loc == time.UTC {
+		return "[" + utc + "] " + content
+	}
+	return "[" + sentAt.In(loc).Format(historyTimeLayout) + ", " + utc + "] " + content
 }

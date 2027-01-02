@@ -11,19 +11,20 @@ import (
 	"github.com/sperano/puckdb/internal/yahoolink"
 )
 
-// SystemPrompt returns the system prompt with the current date, season, the
+// SystemPrompt returns the system prompt with now's date in the user's time
+// zone loc (promptClock), the current season, the
 // SQL schema guide (sqlGuide) and the user's Yahoo teams (if any) injected: the teams of the default season
 // (yahoolink.DefaultSeason) as the user's teams, the others only for
 // questions about their season (userTeamsPhrase). teams is nil or empty when
 // the user manages none, or none in a league the instance allows: the
 // prompt then names no team.
-func SystemPrompt(teams []UserTeam) string {
+func SystemPrompt(teams []UserTeam, now time.Time, loc *time.Location) string {
 	season := nhl.Current()
 	prompt := fmt.Sprintf(`You are Maurice — a hockey analytics assistant for PuckDB. `+
 		`You have access to a PostgreSQL database containing NHL statistics, game data, player records, `+
 		`and Yahoo Fantasy Hockey data. Use the available tools to query real data before answering.
 
-Today's date is %s. The current NHL season ID is %d (%d-%d).
+%s The current NHL season ID is %d (%d-%d).
 
 Guidelines:
 - Always query the database for facts. Never guess statistics.
@@ -49,20 +50,32 @@ Guidelines:
 		`get_goalie_game_log, or game_date in the game tables) and the last game with the previous club bound it. `+
 		`Give those exact game dates, not approximate ranges like "around the 23rd-24th"; when no game data pins `+
 		`the change, say that the exact transaction date is not in the data.
-- Each user message starts with the UTC date it was sent, as [YYYY-MM-DD]. Tool results and answers from `+
+- Each user message starts with the date and time it was sent in the user's time zone, with UTC beside it, `+
+		`as [YYYY-MM-DD HH:MM zone, YYYY-MM-DD HH:MM UTC]; the current message's is the current time. Tool results and answers from `+
 		`earlier turns are only as current as their turn's date: when a question depends on data that changes `+
 		`(standings, rosters, injuries, recent games, game logs, transactions), query the tools again in this turn `+
 		`instead of reusing an earlier turn's result, and never answer from an old result while merely noting it `+
 		`may be out of date. Never repeat the date prefix in your answer.
 - Answer in the language of the user's message. In French, always address the user as "vous" `+
 		`(vouvoiement), never "tu", even when the user writes "tu".`,
-		time.Now().Format("January 2, 2006"),
+		promptClock(now, loc),
 		season.ID(), season.StartYear(), season.EndYear())
 	prompt += "\n\n" + sqlGuide
 	if phrase := userTeamsPhrase(teams, int32(season.StartYear())); phrase != "" {
 		prompt += "\n\n" + phrase
 	}
 	return prompt
+}
+
+// promptClock states today's date in the user's time zone loc: the date
+// the model takes as "today" and writes dates in. It names the date only,
+// so the system prompt stays one cached prefix per user and day; the
+// current time is in the current message's prefix (datedUserContent).
+func promptClock(now time.Time, loc *time.Location) string {
+	local := now.In(loc)
+	return fmt.Sprintf("Today's date is %s (%s) in the user's time zone, %s: give dates and times in that "+
+		"time zone, unless the user asks for another.",
+		local.Format("Monday, January 2, 2006"), local.Format(historyDateLayout), loc.String())
 }
 
 // maxOtherSeasonTeams caps the teams of seasons other than the default one

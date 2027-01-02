@@ -66,6 +66,10 @@ type Resolver struct {
 	// MauriceTeams lets a Maurice user pick their own Yahoo teams; nil when
 	// there is no database (the team picker fields then fail).
 	MauriceTeams MauriceTeamPicker
+	// MauriceTimezones reads and sets the caller's own time zone (mauriceMe,
+	// mauriceSetTimezone); nil when there is no database (mauriceMe then
+	// gives none, mauriceSetTimezone fails).
+	MauriceTimezones MauriceTimezones
 	// TeamOffers resets users' team picker offer for the @admin
 	// resetTeamOffer mutations; nil when there is no database (they then
 	// fail).
