@@ -1066,7 +1066,7 @@ type MauriceInviteTemplate struct {
 type MauriceMe struct {
 	// The name to greet the caller by: the name of their login email's entry in the instance's members, else the first word of the login provider's name (Authentik's full name; Cloudflare Access gives none), else the username (the email on Cloudflare Access).
 	FirstName string `json:"firstName"`
-	// The IANA time zone stored on the caller's member row (America/New_York), in which Maurice gives the date and time; null when none is stored (Maurice then uses the instance's default) or the caller has no member row.
+	// The IANA time zone stored on the caller's member row (America/New_York), in which Maurice gives the date and time; null when none is stored (Maurice then uses the instance's default) or the caller has no member row, and also when the stored zone cannot be read (the failure is logged and the greeting name is still returned).
 	Timezone *string `json:"timezone,omitempty"`
 }
 
