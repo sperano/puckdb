@@ -204,6 +204,8 @@ func TestLoadHistory_PromptStoredUnderItsSendTime(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "[2026-12-26 23:59 UTC] Et Boston?", llmMock.requests[0].Messages[1].Content)
+	assert.Contains(t, llmMock.requests[0].Messages[0].Content,
+		"Today's date is Saturday, December 26, 2026 (2026-12-26)", "the system prompt is dated at the send time too")
 	prompt := db.finishedTurns()[0].Messages[0]
 	assert.Equal(t, sentAt, prompt.CreatedAt, "stored under its send time, not the finish time")
 }

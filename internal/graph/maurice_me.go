@@ -30,7 +30,9 @@ var errTimezonesNotConfigured = errors.New("maurice time zones are not configure
 
 // mauriceMe returns the caller's greeting name and stored time zone,
 // resolving their login identity (so it fails like every Maurice field
-// without one). Without a MauriceTimezones the zone is null.
+// without one). Without a MauriceTimezones the zone is null, and so it is
+// when the lookup fails (logged), as Maurice's prompt then falls back to the
+// default zone; only the request's own end fails the query.
 func (r *Resolver) mauriceMe(ctx context.Context) (*model.MauriceMe, error) {
 	user, err := appuser.Current(ctx)
 	if err != nil {
@@ -41,8 +43,12 @@ func (r *Resolver) mauriceMe(ctx context.Context) (*model.MauriceMe, error) {
 		return me, nil
 	}
 	zone, err := r.MauriceTimezones.ForUser(ctx, user.ID)
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return nil, err
+	}
 	if err != nil {
-		return nil, clientTimezoneError("mauriceMe", err)
+		log.Error().Err(err).Str("user_id", user.ID).Msg("read maurice member time zone")
+		return me, nil
 	}
 	me.Timezone = optionalString(zone)
 	return me, nil

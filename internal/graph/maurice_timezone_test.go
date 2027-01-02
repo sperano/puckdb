@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,7 +35,9 @@ func (f *fakeTimezones) ForUser(_ context.Context, userID string) (string, error
 func (f *fakeTimezones) SetForUser(_ context.Context, userID, name string) (string, error) {
 	f.users = append(f.users, userID)
 	f.set = append(f.set, name)
-	return name, f.err
+	// Trimmed as membertz.Normalize does, so a resolver echoing its argument
+	// instead of the stored name is caught.
+	return strings.TrimSpace(name), f.err
 }
 
 // mauriceSetTimezone needs the request's user, is scoped by it, passes null
@@ -48,15 +51,15 @@ func TestMauriceSetTimezone_RequiresAndScopesByUser(t *testing.T) {
 	assert.Empty(t, zones.users, "an unauthenticated request never reaches the store")
 
 	ctx := appuser.WithUser(context.Background(), appuser.User{ID: "user-1", FirstName: "Jean"})
-	me, err := r.mauriceSetTimezone(ctx, new("America/New_York"))
+	me, err := r.mauriceSetTimezone(ctx, new(" America/New_York "))
 	require.NoError(t, err)
 	assert.Equal(t, "Jean", me.FirstName)
-	assert.Equal(t, new("America/New_York"), me.Timezone)
+	assert.Equal(t, new("America/New_York"), me.Timezone, "the stored name, not the argument")
 	me, err = r.mauriceSetTimezone(ctx, nil)
 	require.NoError(t, err)
 	assert.Nil(t, me.Timezone, "cleared")
 	assert.Equal(t, []string{"user-1", "user-1"}, zones.users)
-	assert.Equal(t, []string{"America/New_York", ""}, zones.set)
+	assert.Equal(t, []string{" America/New_York ", ""}, zones.set)
 
 	_, err = (&Resolver{}).mauriceSetTimezone(ctx, new("UTC"))
 	require.ErrorIs(t, err, errTimezonesNotConfigured)

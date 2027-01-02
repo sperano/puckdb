@@ -2,6 +2,7 @@ package membertz
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,12 +20,33 @@ func TestLoad(t *testing.T) {
 	assert.Equal(t, "America/Los_Angeles", loc.String())
 
 	for _, bad := range []string{"", "  ", "Local", "America/Nowhere", "../etc/passwd", "/etc/localtime",
-		"america/new_york", "EST+5", strings.Repeat("A", MaxNameLength+1)} {
+		"EST+5"} {
 		t.Run(bad, func(t *testing.T) {
 			_, _, err := Load(bad)
 			require.ErrorIs(t, err, ErrInvalidTimezone)
+			assert.Contains(t, err.Error(), "is not an IANA time zone name")
 		})
 	}
+}
+
+// An over-long name is refused without being echoed in the error.
+func TestLoad_TooLongIsNotEchoed(t *testing.T) {
+	long := strings.Repeat("A", MaxNameLength+1)
+	_, _, err := Load(long)
+	require.ErrorIs(t, err, ErrInvalidTimezone)
+	assert.Equal(t, "invalid time zone: a time zone name is at most 64 bytes", err.Error())
+	assert.NotContains(t, err.Error(), long)
+}
+
+// A wrong-case name is refused where zone names are looked up exactly, as in
+// the pod; a case-insensitive host file system (macOS, Windows) may load it
+// from the system's zoneinfo.
+func TestLoad_RefusesWrongCase(t *testing.T) {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("the host's zoneinfo is on a case-insensitive file system")
+	}
+	_, _, err := Load("america/new_york")
+	require.ErrorIs(t, err, ErrInvalidTimezone)
 }
 
 func TestNormalize(t *testing.T) {

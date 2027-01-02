@@ -104,6 +104,34 @@ func TestLoadHistory_UsesUserZone(t *testing.T) {
 	}
 }
 
+// A replayed user message is dated in the member's zone too, from its
+// stored created_at.
+func TestLoadHistory_ReplaysInUserZone(t *testing.T) {
+	db := newTestDB(t)
+	convID := seedConversation(t, db,
+		TurnMessage{Role: "user", Content: "classement"},
+		TurnMessage{Role: "assistant", Content: "table"},
+	)
+	dated := &datedHistoryDB{DB: db, createdAt: []time.Time{
+		time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC),
+		time.Date(2026, 12, 1, 3, 31, 0, 0, time.UTC),
+	}}
+	cfg := testConfig
+	cfg.Zones = fakeZones{zones: map[string]string{testUser: "America/Los_Angeles"}}
+	cfg.DefaultLocation = mustLoad(t, "Europe/Paris")
+	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "ok"}}}
+	svc := NewService(llmMock, newMockMCP(), dated, cfg)
+	svc.(*service).now = func() time.Time { return zoneTestNow }
+	_, err := svc.Chat(context.Background(), askIn(convID, "Et Boston?"))
+	require.NoError(t, err)
+
+	assert.Equal(t, []llm.Message{
+		{Role: "user", Content: "[2026-11-30 19:30 PST, 2026-12-01 03:30 UTC] classement"},
+		{Role: "assistant", Content: "table"},
+		{Role: "user", Content: "[2027-01-01 16:50 PST, 2027-01-02 00:50 UTC] Et Boston?", Cacheable: true},
+	}, llmMock.requests[0].Messages[1:])
+}
+
 // Without a ZoneLookup or a default, a turn is dated in UTC, as before.
 func TestLoadHistory_DefaultsToUTC(t *testing.T) {
 	llmMock := &mockLLMClient{responses: []*llm.Response{{Content: "ok"}}}

@@ -1199,8 +1199,10 @@ type MauriceReportingCall struct {
 }
 
 // The retained provider input of one LLM call. The linked messages are stored
-// as typed: each user message was sent with its created_at's UTC date before it
-// ("[YYYY-MM-DD] "), which this input does not show.
+// as typed: each user message was sent with its created_at's date and time
+// before it, in the user's time zone with UTC beside it
+// ("[2027-01-01 16:50 PST, 2027-01-02 00:50 UTC] ", or the UTC one alone in
+// UTC), which this input does not show.
 type MauriceReportingCallInput struct {
 	Call *MauriceReportingCall `json:"call"`
 	// Null when none is stored.

@@ -40,10 +40,17 @@ var (
 )
 
 // Load validates name (surrounding spaces ignored) as an IANA zone and
-// returns it with its name trimmed; ErrInvalidTimezone otherwise.
+// returns it with its name trimmed; ErrInvalidTimezone otherwise. The lookup
+// is exact-case in the pod (embedded tzdata, no system zone database); on a
+// case-insensitive host file system (macOS) a wrong-case name may load from
+// the system's zoneinfo.
 func Load(name string) (*time.Location, string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || name == localName || len(name) > MaxNameLength {
+	if len(name) > MaxNameLength {
+		// Never echo an unbounded input back to the client.
+		return nil, "", fmt.Errorf("%w: a time zone name is at most %d bytes", ErrInvalidTimezone, MaxNameLength)
+	}
+	if name == "" || name == localName {
 		return nil, "", fmt.Errorf("%w: %q is not an IANA time zone name", ErrInvalidTimezone, name)
 	}
 	loc, err := time.LoadLocation(name)
